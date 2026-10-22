@@ -143,11 +143,14 @@ GitHub Actions 对私有仓库有每月免费分钟数限制，构建 APK 每次
 
 | 编号 | 任务内容（交给执行 AI） |
 | --- | --- |
-| T1-1 | 初始化工程：基于官方模板 `phaserjs/template-vite-ts` 的 Phaser 3 版本，锁定 Phaser 3.90 + TypeScript + Vite，删除模板自带的匿名统计脚本（`log.js` 及相关命令）；安装与 Phaser 3 匹配的 `phaser3-rex-plugins` 1.80.x 并在 PR 说明中写明核实依据；新建 `docs/third-party.md` 登记模板与插件的来源和许可证；横屏全屏；**预设像素渲染管线**（`pixelArt: true`、`antialias: false`、`roundPixels: true` 及高分屏缩放适配，防后期像素发糊闪烁）；首屏显示《万象劫：天工》、版本号（含构建编号）、实时 FPS；**内置全局错误捕获器与调试悬浮窗**（接入 `eruda`/`vConsole` 及全局 `window.onerror` 监听，任何运行时报错直接在屏幕顶层弹出半透明红框显示堆栈，并提供【一键复制报错】按钮） |
-| T1-2 | 检查与网页预览流水线：推送任何分支时运行 安装依赖 → 类型检查 → **ESLint 代码规范检查（强制配置 `max-lines: 400`，单文件超 400 行直接报错拦截）** → 单元测试（先放 1 个示例测试）→ 网页构建 → 上传到 Cloudflare Pages（以分支名区分，每个分支一个预览网址），并把网址写入 PR 评论；PR 说明需附上你在 Cloudflare 创建 API 令牌、填写仓库 Secrets 的逐步操作 |
+| T1-1 | 工程骨架与质量检查：基于官方模板 `phaserjs/template-vite-ts` 的 Phaser 3 版本（PR 说明写明提交哈希或标签），精确锁定 Phaser 3.90.x + TypeScript + Vite，删除模板自带的匿名统计脚本（`log.js` 及相关命令）；安装与 Phaser 3 匹配的 `phaser3-rex-plugins` 1.80.x（精确锁定）并在 PR 说明中写明核实依据；提交 `package-lock.json`；新建 `docs/third-party.md` 登记模板与插件的来源和许可证；横屏全屏；**预设像素渲染管线**（`pixelArt: true`、`antialias: false`、`roundPixels: true` 及高分屏缩放适配，防后期像素发糊闪烁）；首屏暂时只显示《万象劫：天工》；建立 `typecheck`、`lint`、`test`、`build` 脚本；**ESLint 代码规范检查（强制配置 `max-lines: 400`，单文件超 400 行直接报错拦截）**；单元测试先放 1 个示例测试；CI：推送任何分支时运行 安装依赖 → 类型检查 → ESLint → 单元测试 → 网页构建 |
+| T1-1b | 首屏信息与报错捕获：首屏显示版本号（含构建编号）、实时 FPS；**内置全局错误捕获器与调试悬浮窗**（接入 `eruda`/`vConsole` 及全局 `window.onerror` 监听，任何运行时报错直接在屏幕顶层弹出半透明红框显示堆栈，并提供【一键复制报错】按钮） |
+| T1-2 | 网页预览流水线：在 T1-1 的 CI 构建之后，上传到 Cloudflare Pages（以分支名区分，每个分支一个预览网址），并把网址写入 PR 评论；PR 说明需附上你在 Cloudflare 创建 API 令牌、填写仓库 Secrets 的逐步操作 |
 | T1-3 | APK 流水线：用 Capacitor 生成 Android 工程，接入 `@capacitor/filesystem`（或 `@capacitor/preferences`）原生存储插件；CI 构建 Debug APK 并上传为产物；文件名包含分支名和构建编号；调试签名固定（由执行 AI 生成并提交，仅限调试用），保证覆盖安装 |
 | T1-4 | 冒烟测试：CI 用无头浏览器启动游戏 10 秒，检查控制台无报错，截图并上传为产物 |
-| T1-5 | 节省分钟数与双轨触发：只修改文档时跳过构建；日常分支推送只跑 T1-2 与 T1-4；耗时较长的 APK 构建设为“合并到 main 时自动运行 + 支持在 Actions 页面点击 `workflow_dispatch` 手动随时触发” |
+| T1-5 | 节省分钟数与双轨触发：只修改文档时跳过构建；日常分支推送只跑 T1-1 的检查、T1-2 与 T1-4；耗时较长的 APK 构建设为“合并到 main 时自动运行 + 支持在 Actions 页面点击 `workflow_dispatch` 手动随时触发” |
+
+执行顺序：T1-1 → T1-1b → T1-2 → T1-3 → T1-4 → T1-5。质量检查（类型检查、ESLint、单元测试、CI）放在 T1-1 建立，使 `AGENTS.md` 的云端自检与“CI 全绿才合并”规则从第一个代码任务起就能执行；T1-1 的手机验收在 T1-2 网页预览上线后补做。
 
 ### 真机验收
 
