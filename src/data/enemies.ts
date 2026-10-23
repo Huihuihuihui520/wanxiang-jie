@@ -43,6 +43,12 @@ export const ENEMY_ELITE: EnemyDef = {
   dropsChest: true,
 };
 
+/** 心魔劫专用敌人：不参与普通刷怪表，不掉落宝箱。 */
+export const ENEMY_HEART_DEMON: EnemyDef = {
+  id: 'heart_demon', name: '心魔', hp: 120, speed: 110, contactDamage: 12,
+  radius: 22, xpValue: 5, color: 0x9b30ff,
+};
+
 /** 精英刷新时间表：首次在第 60 秒出现，此后每 90 秒出现一只。 */
 export const ELITE_SCHEDULE = { firstAtMs: 60_000, intervalMs: 90_000 } as const;
 
@@ -69,7 +75,7 @@ export const SPAWN_CURVE = {
 } as const;
 
 /** 全部敌人定义：用于生成占位纹理。新增敌人时加入此表 */
-export const ALL_ENEMIES: readonly EnemyDef[] = [ENEMY_DEMON_DISCIPLE, ENEMY_ELITE];
+export const ALL_ENEMIES: readonly EnemyDef[] = [ENEMY_DEMON_DISCIPLE, ENEMY_ELITE, ENEMY_HEART_DEMON];
 
 /** 普通刷怪表：每次刷怪从“已解锁”的条目中按权重随机选一种（精英另按 ELITE_SCHEDULE 刷新） */
 export interface SpawnEntry {

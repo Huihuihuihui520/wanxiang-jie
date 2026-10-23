@@ -26,6 +26,8 @@ import { Spawner } from '../game/Spawner';
 import { ProjectileManager } from '../game/ProjectileManager';
 import { TEX } from '../game/textures';
 import { TriggerSystem } from '../game/TriggerSystem';
+import { TribulationSystem } from '../game/TribulationSystem';
+import { INNATE_BLESSINGS } from '../data/tribulation';
 import { addXp, progressRatio, type CultivationState } from '../systems/cultivation';
 import { chestReward } from '../systems/chest';
 import { applyEvolution } from '../systems/evolution';
@@ -74,6 +76,7 @@ export class GameScene extends Phaser.Scene {
   private artifacts!: ArtifactSystem;
   private combat!: Combat;
   private triggers!: TriggerSystem;
+  private tribulation?: TribulationSystem;
   /** 本局使用的功法表（调试时可追加临时功法） */
   private techniqueDefs: Record<string, TechniqueDef> = {};
   private hud!: Hud;
@@ -108,7 +111,8 @@ export class GameScene extends Phaser.Scene {
     this.kills = 0;
     this.invulnerableUntil = 0;
     this.pendingInsights = 0;
-    this.techniqueDefs = { ...TECHNIQUES };
+    this.tribulation = undefined;
+    this.techniqueDefs = { ...TECHNIQUES, ...Object.fromEntries(INNATE_BLESSINGS.map((b) => [b.id, b])) };
     // M2 固定按炼气境界的槽位；接入局外境界后改为读取存档
     const slots = getSlotCount('lianqi');
     this.loadout = createLoadout(slots.artifacts, slots.techniques, STARTING_ARTIFACT_ID);
@@ -144,9 +148,24 @@ export class GameScene extends Phaser.Scene {
       this.triggers.destroy();
       this.chests.destroy();
       this.banner.destroy();
+      this.tribulation?.destroy();
     });
     this.loadoutBar = new LoadoutBar(this);
     this.applyLoadout();
+    this.tribulation = new TribulationSystem(this, this.enemies, this.rng, {
+      getPlayer: () => this.player, getStats: () => this.stats, isAlive: () => this.hp > 0,
+      takeDamage: (amount) => { this.hp = Math.max(0, this.hp - amount); },
+      setChoosing: (value) => { this.mode = value ? 'insight' : 'play'; this.joystick.setEnabled(!value); },
+      banner: this.banner, hud: this.hud, panel: this.insightPanel,
+      onBlessing: (blessing) => {
+        const oldMax = this.stats.maxHp;
+        this.applyLoadout();
+        this.healPlayer(this.stats.maxHp - oldMax);
+        if (blessing.instant === 'collectAllOrbs') {
+          this.gainXp(this.orbs.update(0, this.player.x, this.player.y, Infinity, Infinity) * this.stats.xpGainMul);
+        }
+      },
+    });
   }
 
   update(_time: number, delta: number): void {
@@ -154,6 +173,9 @@ export class GameScene extends Phaser.Scene {
     const dtMs = Math.min(delta, MAX_DELTA_MS);
     const dt = dtMs / 1000;
     this.elapsedMs += dtMs;
+    this.tribulation?.update(this.elapsedMs);
+    if (this.hp <= 0) { this.die(); return; }
+    if (this.mode !== 'play') return;
 
     this.movePlayer(dt);
     this.updateSpawning(dtMs);
@@ -194,6 +216,7 @@ export class GameScene extends Phaser.Scene {
     mode: Mode;
     picks: number;
     loadout: Loadout;
+    tribulation: { index: number; remainingMs: number } | null;
   } {
     const picks =
       this.loadout.artifacts.reduce((a, i) => a + i.level, 0) + this.loadout.techniques.reduce((a, i) => a + i.level, 0) - 1;
@@ -208,6 +231,7 @@ export class GameScene extends Phaser.Scene {
       mode: this.mode,
       picks,
       loadout: this.loadout,
+      tribulation: this.tribulation?.state ?? null,
     };
   }
 
@@ -215,6 +239,8 @@ export class GameScene extends Phaser.Scene {
   debugGrantXp(amount: number): void {
     this.gainXp(amount);
   }
+
+  debugStartTribulation(index: number): void { this.tribulation?.debugStart(index, this.elapsedMs); }
 
   /** 冒烟测试临时装备法宝；绕过槽位限制，定义仅在当前场景有效。 */
   debugEquip(def: ArtifactDef): void {
@@ -260,7 +286,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private refreshStats(): void {
-    this.stats = computeStats(PLAYER_BASE, this.loadout, this.techniqueDefs, STAT_CAPS);
+    this.stats = computeStats(PLAYER_BASE, this.loadout, this.techniqueDefs, STAT_CAPS, this.tribulation?.owned);
   }
 
   /** 配装变化后统一刷新：属性、法宝行为、触发器、配装栏 */

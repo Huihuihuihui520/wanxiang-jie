@@ -13,6 +13,7 @@ export class Hud {
   private readonly levelText: Phaser.GameObjects.Text;
   private readonly timeText: Phaser.GameObjects.Text;
   private readonly killText: Phaser.GameObjects.Text;
+  private readonly tribulationText: Phaser.GameObjects.Text;
 
   constructor(scene: Phaser.Scene) {
     const objs: Array<Phaser.GameObjects.Rectangle | Phaser.GameObjects.Text> = [];
@@ -27,6 +28,9 @@ export class Hud {
       .text(GAME_WIDTH - BAR_X, 76, '', { fontSize: '24px', color: '#c8d0e8', fontFamily: FONT })
       .setOrigin(1, 0);
     objs.push(this.hpFill, this.hpText, this.xpFill, this.levelText, this.timeText, this.killText);
+    this.tribulationText = scene.add.text(GAME_WIDTH / 2, 108, '', { fontSize: '18px', color: '#ff8888', fontFamily: FONT })
+      .setOrigin(0.5, 0).setVisible(false).setName('tribulation-countdown');
+    objs.push(this.tribulationText);
     for (const o of objs) o.setScrollFactor(0).setDepth(900);
   }
 
@@ -38,6 +42,12 @@ export class Hud {
     this.levelText.setText(`第 ${level} 周天`);
     this.timeText.setText(formatTime(elapsedMs));
     this.killText.setText(`斩 ${kills}`);
+  }
+
+  /** 心魔劫期间显示剩余秒数，平时及词条选择期间隐藏。 */
+  updateTribulation(remainingMs: number | null): void {
+    this.tribulationText.setVisible(remainingMs !== null);
+    if (remainingMs !== null) this.tribulationText.setText(`心魔劫 · 剩 ${Math.ceil(remainingMs / 1000)} 秒`);
   }
 }
 

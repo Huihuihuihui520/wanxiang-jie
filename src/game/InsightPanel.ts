@@ -27,14 +27,14 @@ export class InsightPanel {
   }
 
   /** onPick 收到所选卡片的下标 */
-  open(level: number, cards: readonly InsightCard[], onPick: (index: number) => void): void {
+  open(level: number, cards: readonly InsightCard[], onPick: (index: number) => void, title?: string): void {
     this.close();
     const s = this.scene;
     const c = s.add.container(0, 0).setScrollFactor(0).setDepth(2000);
     c.add(s.add.rectangle(0, 0, GAME_WIDTH, GAME_HEIGHT, 0x000000, 0.65).setOrigin(0, 0).setInteractive());
     c.add(
       s.add
-        .text(GAME_WIDTH / 2, 260, `顿悟 · 第 ${level} 周天`, { fontSize: '44px', color: '#f4e4b0', fontFamily: FONT })
+        .text(GAME_WIDTH / 2, 260, title ?? `顿悟 · 第 ${level} 周天`, { fontSize: '44px', color: '#f4e4b0', fontFamily: FONT })
         .setOrigin(0.5),
     );
 
