@@ -3,6 +3,7 @@ import { GAME_HEIGHT, GAME_WIDTH } from '../config/display';
 import { LIMITS } from '../config/limits';
 import { WORLD_HEIGHT, WORLD_WIDTH } from '../config/world';
 import { ARTIFACT_MAX_LEVEL, ARTIFACTS, STARTING_ARTIFACT_ID } from '../data/artifacts';
+import type { ArtifactDef } from '../data/artifacts/types';
 import { CULTIVATION_CURVE } from '../data/cultivation';
 import { ENEMY_DEMON_DISCIPLE, SPAWN_CURVE } from '../data/enemies';
 import { EVOLUTIONS } from '../data/evolutions';
@@ -177,6 +178,13 @@ export class GameScene extends Phaser.Scene {
   /** 供冒烟测试直接注入灵气，验证升级与顿悟流程 */
   debugGrantXp(amount: number): void {
     this.gainXp(amount);
+  }
+
+  /** 冒烟测试临时装备法宝；绕过槽位限制，定义仅在当前场景有效。 */
+  debugEquip(def: ArtifactDef): void {
+    this.artifacts.registerDebug(def);
+    this.loadout = { ...this.loadout, artifacts: [...this.loadout.artifacts, { id: def.id, level: 1 }] };
+    this.artifacts.sync(this.loadout);
   }
 
   private refreshStats(): void {
