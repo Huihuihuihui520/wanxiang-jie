@@ -1,34 +1,47 @@
 import { describe, expect, it } from 'vitest';
-import { INSIGHT_OPTIONS } from '../../src/data/insights';
 import { computeStats } from '../../src/systems/playerStats';
+import type { Loadout } from '../../src/systems/loadout';
+import type { TechniqueDef } from '../../src/data/techniques/types';
 
-const base = { maxHp: 100, moveSpeed: 200, pickupRadius: 100 };
+const base = { maxHp: 100, moveSpeed: 200, pickupRadius: 100, critChance: 0.05, critMultiplier: 1.5 };
+const caps = { cooldownReduction: 0.5, damageReduction: 0.6, critChance: 1 };
+const techniques: Record<string, TechniqueDef> = {
+  dmg: { id: 'dmg', name: '', school: 'general', desc: '', perLevel: { damagePct: 0.1, critChance: 0.05 } },
+  cd: { id: 'cd', name: '', school: 'general', desc: '', perLevel: { cooldownPct: 0.2 } },
+  tank: { id: 'tank', name: '', school: 'body', desc: '', perLevel: { maxHp: 20, damageReductionPct: 0.3, contactDps: 5 } },
+};
+
+function withTechniques(list: { id: string; level: number }[]): Loadout {
+  return { artifacts: [], techniques: list, artifactSlots: 4, techniqueSlots: 4 };
+}
 
 describe('主角属性', () => {
-  it('无顿悟时为初始属性，竹剑 1 级', () => {
-    expect(computeStats(base, {}, INSIGHT_OPTIONS, 8, 0.5)).toEqual({
-      maxHp: 100,
-      moveSpeed: 200,
-      pickupRadius: 100,
-      damageMul: 1,
-      cooldownMul: 1,
-      swordLevel: 1,
-    });
+  it('无功法时为初始属性', () => {
+    const s = computeStats(base, withTechniques([]), techniques, caps);
+    expect(s.maxHp).toBe(100);
+    expect(s.damageMul).toBe(1);
+    expect(s.cooldownMul).toBe(1);
+    expect(s.critChance).toBeCloseTo(0.05);
+    expect(s.damageTakenMul).toBe(1);
+    expect(s.contactDps).toBe(0);
   });
 
-  it('属性按层数叠加', () => {
-    const s = computeStats(base, { sharp: 2, swift: 1, magnet: 2, vital: 3 }, INSIGHT_OPTIONS, 8, 0.5);
-    expect(s.damageMul).toBeCloseTo(1.24);
-    expect(s.moveSpeed).toBeCloseTo(216);
-    expect(s.pickupRadius).toBeCloseTo(150);
-    expect(s.maxHp).toBe(160);
+  it('功法属性按层数线性叠加', () => {
+    const s = computeStats(base, withTechniques([{ id: 'dmg', level: 3 }]), techniques, caps);
+    expect(s.damageMul).toBeCloseTo(1.3);
+    expect(s.critChance).toBeCloseTo(0.2);
   });
 
-  it('竹剑等级不超过 8 级', () => {
-    expect(computeStats(base, { sword_up: 20 }, INSIGHT_OPTIONS, 8, 0.5).swordLevel).toBe(8);
+  it('冷却缩短与减伤有上限', () => {
+    const s = computeStats(base, withTechniques([{ id: 'cd', level: 5 }, { id: 'tank', level: 5 }]), techniques, caps);
+    expect(s.cooldownMul).toBeCloseTo(0.5);
+    expect(s.damageTakenMul).toBeCloseTo(0.4);
+    expect(s.maxHp).toBe(200);
+    expect(s.contactDps).toBe(25);
   });
 
-  it('冷却缩短有上限', () => {
-    expect(computeStats(base, { haste: 100 }, INSIGHT_OPTIONS, 8, 0.5).cooldownMul).toBeCloseTo(0.5);
+  it('未知功法 id 被忽略', () => {
+    const s = computeStats(base, withTechniques([{ id: 'missing', level: 3 }]), techniques, caps);
+    expect(s.damageMul).toBe(1);
   });
 });

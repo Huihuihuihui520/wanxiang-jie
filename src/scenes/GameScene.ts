@@ -2,55 +2,67 @@ import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH } from '../config/display';
 import { LIMITS } from '../config/limits';
 import { WORLD_HEIGHT, WORLD_WIDTH } from '../config/world';
-import { QINGGANG_SWORD, SWORD_SPREAD_RAD } from '../data/artifacts';
+import { ARTIFACT_MAX_LEVEL, ARTIFACTS, STARTING_ARTIFACT_ID } from '../data/artifacts';
 import { CULTIVATION_CURVE } from '../data/cultivation';
 import { ENEMY_DEMON_DISCIPLE, SPAWN_CURVE } from '../data/enemies';
-import { FALLBACK_INSIGHT, INSIGHT_OPTIONS, MAX_COOLDOWN_REDUCTION, type InsightOption } from '../data/insights';
-import { PLAYER_BASE } from '../data/player';
+import { EVOLUTIONS } from '../data/evolutions';
+import { FALLBACK_HEAL, PLAYER_BASE, STAT_CAPS } from '../data/player';
+import { STATUS_PARAMS } from '../data/statuses';
+import { TECHNIQUE_MAX_LEVEL, TECHNIQUES } from '../data/techniques';
+import { ArtifactSystem } from '../game/ArtifactSystem';
+import { Combat } from '../game/Combat';
 import { EnemyManager, type Enemy } from '../game/EnemyManager';
 import { FloatingJoystick } from '../game/FloatingJoystick';
 import { Hud } from '../game/Hud';
 import { InsightPanel } from '../game/InsightPanel';
 import { OrbManager } from '../game/OrbManager';
-import { SwordManager } from '../game/SwordManager';
+import { ProjectileManager } from '../game/ProjectileManager';
 import { TEX } from '../game/textures';
 import { addXp, progressRatio, type CultivationState } from '../systems/cultivation';
-import { applyInsightStack, rollInsightChoices } from '../systems/insight';
+import { applyChoice, describeChoice, rollChoices, type ChoiceCatalog, type InsightChoice } from '../systems/insightChoices';
+import { createLoadout, type Loadout } from '../systems/loadout';
 import { computeStats, type PlayerStats } from '../systems/playerStats';
+import { getSlotCount } from '../systems/realm';
 import { createRng, type Rng } from '../systems/rng';
 import { enemyHpMultiplier, spawnBatchSize, spawnIntervalMs, spawnPosition } from '../systems/spawn';
-import { findNearest, spreadAngles } from '../systems/targeting';
 import { clamp } from '../systems/vec';
 
 type Mode = 'play' | 'insight' | 'dead';
 
 /** 单帧最大时间步长（毫秒），防止切后台回来后瞬移 */
 const MAX_DELTA_MS = 50;
-/** 没有目标时，飞剑重新索敌的间隔（毫秒） */
-const RETARGET_MS = 100;
 
-// 局内主场景（M1：移动、自动攻击、灵气珠、周天升级、顿悟三选一）
+const CATALOG: ChoiceCatalog = {
+  artifacts: ARTIFACTS,
+  techniques: TECHNIQUES,
+  evolutions: EVOLUTIONS,
+  artifactMaxLevel: ARTIFACT_MAX_LEVEL,
+  techniqueMaxLevel: TECHNIQUE_MAX_LEVEL,
+};
+
+// 局内主场景
 export class GameScene extends Phaser.Scene {
   private rng!: Rng;
   private player!: Phaser.GameObjects.Image;
+  private ground!: Phaser.GameObjects.TileSprite;
   private joystick!: FloatingJoystick;
   private keys!: Record<'up' | 'down' | 'left' | 'right' | 'w' | 'a' | 's' | 'd', Phaser.Input.Keyboard.Key>;
   private enemies!: EnemyManager;
-  private swords!: SwordManager;
+  private projectiles!: ProjectileManager;
   private orbs!: OrbManager;
+  private artifacts!: ArtifactSystem;
+  private combat!: Combat;
   private hud!: Hud;
   private insightPanel!: InsightPanel;
-  private ground!: Phaser.GameObjects.TileSprite;
 
   private mode: Mode = 'play';
-  private stacks: Record<string, number> = {};
+  private loadout!: Loadout;
   private stats!: PlayerStats;
   private cultivation: CultivationState = { level: 1, xp: 0 };
   private hp = 0;
   private elapsedMs = 0;
   private kills = 0;
   private spawnTimerMs = 0;
-  private swordTimerMs = 0;
   private invulnerableUntil = 0;
   private pendingInsights = 0;
   private readonly nearby: Enemy[] = [];
@@ -62,14 +74,15 @@ export class GameScene extends Phaser.Scene {
   create(): void {
     this.rng = createRng(Date.now());
     this.mode = 'play';
-    this.stacks = {};
     this.cultivation = { level: 1, xp: 0 };
     this.elapsedMs = 0;
     this.kills = 0;
     this.spawnTimerMs = 0;
-    this.swordTimerMs = 0;
     this.invulnerableUntil = 0;
     this.pendingInsights = 0;
+    // M2 固定按炼气境界的槽位；接入局外境界后改为读取存档
+    const slots = getSlotCount('lianqi');
+    this.loadout = createLoadout(slots.artifacts, slots.techniques, STARTING_ARTIFACT_ID);
     this.refreshStats();
     this.hp = this.stats.maxHp;
 
@@ -79,12 +92,18 @@ export class GameScene extends Phaser.Scene {
     this.cameras.main.setBounds(0, 0, WORLD_WIDTH, WORLD_HEIGHT).startFollow(this.player, true);
 
     this.enemies = new EnemyManager(this, ENEMY_DEMON_DISCIPLE, LIMITS.maxEnemies, LIMITS.spatialGridCellSize);
-    this.swords = new SwordManager(this, LIMITS.maxProjectiles);
+    this.projectiles = new ProjectileManager(this, LIMITS.maxProjectiles);
     this.orbs = new OrbManager(this, LIMITS.maxSpiritOrbs);
+    this.combat = new Combat(this, this.enemies, this.projectiles, this.rng, () => this.player, () => this.stats, (x, y) =>
+      this.onEnemyKilled(x, y),
+    );
+    this.artifacts = new ArtifactSystem(this, ARTIFACTS);
+    this.artifacts.sync(this.loadout);
     this.hud = new Hud(this);
     this.insightPanel = new InsightPanel(this);
     this.joystick = new FloatingJoystick(this, GAME_HEIGHT);
     this.keys = this.input.keyboard!.addKeys('up,down,left,right,w,a,s,d') as typeof this.keys;
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.artifacts.destroy());
   }
 
   update(_time: number, delta: number): void {
@@ -95,12 +114,13 @@ export class GameScene extends Phaser.Scene {
 
     this.movePlayer(dt);
     this.updateSpawning(dtMs);
-    this.enemies.update(dt, this.player);
-    this.checkContactDamage();
-    this.updateSword(dtMs);
-    this.swords.update(dt, this.enemies, (x, y) => this.onEnemyKilled(x, y));
+    this.enemies.update(dtMs, this.player, STATUS_PARAMS, (x, y) => this.onEnemyKilled(x, y));
+    this.updateContact(dt);
+    this.artifacts.update(dtMs, this.combat);
+    this.projectiles.update(dt, this.combat);
+    this.hp = Math.min(this.stats.maxHp, this.hp + this.stats.regenPerSec * dt);
     const xp = this.orbs.update(dt, this.player.x, this.player.y, this.stats.pickupRadius, PLAYER_BASE.radius + 8);
-    if (xp > 0) this.gainXp(xp);
+    if (xp > 0) this.gainXp(xp * this.stats.xpGainMul);
 
     this.hud.update(
       this.hp,
@@ -110,7 +130,6 @@ export class GameScene extends Phaser.Scene {
       this.elapsedMs,
       this.kills,
     );
-
     this.ground.setTilePosition(this.cameras.main.scrollX, this.cameras.main.scrollY);
 
     if (this.hp <= 0) this.die();
@@ -118,9 +137,20 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** 供冒烟测试读取的运行状态 */
-  debugState(): { x: number; y: number; hp: number; level: number; enemies: number; kills: number; mode: Mode; picks: number } {
+  debugState(): {
+    x: number;
+    y: number;
+    hp: number;
+    level: number;
+    enemies: number;
+    kills: number;
+    mode: Mode;
+    picks: number;
+    loadout: Loadout;
+  } {
+    const picks =
+      this.loadout.artifacts.reduce((a, i) => a + i.level, 0) + this.loadout.techniques.reduce((a, i) => a + i.level, 0) - 1;
     return {
-      picks: Object.values(this.stacks).reduce((a, b) => a + b, 0),
       x: this.player.x,
       y: this.player.y,
       hp: this.hp,
@@ -128,6 +158,8 @@ export class GameScene extends Phaser.Scene {
       enemies: this.enemies.count,
       kills: this.kills,
       mode: this.mode,
+      picks,
+      loadout: this.loadout,
     };
   }
 
@@ -137,7 +169,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private refreshStats(): void {
-    this.stats = computeStats(PLAYER_BASE, this.stacks, INSIGHT_OPTIONS, QINGGANG_SWORD.levels.length, MAX_COOLDOWN_REDUCTION);
+    this.stats = computeStats(PLAYER_BASE, this.loadout, TECHNIQUES, STAT_CAPS);
   }
 
   private movePlayer(dt: number): void {
@@ -170,40 +202,27 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  private checkContactDamage(): void {
-    if (this.time.now < this.invulnerableUntil) return;
+  /** 身体接触：敌人对主角造成伤害；体修功法的接触伤害反过来伤敌 */
+  private updateContact(dt: number): void {
     const range = PLAYER_BASE.radius + ENEMY_DEMON_DISCIPLE.radius;
     this.enemies.grid.queryRadius(this.player.x, this.player.y, range, this.nearby);
+    let touched = false;
     for (const e of this.nearby) {
       const dx = e.x - this.player.x;
       const dy = e.y - this.player.y;
       if (dx * dx + dy * dy > range * range) continue;
-      this.hp -= ENEMY_DEMON_DISCIPLE.contactDamage;
-      this.invulnerableUntil = this.time.now + PLAYER_BASE.invulnerableMs;
-      this.player.setTint(0xff6666);
-      this.time.delayedCall(PLAYER_BASE.invulnerableMs, () => this.player.clearTint());
-      return;
+      touched = true;
+      if (this.stats.contactDps > 0) {
+        const x = e.x;
+        const y = e.y;
+        if (this.enemies.damage(e, this.stats.contactDps * this.stats.damageMul * dt, false)) this.onEnemyKilled(x, y);
+      }
     }
-  }
-
-  private updateSword(dtMs: number): void {
-    this.swordTimerMs -= dtMs;
-    if (this.swordTimerMs > 0) return;
-    const level = QINGGANG_SWORD.levels[this.stats.swordLevel - 1];
-    const px = this.player.x;
-    const py = this.player.y;
-    this.enemies.grid.queryRadius(px, py, level.range, this.nearby);
-    const target = findNearest(px, py, this.nearby, level.range);
-    if (!target) {
-      this.swordTimerMs = RETARGET_MS;
-      return;
-    }
-    const angle = Math.atan2(target.y - py, target.x - px);
-    const damage = level.damage * this.stats.damageMul;
-    for (const a of spreadAngles(angle, level.count, SWORD_SPREAD_RAD)) {
-      this.swords.fire(px, py, a, level, damage);
-    }
-    this.swordTimerMs = level.cooldownMs * this.stats.cooldownMul;
+    if (!touched || this.time.now < this.invulnerableUntil) return;
+    this.hp -= ENEMY_DEMON_DISCIPLE.contactDamage * this.stats.damageTakenMul;
+    this.invulnerableUntil = this.time.now + PLAYER_BASE.invulnerableMs;
+    this.player.setTint(0xff6666);
+    this.time.delayedCall(PLAYER_BASE.invulnerableMs, () => this.player.clearTint());
   }
 
   private onEnemyKilled(x: number, y: number): void {
@@ -220,19 +239,21 @@ export class GameScene extends Phaser.Scene {
   private openInsight(): void {
     this.mode = 'insight';
     this.joystick.setEnabled(false);
-    const choices = rollInsightChoices(INSIGHT_OPTIONS, this.stacks, this.rng, 3, FALLBACK_INSIGHT);
+    const choices = rollChoices(this.loadout, CATALOG, this.rng, 3);
+    const cards = choices.map((c) => describeChoice(c, this.loadout, CATALOG, FALLBACK_HEAL));
     const level = this.cultivation.level - this.pendingInsights + 1;
-    this.insightPanel.open(level, choices, this.stacks, (option) => this.pickInsight(option));
+    this.insightPanel.open(level, cards, (index) => this.pickInsight(choices[index]));
   }
 
-  private pickInsight(option: InsightOption): void {
+  private pickInsight(choice: InsightChoice): void {
     this.pendingInsights -= 1;
-    if (option.effect.kind === 'heal') {
-      this.hp = Math.min(this.stats.maxHp, this.hp + option.effect.value);
+    if (choice.type === 'heal') {
+      this.hp = Math.min(this.stats.maxHp, this.hp + FALLBACK_HEAL);
     } else {
       const oldMax = this.stats.maxHp;
-      this.stacks = applyInsightStack(this.stacks, option.id);
+      this.loadout = applyChoice(this.loadout, choice, CATALOG);
       this.refreshStats();
+      this.artifacts.sync(this.loadout);
       // 气血上限提高时，当前气血同步增加
       this.hp += this.stats.maxHp - oldMax;
     }
