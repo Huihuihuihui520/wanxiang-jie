@@ -42,7 +42,7 @@ describe('buildLevels 等级插值工具', () => {
   it('默认整数取整正确', () => {
     const levels = buildLevels(firstOrbit, lastOrbit);
     expect(levels.map((l) => l.damage)).toEqual([6, 7, 9, 10, 12, 13, 15, 16]);
-    expect(levels.map((l) => l.count)).toEqual([2, 2, 3, 4, 4, 4, 5, 5]);
+    expect(levels.map((l) => l.count)).toEqual([2, 2, 3, 3, 4, 4, 5, 5]);
     for (const l of levels) {
       expect(Number.isInteger(l.damage)).toBe(true);
       expect(Number.isInteger(l.count)).toBe(true);
