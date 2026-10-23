@@ -1,0 +1,33 @@
+import { distanceSq, type Vec2 } from './vec';
+
+/** 在圆周上按相位均匀排列环绕物。数量为零时返回空数组。 */
+export function orbitPositions(cx: number, cy: number, count: number, radius: number, phase: number): Vec2[] {
+  const positions: Vec2[] = [];
+  for (let i = 0; i < count; i++) {
+    const angle = phase + (i * Math.PI * 2) / count;
+    positions.push({ x: cx + Math.cos(angle) * radius, y: cy + Math.sin(angle) * radius });
+  }
+  return positions;
+}
+
+/** 圆与目标圆相交，包含相切。 */
+export function inCircle(cx: number, cy: number, radius: number, tx: number, ty: number, targetRadius: number): boolean {
+  return distanceSq(cx, cy, tx, ty) <= (radius + targetRadius) ** 2;
+}
+
+/** 扇形近似判定：径向包含目标半径，角度按圆心计算，并归一化到 [-π, π]。 */
+export function inSector(
+  px: number,
+  py: number,
+  dirAngle: number,
+  arcRad: number,
+  range: number,
+  tx: number,
+  ty: number,
+  targetRadius: number,
+): boolean {
+  if (!inCircle(px, py, range, tx, ty, targetRadius)) return false;
+  if (tx === px && ty === py) return true;
+  const delta = Math.atan2(ty - py, tx - px) - dirAngle;
+  return Math.abs(Math.atan2(Math.sin(delta), Math.cos(delta))) <= arcRad / 2;
+}

@@ -1,0 +1,54 @@
+import type Phaser from 'phaser';
+import type { ArtifactDef, BehaviorParams, PulseParams } from '../../data/artifacts/types';
+import { inCircle } from '../../systems/geometry';
+import type { CombatContext } from '../CombatContext';
+import type { Enemy } from '../EnemyManager';
+import type { ArtifactBehavior } from './ArtifactBehavior';
+
+const FADE_MS = 250;
+
+export class PulseBehavior implements ArtifactBehavior {
+  private params!: PulseParams;
+  private timerMs = 0;
+  private fadeMs = 0;
+  private readonly nearby: Enemy[] = [];
+  // 圆环仅分配一次；缩放和透明度由行为更新时间驱动，不累积 tween。
+  private readonly graphics: Phaser.GameObjects.Graphics;
+
+  constructor(scene: Phaser.Scene, private readonly def: ArtifactDef, params: BehaviorParams) {
+    this.configure(params);
+    this.graphics = scene.add.graphics().setDepth(20).setVisible(false);
+  }
+
+  configure(params: BehaviorParams): void {
+    if (params.kind !== 'pulse') throw new Error(`参数类型不匹配: ${params.kind}`);
+    this.params = params;
+  }
+
+  update(dtMs: number, ctx: CombatContext): void {
+    this.fadeMs = Math.max(0, this.fadeMs - dtMs);
+    const progress = 1 - this.fadeMs / FADE_MS;
+    this.graphics.setScale(0.3 + 0.7 * progress).setAlpha(1 - progress).setVisible(this.fadeMs > 0);
+    this.timerMs -= dtMs;
+    if (this.timerMs > 0) return;
+    const p = this.params;
+    const { x, y } = ctx.player;
+    const radius = p.radius * ctx.stats.areaMul;
+    const padding = ctx.enemies.active.reduce((max, enemy) => Math.max(max, enemy.radius), 0);
+    ctx.enemies.grid.queryRadius(x, y, radius + padding, this.nearby);
+    for (const enemy of this.nearby) {
+      if (ctx.enemies.isAlive(enemy) && inCircle(x, y, radius, enemy.x, enemy.y, enemy.radius)) {
+        ctx.hitEnemy(enemy, p.damage, this.def);
+      }
+    }
+    this.graphics.clear().setPosition(x, y).setScale(0.3).setAlpha(1).setVisible(true);
+    this.graphics.lineStyle(3, this.def.color).strokeCircle(0, 0, radius);
+    this.fadeMs = FADE_MS;
+    this.timerMs = p.cooldownMs * ctx.stats.cooldownMul;
+  }
+
+  destroy(): void {
+    this.graphics.destroy();
+    this.nearby.length = 0;
+  }
+}
