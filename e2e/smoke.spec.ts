@@ -389,3 +389,11 @@ for (const route of [
     expect(errors).toEqual([]);
   });
 }
+
+test('重新顿悟仅消耗次数，用完后隐藏按钮', async ({ page }) => {
+  const errors = collectErrors(page); await openGame(page); await page.evaluate(() => (window.__GAME__!.scene.getScene('GameScene') as GameScene).debugGrantXp(5));
+  const state = () => page.evaluate(() => { const s = window.__GAME__!.scene.getScene('GameScene') as GameScene; const panel = s.children.getByName('insight-panel') as Phaser.GameObjects.Container; return { rerolls: s.debugState().rerolls, mode: s.debugState().mode, button: !!panel?.getByName('insight-reroll') }; });
+  await expect.poll(state).toEqual({ rerolls: 2, mode: 'insight', button: true }); const box = (await page.locator('#game canvas').boundingBox())!;
+  for (const n of [1, 0]) await expect.poll(async () => { await page.mouse.click(box.x + box.width / 2, box.y + box.height * (1035 / 1280)); return state(); }).toEqual({ rerolls: n, mode: 'insight', button: n > 0 });
+  expect(errors).toEqual([]);
+});

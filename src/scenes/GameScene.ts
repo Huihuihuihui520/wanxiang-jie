@@ -7,6 +7,7 @@ import type { ArtifactDef } from '../data/artifacts/types';
 import { CULTIVATION_CURVE } from '../data/cultivation';
 import { ENEMY_DEMON_DISCIPLE, ENEMY_ELITE, SPAWN_CURVE, type EnemyDef } from '../data/enemies';
 import { EVOLUTIONS } from '../data/evolutions';
+import { REROLLS_PER_RUN } from '../data/insight';
 import { FALLBACK_HEAL, PLAYER_BASE, STAT_CAPS } from '../data/player';
 import { STATUS_PARAMS } from '../data/statuses';
 import { TECHNIQUE_MAX_LEVEL, TECHNIQUES, type TechniqueDef } from '../data/techniques';
@@ -90,6 +91,7 @@ export class GameScene extends Phaser.Scene {
   private spawner!: Spawner;
   private invulnerableUntil = 0;
   private pendingInsights = 0;
+  private rerollsLeft = REROLLS_PER_RUN;
   private readonly nearby: Enemy[] = [];
   /** 非 Combat 来源（持续伤害、身体接触）的击杀事件 */
   private readonly plainKill: CombatEvent = {
@@ -108,6 +110,7 @@ export class GameScene extends Phaser.Scene {
     this.kills = 0;
     this.invulnerableUntil = 0;
     this.pendingInsights = 0;
+    this.rerollsLeft = REROLLS_PER_RUN;
     this.techniqueDefs = { ...TECHNIQUES };
     // M2 固定按炼气境界的槽位；接入局外境界后改为读取存档
     const slots = getSlotCount('lianqi');
@@ -193,6 +196,7 @@ export class GameScene extends Phaser.Scene {
     kills: number;
     mode: Mode;
     picks: number;
+    rerolls: number;
     loadout: Loadout;
   } {
     const picks =
@@ -207,6 +211,7 @@ export class GameScene extends Phaser.Scene {
       kills: this.kills,
       mode: this.mode,
       picks,
+      rerolls: this.rerollsLeft,
       loadout: this.loadout,
     };
   }
@@ -344,7 +349,14 @@ export class GameScene extends Phaser.Scene {
     const choices = rollChoices(this.loadout, CATALOG, this.rng, 3);
     const cards = choices.map((c) => describeChoice(c, this.loadout, CATALOG, FALLBACK_HEAL));
     const level = Math.max(1, this.cultivation.level - this.pendingInsights + 1);
-    this.insightPanel.open(level, cards, (index) => this.pickInsight(choices[index]));
+    this.insightPanel.open(level, cards, (index) => this.pickInsight(choices[index]), {
+      rerollsLeft: this.rerollsLeft,
+      onReroll: () => {
+        if (this.mode !== 'insight' || this.rerollsLeft <= 0) return;
+        this.rerollsLeft -= 1;
+        this.openInsight();
+      },
+    });
   }
 
   private pickInsight(choice: InsightChoice): void {

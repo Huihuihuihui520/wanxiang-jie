@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { applyChoice, describeChoice, listChoices, rollChoices } from '../../src/systems/insightChoices';
+import { applyChoice, choiceWeight, describeChoice, listChoices, rollChoices } from '../../src/systems/insightChoices';
+import { INSIGHT_WEIGHTS } from '../../src/data/insight';
 import { addItem, createLoadout, levelOf, replaceArtifact, type Loadout } from '../../src/systems/loadout';
 import { createRng } from '../../src/systems/rng';
 import { CATALOG } from './fixtures';
@@ -65,5 +66,47 @@ describe('顿悟三选一', () => {
     expect(describeChoice({ type: 'new', kind: 'artifact', id: 'a2' }, l, CATALOG, 30).badge).toBe('新法宝');
     expect(describeChoice({ type: 'upgrade', kind: 'artifact', id: 'a1' }, l, CATALOG, 30).badge).toBe('法宝 1→2');
     expect(describeChoice({ type: 'heal' }, l, CATALOG, 30).desc).toBe('回复 30 气血');
+  });
+});
+
+describe('顿悟流派权重', () => {
+  it('升级固定权重，通用新项不受同流派数量影响', () => {
+    const loadout = addItem(createLoadout(4, 4, 'a1'), 'technique', 't2');
+    expect(choiceWeight({ type: 'upgrade', kind: 'artifact', id: 'a1' }, loadout, CATALOG, INSIGHT_WEIGHTS)).toBe(3);
+    expect(choiceWeight({ type: 'new', kind: 'technique', id: 't1' }, loadout, CATALOG, INSIGHT_WEIGHTS)).toBe(1);
+  });
+
+  it('法宝和功法的新同流派项目均获得加成', () => {
+    const loadout = createLoadout(4, 4, 'a1');
+    expect(choiceWeight({ type: 'new', kind: 'artifact', id: 'a2' }, loadout, CATALOG, INSIGHT_WEIGHTS)).toBe(2);
+    expect(choiceWeight({ type: 'new', kind: 'technique', id: 'key' }, loadout, CATALOG, INSIGHT_WEIGHTS)).toBe(2);
+  });
+
+  it('多个同流派法宝和功法累加，计项目数而非等级', () => {
+    const loadout: Loadout = { ...createLoadout(4, 4, 'a1'),
+      artifacts: [{ id: 'a1', level: 8 }, { id: 'a3', level: 2 }], techniques: [{ id: 'key', level: 5 }],
+    };
+    expect(choiceWeight({ type: 'new', kind: 'artifact', id: 'a2' }, loadout, CATALOG, INSIGHT_WEIGHTS)).toBe(4);
+  });
+
+  it('2000 次固定种子抽样中，已有法宝升级显著多于任意无关新项目', () => {
+    const rng = createRng(25);
+    const counts = new Map<string, number>();
+    for (let i = 0; i < 2000; i++) {
+      const picked = rollChoices(createLoadout(4, 4, 'a1'), CATALOG, rng, 3).map(key);
+      expect(new Set(picked).size).toBe(3);
+      for (const choice of picked) counts.set(choice, (counts.get(choice) ?? 0) + 1);
+    }
+    const unrelated = Math.max(counts.get('new:technique:t1')!, counts.get('new:technique:t2')!);
+    expect(counts.get('upgrade:artifact:a1')!).toBeGreaterThan(unrelated * 1.5);
+  });
+
+  it('支持自定义权重并保持可复现、不放回和不足数量时返回全部', () => {
+    const loadout = createLoadout(4, 4, 'a1');
+    const weights = { upgrade: 8, newBase: 2, perSameSchool: 0 };
+    expect(rollChoices(loadout, CATALOG, createRng(2), 3, weights))
+      .toEqual(rollChoices(loadout, CATALOG, createRng(2), 3, weights));
+    const all = rollChoices(loadout, CATALOG, createRng(2), 99, weights).map(key);
+    expect(new Set(all)).toEqual(new Set(listChoices(loadout, CATALOG).map(key)));
   });
 });
