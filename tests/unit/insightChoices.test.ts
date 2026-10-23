@@ -110,3 +110,46 @@ describe('顿悟流派权重', () => {
     expect(new Set(all)).toEqual(new Set(listChoices(loadout, CATALOG).map(key)));
   });
 });
+
+describe('宗门定向顿悟', () => {
+  it('focus 为新法宝、新功法和两类升级都加权，不影响其他流派', () => {
+    const loadout = addItem(createLoadout(4, 4, 'a1'), 'technique', 'key');
+    const zeroWeights = { upgrade: 0, newBase: 0, perSameSchool: 0 };
+    const choices = rollChoices(loadout, CATALOG, createRng(7), 99, zeroWeights, { school: 'sword', bonus: 6 }).map(key);
+    expect(new Set(choices)).toEqual(new Set([
+      'upgrade:artifact:a1', 'upgrade:technique:key', 'new:artifact:a2', 'new:artifact:a3',
+    ]));
+    const newTechnique = rollChoices(createLoadout(4, 4, 'a1'), CATALOG, createRng(7), 99,
+      zeroWeights, { school: 'sword', bonus: 6 }).map(key);
+    expect(newTechnique).toContain('new:technique:key');
+    expect(newTechnique).not.toContain('new:technique:t1');
+  });
+  it('固定种子四千次抽样，定向流派选中频率显著提高', () => {
+    const catalog: typeof CATALOG = { ...CATALOG, artifacts: {
+      ...CATALOG.artifacts,
+      a2: { ...CATALOG.artifacts.a2, school: 'body' as const },
+      a3: { ...CATALOG.artifacts.a3, school: 'body' as const },
+    } };
+    const loadout = createLoadout(4, 4, 'a1');
+    const weights = { upgrade: 1, newBase: 1, perSameSchool: 0 };
+    const sample = (focused: boolean) => {
+      const rng = createRng(38);
+      let matches = 0;
+      for (let i = 0; i < 4000; i++) {
+        const choice = rollChoices(loadout, catalog, rng, 1, weights,
+          focused ? { school: 'sword', bonus: 6 } : undefined)[0];
+        if (choice.type !== 'heal') {
+          const def = choice.kind === 'artifact' ? catalog.artifacts[choice.id] : catalog.techniques[choice.id];
+          if (def.school === 'sword') matches++;
+        }
+      }
+      return matches;
+    };
+    expect(sample(true)).toBeGreaterThan(sample(false) * 2);
+  });
+  it('省略 focus 与 bonus 为零时保持原始种子序列', () => {
+    const loadout = createLoadout(4, 4, 'a1');
+    expect(rollChoices(loadout, CATALOG, createRng(13), 3))
+      .toEqual(rollChoices(loadout, CATALOG, createRng(13), 3, INSIGHT_WEIGHTS, { school: 'sword', bonus: 0 }));
+  });
+});

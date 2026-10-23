@@ -4,6 +4,7 @@ import type { ArtifactDef } from '../data/artifacts/types';
 import type { EvolutionDef } from '../data/evolutions';
 import { INSIGHT_WEIGHTS, type InsightWeights } from '../data/insight';
 import type { TechniqueDef } from '../data/techniques/types';
+import type { School } from '../data/types';
 import { addItem, hasFreeSlot, levelOf, upgradeItem, type ItemKind, type Loadout } from './loadout';
 import type { Rng } from './rng';
 
@@ -68,8 +69,14 @@ export function choiceWeight(
 /** 按权重不放回抽取最多 count 个选项；没有可选项时返回回血兜底。 */
 export function rollChoices(
   loadout: Loadout, catalog: ChoiceCatalog, rng: Rng, count: number, weights: InsightWeights = INSIGHT_WEIGHTS,
+  focus?: { school: School; bonus: number },
 ): InsightChoice[] {
-  const pool = listChoices(loadout, catalog).map((choice) => ({ choice, weight: Math.max(0, choiceWeight(choice, loadout, catalog, weights)) }));
+  const pool = listChoices(loadout, catalog).map((choice) => {
+    const def = choice.type === 'heal' ? undefined
+      : choice.kind === 'artifact' ? catalog.artifacts[choice.id] : catalog.techniques[choice.id];
+    const bonus = focus && def?.school === focus.school ? focus.bonus : 0;
+    return { choice, weight: Math.max(0, choiceWeight(choice, loadout, catalog, weights) + bonus) };
+  });
   const picked: InsightChoice[] = [];
   while (pool.length > 0 && picked.length < count) {
     const total = pool.reduce((sum, item) => sum + item.weight, 0);
