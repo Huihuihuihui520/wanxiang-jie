@@ -32,6 +32,8 @@ export interface Perf {
  * 尚无估算模型的行为类型（如本命仙器的专属行为）返回 null。
  */
 export function estimatePerf(p: BehaviorParams, enemyHp: number, damageMul: number, a: BalanceAssumptions): Perf | null {
+  // 没有统一 damage 字段的专属行为（如庚金剑阵）不参与估算
+  if (!('damage' in p)) return null;
   const hitDamage = p.damage * damageMul;
   const hitsToKill = Math.max(1, Math.ceil(enemyHp / hitDamage));
   let singleDps: number;
