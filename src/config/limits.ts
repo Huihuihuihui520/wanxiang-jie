@@ -1,6 +1,8 @@
 // 性能上限集中定义（见 docs/design.md 第 12 节），初值需在中端安卓机实测后调整
 
 export const LIMITS = {
+  /** 掌门预警圈固定容量，超出时丢弃新预警 */
+  maxSectTelegraphs: 16,
   /** 心魔劫预警与落雷显示的固定对象池容量 */
   maxTelegraphs: 24,
   /** 同屏敌人上限 */
