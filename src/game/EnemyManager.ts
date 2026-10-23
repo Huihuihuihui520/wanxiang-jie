@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import type { EnemyDef } from '../data/enemies';
+import { ENEMY_ELITE, type EnemyDef } from '../data/enemies';
 import { STATUS_COLORS, type StatusParams } from '../data/statuses';
 import { SpatialGrid } from '../systems/spatialGrid';
 import { createStatusState, isParalyzed, resetStatus, tickStatus, type StatusState } from '../systems/status';
@@ -9,6 +9,7 @@ import { TEX } from './textures';
 
 export interface Enemy {
   id: number;
+  def: EnemyDef;
   x: number;
   y: number;
   hp: number;
@@ -28,14 +29,14 @@ export class EnemyManager {
 
   constructor(
     scene: Phaser.Scene,
-    private readonly def: EnemyDef,
+    private readonly defaultDef: EnemyDef,
     capacity: number,
     cellSize: number,
   ) {
     this.grid = new SpatialGrid<Enemy>(cellSize);
     for (let i = 0; i < capacity; i++) {
       const sprite = scene.add.image(0, 0, TEX.enemy).setVisible(false).setActive(false).setDepth(10);
-      this.free.push({ id: i, x: 0, y: 0, hp: 0, radius: def.radius, status: createStatusState(), sprite, index: -1 });
+      this.free.push({ id: i, def: defaultDef, x: 0, y: 0, hp: 0, radius: defaultDef.radius, status: createStatusState(), sprite, index: -1 });
     }
   }
 
@@ -43,15 +44,29 @@ export class EnemyManager {
     return this.active.length;
   }
 
+  get maxRadius(): number {
+    return this.active.reduce((max, enemy) => Math.max(max, enemy.radius), 0);
+  }
+
   /** 池已满时返回 false */
-  spawn(x: number, y: number, hpMul: number): boolean {
+  spawn(def: EnemyDef, x: number, y: number, hpMul: number): boolean;
+  /** 兼容已有行为冒烟测试：省略定义时生成构造器指定的默认敌人。 */
+  spawn(x: number, y: number, hpMul: number): boolean;
+  spawn(defOrX: EnemyDef | number, xOrY: number, yOrMul: number, hpMul = 1): boolean {
+    const def = typeof defOrX === 'number' ? this.defaultDef : defOrX;
+    const x = typeof defOrX === 'number' ? defOrX : xOrY;
+    const y = typeof defOrX === 'number' ? xOrY : yOrMul;
+    const multiplier = typeof defOrX === 'number' ? yOrMul : hpMul;
     const enemy = this.free.pop();
     if (!enemy) return false;
     enemy.x = x;
     enemy.y = y;
-    enemy.hp = this.def.hp * hpMul;
+    enemy.def = def;
+    enemy.radius = def.radius;
+    enemy.hp = def.hp * multiplier;
     resetStatus(enemy.status);
     enemy.index = this.active.length;
+    enemy.sprite.setTexture(def.id === ENEMY_ELITE.id ? TEX.elite : TEX.enemy);
     enemy.sprite.setPosition(x, y).setVisible(true).setActive(true).clearTint();
     this.active.push(enemy);
     return true;
@@ -82,16 +97,16 @@ export class EnemyManager {
   }
 
   /** 结算持续伤害、追踪目标、互相推开、重建网格。onKill 在持续伤害致死时调用 */
-  update(dtMs: number, target: Vec2, statusParams: StatusParams, onKill: (x: number, y: number) => void): void {
+  update(dtMs: number, target: Vec2, statusParams: StatusParams, onKill: (x: number, y: number, def: EnemyDef) => void): void {
     const dtSec = dtMs / 1000;
     // 倒序遍历：release 会把末尾元素换到当前位置
     for (let i = this.active.length - 1; i >= 0; i--) {
       const e = this.active[i];
       const dot = tickStatus(e.status, dtMs, statusParams);
-      if (dot > 0 && this.damage(e, dot, false)) onKill(e.x, e.y);
+      if (dot > 0 && this.damage(e, dot, false)) onKill(e.x, e.y, e.def);
     }
-    const step = this.def.speed * dtSec;
     for (const e of this.active) {
+      const step = e.def.speed * dtSec;
       const speedMul = isParalyzed(e.status) ? statusParams.paralyze.speedMul : 1;
       if (speedMul === 0) continue;
       const dx = target.x - e.x;
@@ -123,11 +138,12 @@ export class EnemyManager {
 
   // 简单的单轮分离，避免怪物叠成一个点
   private separate(): void {
+    const maxRadius = this.maxRadius;
     for (const e of this.active) {
-      const minDist = e.radius * 2;
-      this.grid.queryRadius(e.x, e.y, minDist, this.neighbors);
+      this.grid.queryRadius(e.x, e.y, e.radius + maxRadius, this.neighbors);
       for (const o of this.neighbors) {
         if (o === e) continue;
+        const minDist = e.radius + o.radius;
         const dx = e.x - o.x;
         const dy = e.y - o.y;
         const d = Math.hypot(dx, dy);
