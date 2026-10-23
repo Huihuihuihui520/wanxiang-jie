@@ -16,6 +16,12 @@ export interface InsightCard {
   badge: string;
 }
 
+/** 面板可选项：自定义标题（如“先天词条”）、重新顿悟按钮 */
+export interface InsightPanelOptions {
+  title?: string;
+  reroll?: { rerollsLeft: number; onReroll: () => void };
+}
+
 // 顿悟三选一面板
 export class InsightPanel {
   private container: Phaser.GameObjects.Container | null = null;
@@ -27,17 +33,15 @@ export class InsightPanel {
   }
 
   /** onPick 收到所选卡片的下标 */
-  open(
-    level: number, cards: readonly InsightCard[], onPick: (index: number) => void,
-    reroll?: { rerollsLeft: number; onReroll: () => void },
-  ): void {
+  open(level: number, cards: readonly InsightCard[], onPick: (index: number) => void, options: InsightPanelOptions = {}): void {
+    const { title: panelTitle, reroll } = options;
     this.close();
     const s = this.scene;
     const c = s.add.container(0, 0).setScrollFactor(0).setDepth(2000).setName('insight-panel');
     c.add(s.add.rectangle(0, 0, GAME_WIDTH, GAME_HEIGHT, 0x000000, 0.65).setOrigin(0, 0).setInteractive());
     c.add(
       s.add
-        .text(GAME_WIDTH / 2, 260, `顿悟 · 第 ${level} 周天`, { fontSize: '44px', color: '#f4e4b0', fontFamily: FONT })
+        .text(GAME_WIDTH / 2, 260, panelTitle ?? `顿悟 · 第 ${level} 周天`, { fontSize: '44px', color: '#f4e4b0', fontFamily: FONT })
         .setOrigin(0.5),
     );
 

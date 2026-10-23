@@ -1,6 +1,8 @@
 // 性能上限集中定义（见 docs/design.md 第 12 节），初值需在中端安卓机实测后调整
 
 export const LIMITS = {
+  /** 心魔劫预警与落雷显示的固定对象池容量 */
+  maxTelegraphs: 24,
   /** 同屏敌人上限 */
   maxEnemies: 250,
   /** 投射物对象池容量 */
