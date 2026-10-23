@@ -78,6 +78,8 @@ export interface QuakeParams {
   knockback: number;
   waveRadius: number;
   lifestealPct: number;
+  /** 单次挥击吸血上限，占气血上限的比例 */
+  lifestealCapPct: number;
 }
 
 export type BehaviorParams = ProjectileParams | OrbitParams | SweepParams | PulseParams | SwordArrayParams | QuakeParams;

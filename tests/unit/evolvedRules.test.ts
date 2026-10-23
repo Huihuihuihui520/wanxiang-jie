@@ -54,17 +54,21 @@ describe('实际伤害和吸血', () => {
   });
 
   it('整次挥击合计吸血，上限为最大气血的 5%', () => {
-    expect(lifestealAmount(70 + 35, 0.05, 100)).toBe(5);
-    expect(lifestealAmount(40, 0.05, 100)).toBe(2);
-    expect(lifestealAmount(10000, 0.05, 125)).toBe(6.25);
+    expect(lifestealAmount(70 + 35, 0.05, 100, 0.05)).toBe(5);
+    expect(lifestealAmount(40, 0.05, 100, 0.05)).toBe(2);
+    expect(lifestealAmount(10000, 0.05, 125, 0.05)).toBe(6.25);
   });
 
   it('使用实际伤害而非过量伤害，不能从空场或负数吸血', () => {
-    expect(lifestealAmount(actualHitDamage(3, 120), 0.05, 100)).toBeCloseTo(0.15);
-    expect(lifestealAmount(0, 0.05, 100)).toBe(0);
-    expect(lifestealAmount(-10, 0.05, 100)).toBe(0);
-    expect(lifestealAmount(100, -0.1, 100)).toBe(0);
-    expect(lifestealAmount(100, 0.05, 0)).toBe(0);
+    expect(lifestealAmount(actualHitDamage(3, 120), 0.05, 100, 0.05)).toBeCloseTo(0.15);
+    expect(lifestealAmount(0, 0.05, 100, 0.05)).toBe(0);
+    expect(lifestealAmount(-10, 0.05, 100, 0.05)).toBe(0);
+    expect(lifestealAmount(100, -0.1, 100, 0.05)).toBe(0);
+    expect(lifestealAmount(100, 0.05, 0, 0.05)).toBe(0);
+  });
+
+  it('capPct 为 0.1 时上限翻倍', () => {
+    expect(lifestealAmount(10000, 0.05, 100, 0.1)).toBe(10);
   });
 });
 

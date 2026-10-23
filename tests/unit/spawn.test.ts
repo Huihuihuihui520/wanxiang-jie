@@ -14,7 +14,7 @@ describe('刷怪节奏', () => {
     expect(spawnBatchSize(0, SPAWN_CURVE)).toBe(SPAWN_CURVE.startBatch);
     expect(spawnBatchSize(120_000, SPAWN_CURVE)).toBeGreaterThan(SPAWN_CURVE.startBatch);
     expect(enemyHpMultiplier(0, SPAWN_CURVE)).toBe(1);
-    expect(enemyHpMultiplier(60_000, SPAWN_CURVE)).toBeCloseTo(1 + SPAWN_CURVE.hpGrowthPerMin);
+    expect(enemyHpMultiplier(60_000, SPAWN_CURVE)).toBeCloseTo(1 + SPAWN_CURVE.hpGrowthPerMin + SPAWN_CURVE.hpGrowthQuadPerMin2);
   });
 
   it('刷怪点在主角周围圆环上', () => {

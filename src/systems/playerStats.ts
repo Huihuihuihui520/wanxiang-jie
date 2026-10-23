@@ -1,7 +1,7 @@
 // 由初始属性与功法层数计算主角当前属性
 
 import type { StatKey, TechniqueDef } from '../data/techniques/types';
-import type { Loadout } from './loadout';
+import type { Loadout, OwnedItem } from './loadout';
 
 export interface BaseStats {
   maxHp: number;
@@ -76,8 +76,9 @@ export function computeStats(
   loadout: Loadout,
   techniques: Readonly<Record<string, TechniqueDef>>,
   caps: StatCaps,
+  extra: readonly OwnedItem[] = [],
 ): PlayerStats {
-  const s = sumTechniqueStats(loadout, techniques);
+  const s = sumTechniqueStats({ ...loadout, techniques: [...loadout.techniques, ...extra] }, techniques);
   const maxHp = base.maxHp + s.maxHp;
   return {
     maxHp,

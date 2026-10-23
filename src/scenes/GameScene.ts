@@ -7,6 +7,7 @@ import type { ArtifactDef } from '../data/artifacts/types';
 import { CULTIVATION_CURVE } from '../data/cultivation';
 import { ENEMY_DEMON_DISCIPLE, ENEMY_ELITE, SPAWN_CURVE, type EnemyDef } from '../data/enemies';
 import { EVOLUTIONS } from '../data/evolutions';
+import { REROLLS_PER_RUN } from '../data/insight';
 import { FALLBACK_HEAL, PLAYER_BASE, STAT_CAPS } from '../data/player';
 import { STATUS_PARAMS } from '../data/statuses';
 import { TECHNIQUE_MAX_LEVEL, TECHNIQUES, type TechniqueDef } from '../data/techniques';
@@ -14,8 +15,9 @@ import { ArtifactSystem } from '../game/ArtifactSystem';
 import { Banner } from '../game/Banner';
 import { ChestManager } from '../game/ChestManager';
 import { Combat } from '../game/Combat';
+import { ContactSystem } from '../game/ContactSystem';
 import { showDeathOverlay } from '../game/DeathOverlay';
-import { EnemyManager, type Enemy } from '../game/EnemyManager';
+import { EnemyManager } from '../game/EnemyManager';
 import { FloatingJoystick } from '../game/FloatingJoystick';
 import { Hud } from '../game/Hud';
 import { InsightPanel } from '../game/InsightPanel';
@@ -26,6 +28,8 @@ import { Spawner } from '../game/Spawner';
 import { ProjectileManager } from '../game/ProjectileManager';
 import { TEX } from '../game/textures';
 import { TriggerSystem } from '../game/TriggerSystem';
+import { TribulationSystem } from '../game/TribulationSystem';
+import { INNATE_BLESSINGS } from '../data/tribulation';
 import { addXp, progressRatio, type CultivationState } from '../systems/cultivation';
 import { chestReward } from '../systems/chest';
 import { applyEvolution } from '../systems/evolution';
@@ -74,6 +78,7 @@ export class GameScene extends Phaser.Scene {
   private artifacts!: ArtifactSystem;
   private combat!: Combat;
   private triggers!: TriggerSystem;
+  private tribulation?: TribulationSystem;
   /** 本局使用的功法表（调试时可追加临时功法） */
   private techniqueDefs: Record<string, TechniqueDef> = {};
   private hud!: Hud;
@@ -88,9 +93,9 @@ export class GameScene extends Phaser.Scene {
   private elapsedMs = 0;
   private kills = 0;
   private spawner!: Spawner;
-  private invulnerableUntil = 0;
+  private contact!: ContactSystem;
   private pendingInsights = 0;
-  private readonly nearby: Enemy[] = [];
+  private rerollsLeft = REROLLS_PER_RUN;
   /** 非 Combat 来源（持续伤害、身体接触）的击杀事件 */
   private readonly plainKill: CombatEvent = {
     type: 'kill', tags: [], crit: false, targetStatus: createStatusState(), fromTrigger: false, x: 0, y: 0,
@@ -106,9 +111,10 @@ export class GameScene extends Phaser.Scene {
     this.cultivation = { level: 1, xp: 0 };
     this.elapsedMs = 0;
     this.kills = 0;
-    this.invulnerableUntil = 0;
     this.pendingInsights = 0;
-    this.techniqueDefs = { ...TECHNIQUES };
+    this.rerollsLeft = REROLLS_PER_RUN;
+    this.tribulation = undefined;
+    this.techniqueDefs = { ...TECHNIQUES, ...Object.fromEntries(INNATE_BLESSINGS.map((b) => [b.id, b])) };
     // M2 固定按炼气境界的槽位；接入局外境界后改为读取存档
     const slots = getSlotCount('lianqi');
     this.loadout = createLoadout(slots.artifacts, slots.techniques, STARTING_ARTIFACT_ID);
@@ -124,6 +130,7 @@ export class GameScene extends Phaser.Scene {
     this.projectiles = new ProjectileManager(this, LIMITS.maxProjectiles);
     this.orbs = new OrbManager(this, LIMITS.maxSpiritOrbs);
     this.spawner = new Spawner(this.enemies, this.rng);
+    this.contact = new ContactSystem(this, this.enemies);
     this.chests = new ChestManager(this, LIMITS.maxChests);
     this.banner = new Banner(this);
     this.combat = new Combat(this, this.enemies, this.projectiles, this.rng, {
@@ -144,9 +151,24 @@ export class GameScene extends Phaser.Scene {
       this.triggers.destroy();
       this.chests.destroy();
       this.banner.destroy();
+      this.tribulation?.destroy();
     });
     this.loadoutBar = new LoadoutBar(this);
     this.applyLoadout();
+    this.tribulation = new TribulationSystem(this, this.enemies, this.rng, {
+      getPlayer: () => this.player, getStats: () => this.stats, isAlive: () => this.hp > 0,
+      takeDamage: (amount) => { this.hp = Math.max(0, this.hp - amount); },
+      setChoosing: (value) => { this.mode = value ? 'insight' : 'play'; this.joystick.setEnabled(!value); },
+      banner: this.banner, hud: this.hud, panel: this.insightPanel,
+      onBlessing: (blessing) => {
+        const oldMax = this.stats.maxHp;
+        this.applyLoadout();
+        this.healPlayer(this.stats.maxHp - oldMax);
+        if (blessing.instant === 'collectAllOrbs') {
+          this.gainXp(this.orbs.update(0, this.player.x, this.player.y, Infinity, Infinity) * this.stats.xpGainMul);
+        }
+      },
+    });
   }
 
   update(_time: number, delta: number): void {
@@ -154,6 +176,9 @@ export class GameScene extends Phaser.Scene {
     const dtMs = Math.min(delta, MAX_DELTA_MS);
     const dt = dtMs / 1000;
     this.elapsedMs += dtMs;
+    this.tribulation?.update(this.elapsedMs);
+    if (this.hp <= 0) { this.die(); return; }
+    if (this.mode !== 'play') return;
 
     this.movePlayer(dt);
     this.updateSpawning(dtMs);
@@ -193,7 +218,9 @@ export class GameScene extends Phaser.Scene {
     kills: number;
     mode: Mode;
     picks: number;
+    rerolls: number;
     loadout: Loadout;
+    tribulation: { index: number; remainingMs: number } | null;
   } {
     const picks =
       this.loadout.artifacts.reduce((a, i) => a + i.level, 0) + this.loadout.techniques.reduce((a, i) => a + i.level, 0) - 1;
@@ -207,7 +234,9 @@ export class GameScene extends Phaser.Scene {
       kills: this.kills,
       mode: this.mode,
       picks,
+      rerolls: this.rerollsLeft,
       loadout: this.loadout,
+      tribulation: this.tribulation?.state ?? null,
     };
   }
 
@@ -215,6 +244,8 @@ export class GameScene extends Phaser.Scene {
   debugGrantXp(amount: number): void {
     this.gainXp(amount);
   }
+
+  debugStartTribulation(index: number): void { this.tribulation?.debugStart(index, this.elapsedMs); }
 
   /** 冒烟测试临时装备法宝；绕过槽位限制，定义仅在当前场景有效。 */
   debugEquip(def: ArtifactDef): void {
@@ -260,7 +291,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private refreshStats(): void {
-    this.stats = computeStats(PLAYER_BASE, this.loadout, this.techniqueDefs, STAT_CAPS);
+    this.stats = computeStats(PLAYER_BASE, this.loadout, this.techniqueDefs, STAT_CAPS, this.tribulation?.owned);
   }
 
   /** 配装变化后统一刷新：属性、法宝行为、触发器、配装栏 */
@@ -284,29 +315,9 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** 身体接触：敌人对主角造成伤害；体修功法的接触伤害反过来伤敌 */
+  /** 身体接触（e2e 直接调用此方法） */
   private updateContact(dt: number): void {
-    const queryRange = PLAYER_BASE.radius + this.enemies.maxRadius;
-    this.enemies.grid.queryRadius(this.player.x, this.player.y, queryRange, this.nearby);
-    let contactDamage = 0;
-    for (const e of this.nearby) {
-      if (!this.enemies.isAlive(e)) continue;
-      const range = PLAYER_BASE.radius + e.radius;
-      const dx = e.x - this.player.x;
-      const dy = e.y - this.player.y;
-      if (dx * dx + dy * dy > range * range) continue;
-      // 多只敌人同时接触时，以最高接触伤害结算一次，继续共用受击无敌时间。
-      contactDamage = Math.max(contactDamage, e.def.contactDamage);
-      if (this.stats.contactDps > 0) {
-        const x = e.x;
-        const y = e.y;
-        if (this.enemies.damage(e, this.stats.contactDps * this.stats.damageMul * dt, false)) this.onEnemyKilled(x, y, e.def, null);
-      }
-    }
-    if (contactDamage === 0 || this.time.now < this.invulnerableUntil) return;
-    this.hp -= contactDamage * this.stats.damageTakenMul;
-    this.invulnerableUntil = this.time.now + PLAYER_BASE.invulnerableMs;
-    this.player.setTint(0xff6666);
-    this.time.delayedCall(PLAYER_BASE.invulnerableMs, () => this.player.clearTint());
+    this.hp -= this.contact.update(dt, this.player, this.stats, (x, y, def) => this.onEnemyKilled(x, y, def, null));
   }
 
   /** event 为 null 表示非 Combat 来源的击杀（持续伤害、身体接触），按“无标签击杀”处理 */
@@ -344,7 +355,16 @@ export class GameScene extends Phaser.Scene {
     const choices = rollChoices(this.loadout, CATALOG, this.rng, 3);
     const cards = choices.map((c) => describeChoice(c, this.loadout, CATALOG, FALLBACK_HEAL));
     const level = Math.max(1, this.cultivation.level - this.pendingInsights + 1);
-    this.insightPanel.open(level, cards, (index) => this.pickInsight(choices[index]));
+    this.insightPanel.open(level, cards, (index) => this.pickInsight(choices[index]), {
+      reroll: {
+        rerollsLeft: this.rerollsLeft,
+        onReroll: () => {
+          if (this.mode !== 'insight' || this.rerollsLeft <= 0) return;
+          this.rerollsLeft -= 1;
+          this.openInsight();
+        },
+      },
+    });
   }
 
   private pickInsight(choice: InsightChoice): void {

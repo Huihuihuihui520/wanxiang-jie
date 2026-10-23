@@ -2,6 +2,7 @@
 
 import type { ArtifactDef } from '../data/artifacts/types';
 import type { EvolutionDef } from '../data/evolutions';
+import { INSIGHT_WEIGHTS, type InsightWeights } from '../data/insight';
 import type { TechniqueDef } from '../data/techniques/types';
 import { addItem, hasFreeSlot, levelOf, upgradeItem, type ItemKind, type Loadout } from './loadout';
 import type { Rng } from './rng';
@@ -51,14 +52,36 @@ export function listChoices(loadout: Loadout, catalog: ChoiceCatalog): InsightCh
   return pool;
 }
 
-/** 随机抽取最多 count 个互不相同的选项；没有可选项时返回回血兜底 */
-export function rollChoices(loadout: Loadout, catalog: ChoiceCatalog, rng: Rng, count: number): InsightChoice[] {
-  const pool = listChoices(loadout, catalog);
-  for (let i = pool.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1));
-    [pool[i], pool[j]] = [pool[j], pool[i]];
+/** 升级固定加权；新项目根据已装备的同流派项目数量加权，通用流派除外。 */
+export function choiceWeight(
+  choice: InsightChoice, loadout: Loadout, catalog: ChoiceCatalog, weights: InsightWeights,
+): number {
+  if (choice.type === 'upgrade') return weights.upgrade;
+  if (choice.type === 'heal') return weights.newBase;
+  const def = choice.kind === 'artifact' ? catalog.artifacts[choice.id] : catalog.techniques[choice.id];
+  if (!def || def.school === 'general') return weights.newBase;
+  const sameSchool = loadout.artifacts.filter((item) => catalog.artifacts[item.id]?.school === def.school).length
+    + loadout.techniques.filter((item) => catalog.techniques[item.id]?.school === def.school).length;
+  return weights.newBase + weights.perSameSchool * sameSchool;
+}
+
+/** 按权重不放回抽取最多 count 个选项；没有可选项时返回回血兜底。 */
+export function rollChoices(
+  loadout: Loadout, catalog: ChoiceCatalog, rng: Rng, count: number, weights: InsightWeights = INSIGHT_WEIGHTS,
+): InsightChoice[] {
+  const pool = listChoices(loadout, catalog).map((choice) => ({ choice, weight: Math.max(0, choiceWeight(choice, loadout, catalog, weights)) }));
+  const picked: InsightChoice[] = [];
+  while (pool.length > 0 && picked.length < count) {
+    const total = pool.reduce((sum, item) => sum + item.weight, 0);
+    if (total <= 0) break;
+    let ticket = rng() * total;
+    let index = pool.length - 1;
+    for (let i = 0; i < pool.length; i++) {
+      ticket -= pool[i].weight;
+      if (ticket < 0) { index = i; break; }
+    }
+    picked.push(pool.splice(index, 1)[0].choice);
   }
-  const picked = pool.slice(0, count);
   return picked.length > 0 ? picked : [{ type: 'heal' }];
 }
 

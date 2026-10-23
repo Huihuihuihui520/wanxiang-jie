@@ -52,4 +52,17 @@ describe('主角属性', () => {
     expect(s.maxHp).toBe(200);
     expect(s.damageMul).toBeCloseTo(1.16);
   });
+
+  it('槽外 extra 与功法一起参与属性计算，保留配装和默认调用结果', () => {
+    const loadout = withTechniques([{ id: 'hpdmg', level: 1 }]);
+    const extra = [{ id: 'tank', level: 2 }, { id: 'missing', level: 1 }];
+    const s = computeStats(base, loadout, techniques, caps, extra);
+    expect(s.maxHp).toBe(190);
+    expect(s.damageMul).toBeCloseTo(1.076);
+    expect(s.contactDps).toBe(10);
+    expect(s.damageTakenMul).toBeCloseTo(0.4);
+    expect(loadout.techniques).toEqual([{ id: 'hpdmg', level: 1 }]);
+    expect(extra).toHaveLength(2);
+    expect(computeStats(base, loadout, techniques, caps).maxHp).toBe(150);
+  });
 });
