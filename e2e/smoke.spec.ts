@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import type Phaser from 'phaser';
+import type { ArtifactSystem } from '../src/game/ArtifactSystem';
 import type { ChestManager } from '../src/game/ChestManager';
 import type { Combat } from '../src/game/Combat';
 import type { EnemyManager } from '../src/game/EnemyManager';
@@ -23,7 +24,9 @@ type HarnessScene = Phaser.Scene & {
   debugSpawnElite(): void;
   debugKillAll(): void;
   debugOpenChests(): void;
+  debugSetLoadout: GameScene['debugSetLoadout'];
   enemies: EnemyManager;
+  artifacts: ArtifactSystem;
   combat: Combat;
   chests: ChestManager;
   player: Phaser.GameObjects.Image;
@@ -311,3 +314,73 @@ test('宝箱上限为五个，开箱后复用对象且重复开箱不额外奖�
   });
   expect(errors).toEqual([]);
 });
+
+for (const route of [
+  { base: 'qinggang_sword', key: 'qingxiao_sword_art', result: 'gengjin_sword_array' },
+  { base: 'zhenyue_ruler', key: 'jiuzhuan_body_art', result: 'bumie_ruler' },
+]) {
+  test(`${route.result} 开箱进化并运行三秒，验证战斗和资源回收`, async ({ page }) => {
+    const errors = collectErrors(page);
+    await openGame(page);
+    const setup = await page.evaluate((route) => {
+      const scene = window.__GAME__!.scene.getScene('GameScene') as unknown as HarnessScene;
+      scene.debugSetLoadout({ ...scene.debugState().loadout,
+        artifacts: [{ id: route.base, level: 8 }], techniques: [{ id: route.key, level: 1 }],
+      }, 20);
+      const before = scene.debugState().loadout;
+      scene.debugSpawnElite(); scene.debugKillAll(); scene.debugOpenChests();
+      const targets = [110, 300, -220].map((distance, i) => {
+        scene.debugSpawnElite();
+        const enemy = scene.enemies.active.at(-1)!;
+        enemy.x = scene.player.x + distance; enemy.y = scene.player.y;
+        enemy.hp = i === 1 ? 100_000 : 10_000; enemy.status.paralyzeMs = 10_000;
+        return enemy.id;
+      });
+      scene.stats.critChance = 0;
+      scene.enemies.grid.clear();
+      for (const enemy of scene.enemies.active) scene.enemies.grid.insert(enemy);
+      scene.artifacts.update(0, scene.combat);
+      const firstDamage = targets.slice(0, 2).map((id, i) =>
+        (i === 0 ? 10_000 : 100_000) - scene.enemies.active.find((enemy) => enemy.id === id)!.hp);
+      return { before, loadout: scene.debugState().loadout, targets, firstDamage,
+        firstHp: scene.debugState().hp, children: scene.children.list.length };
+    }, route);
+    expect(setup.before.artifacts).toContainEqual({ id: route.base, level: 8 });
+    expect(setup.before.techniques).toContainEqual({ id: route.key, level: 1 });
+    expect(setup.loadout.artifacts).toContainEqual({ id: route.result, level: 1 });
+    expect(setup.loadout.artifacts.some((item) => item.id === route.base)).toBe(false);
+    expect(setup.firstDamage).toEqual(route.result === 'gengjin_sword_array' ? [13, 156] : [77.5, 38.75]);
+    expect(setup.firstHp).toBe(route.result === 'bumie_ruler' ? 26.25 : 20);
+    await page.waitForTimeout(3000);
+    const after = await page.evaluate(({ route, setup }) => {
+      const scene = window.__GAME__!.scene.getScene('GameScene') as unknown as HarnessScene;
+      const weak = scene.enemies.active.find((enemy) => enemy.id === setup.targets[0])!;
+      const thick = scene.enemies.active.find((enemy) => enemy.id === setup.targets[1])!;
+      const state = scene.debugState();
+      const damage = [10_000 - weak.hp, 100_000 - thick.hp];
+      const children = scene.children.list.length;
+      const graphics = scene.children.list.filter((child) => child.name.startsWith(`${route.result}-`)).length;
+      weak.hp = 3;
+      const source = { id: 'test-hit', name: '', school: 'general', desc: '', tags: [], color: 0, levels: [] } as const;
+      const dealt = scene.combat.hitEnemy(weak, 1_000_000, source);
+      const dead = scene.combat.hitEnemy(weak, 1_000_000, source);
+      scene.combat.healPlayer(-20);
+      const unchanged = scene.debugState().hp === state.hp;
+      scene.combat.healPlayer(1_000_000);
+      const capped = scene.debugState().hp === scene.stats.maxHp;
+      scene.debugSetLoadout({ ...state.loadout, artifacts: [] });
+      const leaked = scene.children.list.some((child) => child.name.startsWith(`${route.result}-`));
+      return { state, damage, children, graphics, dealt, dead, unchanged, capped, leaked };
+    }, { route, setup });
+    expect(after.state.mode).toBe('play');
+    expect(after.state.loadout.artifacts).toContainEqual({ id: route.result, level: 1 });
+    expect(after.damage[0]).toBeGreaterThan(0);
+    expect(after.damage[1]).toBeGreaterThan(0);
+    if (route.result === 'gengjin_sword_array') expect(after.damage[1]).toBeGreaterThan(after.damage[0]);
+    else expect(after.state.hp).toBeGreaterThan(20);
+    expect(after.children).toBe(setup.children);
+    expect(after.graphics).toBe(2);
+    expect(after).toMatchObject({ dealt: 3, dead: 0, unchanged: true, capped: true, leaked: false });
+    expect(errors).toEqual([]);
+  });
+}

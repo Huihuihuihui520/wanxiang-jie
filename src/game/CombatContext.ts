@@ -21,6 +21,9 @@ export interface CombatContext {
   /**
    * 对敌人造成一次命中：按属性与状态联动结算伤害、按 source.onHit 施加状态、处理死亡掉落。
    * base 为法宝本身伤害，不要预先乘以 stats.damageMul。
+   * 返回实际扣除的气血（不含过量伤害）；目标已死亡时返回 0。
    */
-  hitEnemy(enemy: Enemy, base: number, source: ArtifactDef): void;
+  hitEnemy(enemy: Enemy, base: number, source: ArtifactDef): number;
+  /** 回复主角气血，不能超过当前气血上限。 */
+  healPlayer(amount: number): void;
 }

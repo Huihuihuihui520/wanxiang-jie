@@ -223,6 +223,19 @@ export class GameScene extends Phaser.Scene {
     for (let i = 0; i < opened; i++) this.openChest();
   }
 
+  healPlayer(amount: number): void {
+    if (Number.isFinite(amount) && amount > 0) this.hp = Math.min(this.stats.maxHp, this.hp + amount);
+  }
+
+  /** 测试进化路线与吸血；定义仍从正式表读取，不直接授予进化结果。 */
+  debugSetLoadout(loadout: Loadout, hp = this.hp): void {
+    this.loadout = loadout;
+    this.refreshStats();
+    this.hp = Math.max(0, Math.min(this.stats.maxHp, hp));
+    this.artifacts.sync(this.loadout);
+    this.loadoutBar.update(this.loadout, ARTIFACT_NAMES, TECHNIQUE_NAMES);
+  }
+
   private refreshStats(): void {
     this.stats = computeStats(PLAYER_BASE, this.loadout, TECHNIQUES, STAT_CAPS);
   }

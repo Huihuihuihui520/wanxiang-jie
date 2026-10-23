@@ -10,5 +10,7 @@ export interface EvolutionDef {
   result: string;
 }
 
-// 待 M2 进化任务填充，例如 { base: 'qinggang_sword', key: 'qingxiao_sword_art', result: 'gengjin_sword_array' }
-export const EVOLUTIONS: readonly EvolutionDef[] = [];
+export const EVOLUTIONS: readonly EvolutionDef[] = [
+  { base: 'qinggang_sword', key: 'qingxiao_sword_art', result: 'gengjin_sword_array' },
+  { base: 'zhenyue_ruler', key: 'jiuzhuan_body_art', result: 'bumie_ruler' },
+];

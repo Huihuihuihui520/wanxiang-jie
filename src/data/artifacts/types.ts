@@ -54,7 +54,33 @@ export interface PulseParams {
   radius: number;
 }
 
-export type BehaviorParams = ProjectileParams | OrbitParams | SweepParams | PulseParams;
+/** 庚金剑阵：剑光只用于显示，接触伤害按圆环区域统一判定。 */
+export interface SwordArrayParams {
+  kind: 'swordArray';
+  orbitCount: number;
+  radius: number;
+  angularSpeed: number;
+  orbitDamage: number;
+  hitIntervalMs: number;
+  strikeCooldownMs: number;
+  strikeDamage: number;
+  strikeRange: number;
+}
+
+/** 不灭崩山尺：扇形全伤、圆形震荡波半伤，按实际伤害吸血。 */
+export interface QuakeParams {
+  kind: 'quake';
+  damage: number;
+  maxHpRatio: number;
+  cooldownMs: number;
+  range: number;
+  arcRad: number;
+  knockback: number;
+  waveRadius: number;
+  lifestealPct: number;
+}
+
+export type BehaviorParams = ProjectileParams | OrbitParams | SweepParams | PulseParams | SwordArrayParams | QuakeParams;
 export type BehaviorKind = BehaviorParams['kind'];
 
 export interface ArtifactDef {
