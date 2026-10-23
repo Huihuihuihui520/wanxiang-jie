@@ -13,11 +13,20 @@ interface Slot {
 // 让已装备的法宝与行为实例保持一致
 export class ArtifactSystem {
   private readonly slots = new Map<string, Slot>();
+  private readonly defs: Map<string, ArtifactDef>;
 
   constructor(
     private readonly scene: Phaser.Scene,
-    private readonly defs: Readonly<Record<string, ArtifactDef>>,
-  ) {}
+    defs: Readonly<Record<string, ArtifactDef>>,
+  ) {
+    this.defs = new Map(Object.entries(defs));
+  }
+
+  /** 只注册到本次运行，不改动正式法宝表或覆盖已有定义。 */
+  registerDebug(def: ArtifactDef): void {
+    if (this.defs.has(def.id)) throw new Error(`法宝已注册: ${def.id}`);
+    this.defs.set(def.id, def);
+  }
 
   /** 配装变化后调用：新增、升级、移除（含进化替换）对应的行为 */
   sync(loadout: Loadout): void {
@@ -29,7 +38,7 @@ export class ArtifactSystem {
       }
     }
     for (const item of loadout.artifacts) {
-      const def = this.defs[item.id];
+      const def = this.defs.get(item.id);
       if (!def) throw new Error(`未知法宝: ${item.id}`);
       const params = def.levels[Math.min(item.level, def.levels.length) - 1];
       const slot = this.slots.get(item.id);

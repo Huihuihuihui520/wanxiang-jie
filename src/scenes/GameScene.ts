@@ -3,6 +3,7 @@ import { GAME_HEIGHT, GAME_WIDTH } from '../config/display';
 import { LIMITS } from '../config/limits';
 import { WORLD_HEIGHT, WORLD_WIDTH } from '../config/world';
 import { ARTIFACT_MAX_LEVEL, ARTIFACTS, STARTING_ARTIFACT_ID } from '../data/artifacts';
+import type { ArtifactDef } from '../data/artifacts/types';
 import { CULTIVATION_CURVE } from '../data/cultivation';
 import { ENEMY_DEMON_DISCIPLE, SPAWN_CURVE } from '../data/enemies';
 import { EVOLUTIONS } from '../data/evolutions';
@@ -15,6 +16,7 @@ import { EnemyManager, type Enemy } from '../game/EnemyManager';
 import { FloatingJoystick } from '../game/FloatingJoystick';
 import { Hud } from '../game/Hud';
 import { InsightPanel } from '../game/InsightPanel';
+import { LoadoutBar } from '../game/LoadoutBar';
 import { OrbManager } from '../game/OrbManager';
 import { ProjectileManager } from '../game/ProjectileManager';
 import { TEX } from '../game/textures';
@@ -40,6 +42,13 @@ const CATALOG: ChoiceCatalog = {
   techniqueMaxLevel: TECHNIQUE_MAX_LEVEL,
 };
 
+const ARTIFACT_NAMES: Record<string, string> = Object.fromEntries(
+  Object.values(ARTIFACTS).map((a) => [a.id, a.name]),
+);
+const TECHNIQUE_NAMES: Record<string, string> = Object.fromEntries(
+  Object.values(TECHNIQUES).map((t) => [t.id, t.name]),
+);
+
 // 局内主场景
 export class GameScene extends Phaser.Scene {
   private rng!: Rng;
@@ -53,6 +62,7 @@ export class GameScene extends Phaser.Scene {
   private artifacts!: ArtifactSystem;
   private combat!: Combat;
   private hud!: Hud;
+  private loadoutBar!: LoadoutBar;
   private insightPanel!: InsightPanel;
 
   private mode: Mode = 'play';
@@ -104,6 +114,8 @@ export class GameScene extends Phaser.Scene {
     this.joystick = new FloatingJoystick(this, GAME_HEIGHT);
     this.keys = this.input.keyboard!.addKeys('up,down,left,right,w,a,s,d') as typeof this.keys;
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.artifacts.destroy());
+    this.loadoutBar = new LoadoutBar(this);
+    this.loadoutBar.update(this.loadout, ARTIFACT_NAMES, TECHNIQUE_NAMES);
   }
 
   update(_time: number, delta: number): void {
@@ -166,6 +178,13 @@ export class GameScene extends Phaser.Scene {
   /** 供冒烟测试直接注入灵气，验证升级与顿悟流程 */
   debugGrantXp(amount: number): void {
     this.gainXp(amount);
+  }
+
+  /** 冒烟测试临时装备法宝；绕过槽位限制，定义仅在当前场景有效。 */
+  debugEquip(def: ArtifactDef): void {
+    this.artifacts.registerDebug(def);
+    this.loadout = { ...this.loadout, artifacts: [...this.loadout.artifacts, { id: def.id, level: 1 }] };
+    this.artifacts.sync(this.loadout);
   }
 
   private refreshStats(): void {
@@ -254,6 +273,7 @@ export class GameScene extends Phaser.Scene {
       this.loadout = applyChoice(this.loadout, choice, CATALOG);
       this.refreshStats();
       this.artifacts.sync(this.loadout);
+      this.loadoutBar.update(this.loadout, ARTIFACT_NAMES, TECHNIQUE_NAMES);
       // 气血上限提高时，当前气血同步增加
       this.hp += this.stats.maxHp - oldMax;
     }

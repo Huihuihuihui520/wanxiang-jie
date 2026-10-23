@@ -2,17 +2,22 @@ import type Phaser from 'phaser';
 import type { ArtifactDef, BehaviorParams } from '../../data/artifacts/types';
 import type { ArtifactBehavior } from './ArtifactBehavior';
 import { ProjectileBehavior } from './ProjectileBehavior';
+import { OrbitBehavior } from './OrbitBehavior';
+import { SweepBehavior } from './SweepBehavior';
+import { PulseBehavior } from './PulseBehavior';
 
 export type { ArtifactBehavior } from './ArtifactBehavior';
 
 /** 按参数类型创建法宝行为。新增行为类型时在这里加一个分支 */
-export function createBehavior(_scene: Phaser.Scene, def: ArtifactDef, params: BehaviorParams): ArtifactBehavior {
+export function createBehavior(scene: Phaser.Scene, def: ArtifactDef, params: BehaviorParams): ArtifactBehavior {
   switch (params.kind) {
     case 'projectile':
       return new ProjectileBehavior(def, params);
     case 'orbit':
+      return new OrbitBehavior(scene, def, params);
     case 'sweep':
+      return new SweepBehavior(scene, def, params);
     case 'pulse':
-      throw new Error(`法宝行为尚未实现: ${params.kind}（${def.id}）`);
+      return new PulseBehavior(scene, def, params);
   }
 }

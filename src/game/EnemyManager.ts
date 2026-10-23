@@ -1,8 +1,9 @@
 import Phaser from 'phaser';
 import type { EnemyDef } from '../data/enemies';
-import type { StatusParams } from '../data/statuses';
+import { STATUS_COLORS, type StatusParams } from '../data/statuses';
 import { SpatialGrid } from '../systems/spatialGrid';
 import { createStatusState, isParalyzed, resetStatus, tickStatus, type StatusState } from '../systems/status';
+import { statusTint } from '../systems/statusVisual';
 import type { Vec2 } from '../systems/vec';
 import { TEX } from './textures';
 
@@ -105,7 +106,12 @@ export class EnemyManager {
     this.separate();
     for (const e of this.active) {
       e.sprite.setPosition(e.x, e.y);
-      if (e.sprite.isTinted) e.sprite.clearTint();
+      const tint = statusTint(e.status, STATUS_COLORS);
+      if (tint !== null) {
+        e.sprite.setTint(tint);
+      } else if (e.sprite.isTinted) {
+        e.sprite.clearTint();
+      }
     }
     this.rebuildGrid();
   }

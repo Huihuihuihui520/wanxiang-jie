@@ -32,3 +32,14 @@ export const STATUS_PARAMS = {
 } as const;
 
 export type StatusParams = typeof STATUS_PARAMS;
+
+/** 敌人状态染色（见 docs/design.md 6.2 节） */
+export const STATUS_COLORS = {
+  burn: 0xff9a3c,
+  poison: 0x7be37b,
+  paralyze: 0xfff27a,
+  armorBreak: 0x9aa4b8,
+} as const;
+
+export type StatusColors = typeof STATUS_COLORS;
+
