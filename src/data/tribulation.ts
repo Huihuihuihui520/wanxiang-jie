@@ -29,4 +29,7 @@ export const INNATE_BLESSINGS: readonly InnateBlessing[] = [
   { id: 'innate_swift', name: '先天灵足', school: 'general', desc: '移动速度 +12%', perLevel: { moveSpeedPct: 0.12 } },
   { id: 'innate_magnet', name: '先天聚灵', school: 'general', desc: '拾取范围 +50%，立即吸取全部灵气珠',
     perLevel: { pickupPct: 0.5 }, instant: 'collectAllOrbs' },
+  { id: 'innate_crit', name: '先天剑心', school: 'sword', desc: '暴击率 +10%', perLevel: { critChance: 0.1 } },
+  { id: 'innate_guard', name: '先天金身', school: 'body', desc: '受到伤害 -12%', perLevel: { damageReductionPct: 0.12 } },
+  { id: 'innate_spring', name: '先天灵泉', school: 'general', desc: '每秒回复气血 +1.5', perLevel: { regenPerSec: 1.5 } },
 ];

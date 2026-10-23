@@ -38,8 +38,9 @@ describe('先天词条抽取', () => {
     expect(rollBlessings(INNATE_BLESSINGS, [], createRng(29), 99)).toEqual(
       rollBlessings(INNATE_BLESSINGS, [], createRng(29), 3),
     );
-    expect(rollBlessings(INNATE_BLESSINGS, INNATE_BLESSINGS.slice(0, 4).map((b) => b.id), createRng(1), 3))
-      .toEqual([INNATE_BLESSINGS[4]]);
+    const last = INNATE_BLESSINGS.length - 1;
+    expect(rollBlessings(INNATE_BLESSINGS, INNATE_BLESSINGS.slice(0, last).map((b) => b.id), createRng(1), 3))
+      .toEqual([INNATE_BLESSINGS[last]]);
     expect(rollBlessings(INNATE_BLESSINGS, INNATE_BLESSINGS.map((b) => b.id), createRng(1), 3)).toEqual([]);
   });
   it('零选项、空池和重复定义不会产生额外奖励', () => {
