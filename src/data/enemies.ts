@@ -31,6 +31,28 @@ export const ENEMY_DEMON_DISCIPLE: EnemyDef = {
   color: 0xc0504d,
 };
 
+export const ENEMY_SWIFT: EnemyDef = {
+  id: 'swift_shade',
+  name: '迅影魔',
+  hp: 8,
+  speed: 170,
+  contactDamage: 6,
+  radius: 14,
+  xpValue: 1,
+  color: 0x8e7cc3,
+};
+
+export const ENEMY_ARMORED: EnemyDef = {
+  id: 'iron_guard',
+  name: '铁甲魔卫',
+  hp: 60,
+  speed: 60,
+  contactDamage: 14,
+  radius: 24,
+  xpValue: 3,
+  color: 0x6d7b8d,
+};
+
 export const ENEMY_ELITE: EnemyDef = {
   id: 'demon_elite',
   name: '魔化执事',
@@ -61,7 +83,7 @@ export const SPAWN_CURVE = {
   /** 每过 60 秒，怪物气血增加的比例（线性项） */
   hpGrowthPerMin: 0.2,
   /** 怪物气血的加速增长项：气血倍率 = 1 + 线性项 × 分钟 + 本项 × 分钟² */
-  hpGrowthQuadPerMin2: 0,
+  hpGrowthQuadPerMin2: 0.05,
   /** 刷怪点距主角的最小距离（像素），保证在屏幕外 */
   minSpawnDistance: 780,
   /** 刷怪点距主角的最大距离（像素） */
@@ -69,7 +91,12 @@ export const SPAWN_CURVE = {
 } as const;
 
 /** 全部敌人定义：用于生成占位纹理。新增敌人时加入此表 */
-export const ALL_ENEMIES: readonly EnemyDef[] = [ENEMY_DEMON_DISCIPLE, ENEMY_ELITE];
+export const ALL_ENEMIES: readonly EnemyDef[] = [
+  ENEMY_DEMON_DISCIPLE,
+  ENEMY_SWIFT,
+  ENEMY_ARMORED,
+  ENEMY_ELITE,
+];
 
 /** 普通刷怪表：每次刷怪从“已解锁”的条目中按权重随机选一种（精英另按 ELITE_SCHEDULE 刷新） */
 export interface SpawnEntry {
@@ -80,4 +107,8 @@ export interface SpawnEntry {
   weight: number;
 }
 
-export const SPAWN_TABLE: readonly SpawnEntry[] = [{ def: ENEMY_DEMON_DISCIPLE, fromMs: 0, weight: 1 }];
+export const SPAWN_TABLE: readonly SpawnEntry[] = [
+  { def: ENEMY_DEMON_DISCIPLE, fromMs: 0, weight: 6 },
+  { def: ENEMY_SWIFT, fromMs: 180000, weight: 3 },
+  { def: ENEMY_ARMORED, fromMs: 360000, weight: 2 },
+];
