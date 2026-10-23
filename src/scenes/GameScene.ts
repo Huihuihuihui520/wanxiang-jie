@@ -2,15 +2,14 @@ import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH } from '../config/display';
 import { LIMITS } from '../config/limits';
 import { WORLD_HEIGHT, WORLD_WIDTH } from '../config/world';
-import { ARTIFACT_MAX_LEVEL, ARTIFACTS, STARTING_ARTIFACT_ID } from '../data/artifacts';
+import { ARTIFACTS, STARTING_ARTIFACT_ID } from '../data/artifacts';
 import type { ArtifactDef } from '../data/artifacts/types';
 import { CULTIVATION_CURVE } from '../data/cultivation';
-import { ENEMY_DEMON_DISCIPLE, ENEMY_ELITE, SPAWN_CURVE, type EnemyDef } from '../data/enemies';
-import { EVOLUTIONS } from '../data/evolutions';
-import { REROLLS_PER_RUN } from '../data/insight';
-import { FALLBACK_HEAL, PLAYER_BASE, STAT_CAPS } from '../data/player';
+import { ENEMY_DEMON_DISCIPLE, type EnemyDef } from '../data/enemies';
+import { PLAYER_BASE, STAT_CAPS } from '../data/player';
 import { STATUS_PARAMS } from '../data/statuses';
-import { TECHNIQUE_MAX_LEVEL, TECHNIQUES, type TechniqueDef } from '../data/techniques';
+import { TECHNIQUES, type TechniqueDef } from '../data/techniques';
+import { INNATE_BLESSINGS } from '../data/tribulation';
 import { ArtifactSystem } from '../game/ArtifactSystem';
 import { Banner } from '../game/Banner';
 import { ChestManager } from '../game/ChestManager';
@@ -19,83 +18,66 @@ import { ContactSystem } from '../game/ContactSystem';
 import { showDeathOverlay } from '../game/DeathOverlay';
 import { EnemyManager } from '../game/EnemyManager';
 import { FloatingJoystick } from '../game/FloatingJoystick';
+import { GameDebug, type DebugState, type Mode } from '../game/GameDebug';
 import { Hud } from '../game/Hud';
+import { InsightFlow } from '../game/InsightFlow';
 import { InsightPanel } from '../game/InsightPanel';
 import { LoadoutBar } from '../game/LoadoutBar';
 import { OrbManager } from '../game/OrbManager';
 import { PlayerInput } from '../game/PlayerInput';
-import { Spawner } from '../game/Spawner';
 import { ProjectileManager } from '../game/ProjectileManager';
+import { Spawner } from '../game/Spawner';
 import { TEX } from '../game/textures';
-import { TriggerSystem } from '../game/TriggerSystem';
 import { TribulationSystem } from '../game/TribulationSystem';
-import { INNATE_BLESSINGS } from '../data/tribulation';
+import { TriggerSystem } from '../game/TriggerSystem';
 import { addXp, progressRatio, type CultivationState } from '../systems/cultivation';
-import { chestReward } from '../systems/chest';
-import { applyEvolution } from '../systems/evolution';
-import { applyChoice, describeChoice, rollChoices, type ChoiceCatalog, type InsightChoice } from '../systems/insightChoices';
 import { createLoadout, type Loadout } from '../systems/loadout';
 import { computeStats, type PlayerStats } from '../systems/playerStats';
 import { getSlotCount } from '../systems/realm';
 import { createRng, type Rng } from '../systems/rng';
 import { createStatusState } from '../systems/status';
 import type { CombatEvent } from '../systems/triggers';
-import { enemyHpMultiplier } from '../systems/spawn';
 import { clamp } from '../systems/vec';
-
-type Mode = 'play' | 'insight' | 'dead';
 
 /** 单帧最大时间步长（毫秒），防止切后台回来后瞬移 */
 const MAX_DELTA_MS = 50;
 
-const CATALOG: ChoiceCatalog = {
-  artifacts: ARTIFACTS,
-  techniques: TECHNIQUES,
-  evolutions: EVOLUTIONS,
-  artifactMaxLevel: ARTIFACT_MAX_LEVEL,
-  techniqueMaxLevel: TECHNIQUE_MAX_LEVEL,
-};
+const ARTIFACT_NAMES: Record<string, string> = Object.fromEntries(Object.values(ARTIFACTS).map((a) => [a.id, a.name]));
+const TECHNIQUE_NAMES: Record<string, string> = Object.fromEntries(Object.values(TECHNIQUES).map((t) => [t.id, t.name]));
 
-const ARTIFACT_NAMES: Record<string, string> = Object.fromEntries(
-  Object.values(ARTIFACTS).map((a) => [a.id, a.name]),
-);
-const TECHNIQUE_NAMES: Record<string, string> = Object.fromEntries(
-  Object.values(TECHNIQUES).map((t) => [t.id, t.name]),
-);
-
-// 局内主场景
+// 局内主场景。成员保持公开：调试入口（GameDebug）与 e2e 直接读写它们。
 export class GameScene extends Phaser.Scene {
-  private rng!: Rng;
-  private player!: Phaser.GameObjects.Image;
+  rng!: Rng;
+  player!: Phaser.GameObjects.Image;
   private ground!: Phaser.GameObjects.TileSprite;
   private joystick!: FloatingJoystick;
   private controls!: PlayerInput;
-  private enemies!: EnemyManager;
-  private projectiles!: ProjectileManager;
-  private orbs!: OrbManager;
-  private chests!: ChestManager;
-  private banner!: Banner;
-  private artifacts!: ArtifactSystem;
-  private combat!: Combat;
-  private triggers!: TriggerSystem;
-  private tribulation?: TribulationSystem;
+  enemies!: EnemyManager;
+  projectiles!: ProjectileManager;
+  orbs!: OrbManager;
+  chests!: ChestManager;
+  banner!: Banner;
+  artifacts!: ArtifactSystem;
+  combat!: Combat;
+  triggers!: TriggerSystem;
+  tribulation?: TribulationSystem;
+  flow!: InsightFlow;
+  private debug!: GameDebug;
   /** 本局使用的功法表（调试时可追加临时功法） */
-  private techniqueDefs: Record<string, TechniqueDef> = {};
+  techniqueDefs: Record<string, TechniqueDef> = {};
   private hud!: Hud;
   private loadoutBar!: LoadoutBar;
-  private insightPanel!: InsightPanel;
+  insightPanel!: InsightPanel;
 
-  private mode: Mode = 'play';
-  private loadout!: Loadout;
-  private stats!: PlayerStats;
-  private cultivation: CultivationState = { level: 1, xp: 0 };
-  private hp = 0;
-  private elapsedMs = 0;
-  private kills = 0;
+  mode: Mode = 'play';
+  loadout!: Loadout;
+  stats!: PlayerStats;
+  cultivation: CultivationState = { level: 1, xp: 0 };
+  hp = 0;
+  elapsedMs = 0;
+  kills = 0;
   private spawner!: Spawner;
   private contact!: ContactSystem;
-  private pendingInsights = 0;
-  private rerollsLeft = REROLLS_PER_RUN;
   /** 非 Combat 来源（持续伤害、身体接触）的击杀事件 */
   private readonly plainKill: CombatEvent = {
     type: 'kill', tags: [], crit: false, targetStatus: createStatusState(), fromTrigger: false, x: 0, y: 0,
@@ -111,11 +93,9 @@ export class GameScene extends Phaser.Scene {
     this.cultivation = { level: 1, xp: 0 };
     this.elapsedMs = 0;
     this.kills = 0;
-    this.pendingInsights = 0;
-    this.rerollsLeft = REROLLS_PER_RUN;
     this.tribulation = undefined;
     this.techniqueDefs = { ...TECHNIQUES, ...Object.fromEntries(INNATE_BLESSINGS.map((b) => [b.id, b])) };
-    // M2 固定按炼气境界的槽位；接入局外境界后改为读取存档
+    // 固定按炼气境界的槽位；接入局外境界后改为读取存档
     const slots = getSlotCount('lianqi');
     this.loadout = createLoadout(slots.artifacts, slots.techniques, STARTING_ARTIFACT_ID);
     this.refreshStats();
@@ -146,6 +126,8 @@ export class GameScene extends Phaser.Scene {
     this.insightPanel = new InsightPanel(this);
     this.joystick = new FloatingJoystick(this, GAME_HEIGHT);
     this.controls = new PlayerInput(this, this.joystick);
+    this.flow = new InsightFlow(this);
+    this.debug = new GameDebug(this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.artifacts.destroy();
       this.triggers.destroy();
@@ -158,12 +140,10 @@ export class GameScene extends Phaser.Scene {
     this.tribulation = new TribulationSystem(this, this.enemies, this.rng, {
       getPlayer: () => this.player, getStats: () => this.stats, isAlive: () => this.hp > 0,
       takeDamage: (amount) => { this.hp = Math.max(0, this.hp - amount); },
-      setChoosing: (value) => { this.mode = value ? 'insight' : 'play'; this.joystick.setEnabled(!value); },
+      setChoosing: (value) => this.setChoosing(value),
       banner: this.banner, hud: this.hud, panel: this.insightPanel,
       onBlessing: (blessing) => {
-        const oldMax = this.stats.maxHp;
-        this.applyLoadout();
-        this.healPlayer(this.stats.maxHp - oldMax);
+        this.changeLoadout(this.loadout);
         if (blessing.instant === 'collectAllOrbs') {
           this.gainXp(this.orbs.update(0, this.player.x, this.player.y, Infinity, Infinity) * this.stats.xpGainMul);
         }
@@ -191,103 +171,34 @@ export class GameScene extends Phaser.Scene {
     const xp = this.orbs.update(dt, this.player.x, this.player.y, this.stats.pickupRadius, PLAYER_BASE.radius + 8);
     if (xp > 0) this.gainXp(xp * this.stats.xpGainMul);
     const opened = this.chests.update(this.player.x, this.player.y, PLAYER_BASE.radius);
-    for (let i = 0; i < opened; i++) this.openChest();
+    for (let i = 0; i < opened; i++) this.flow.openChest();
 
-    this.hud.update(
-      this.hp,
-      this.stats.maxHp,
-      this.cultivation.level,
-      progressRatio(this.cultivation, CULTIVATION_CURVE),
-      this.elapsedMs,
-      this.kills,
-    );
+    const progress = progressRatio(this.cultivation, CULTIVATION_CURVE);
+    this.hud.update(this.hp, this.stats.maxHp, this.cultivation.level, progress, this.elapsedMs, this.kills);
     this.ground.setTilePosition(this.cameras.main.scrollX, this.cameras.main.scrollY);
 
     if (this.hp <= 0) this.die();
-    else if (this.pendingInsights > 0) this.openInsight();
+    else if (this.flow.pending > 0) this.flow.open();
   }
 
-  /** 供冒烟测试读取的运行状态 */
-  debugState(): {
-    x: number;
-    y: number;
-    hp: number;
-    level: number;
-    enemies: number;
-    chests: number;
-    kills: number;
-    mode: Mode;
-    picks: number;
-    rerolls: number;
-    loadout: Loadout;
-    tribulation: { index: number; remainingMs: number } | null;
-  } {
-    const picks =
-      this.loadout.artifacts.reduce((a, i) => a + i.level, 0) + this.loadout.techniques.reduce((a, i) => a + i.level, 0) - 1;
-    return {
-      x: this.player.x,
-      y: this.player.y,
-      hp: this.hp,
-      level: this.cultivation.level,
-      enemies: this.enemies.count,
-      chests: this.chests.count,
-      kills: this.kills,
-      mode: this.mode,
-      picks,
-      rerolls: this.rerollsLeft,
-      loadout: this.loadout,
-      tribulation: this.tribulation?.state ?? null,
-    };
-  }
-
-  /** 供冒烟测试直接注入灵气，验证升级与顿悟流程 */
-  debugGrantXp(amount: number): void {
-    this.gainXp(amount);
-  }
-
+  // —— 以下 debug* 为 e2e 使用的转发入口，实现见 GameDebug ——
+  debugState(): DebugState { return this.debug.state(); }
+  debugGrantXp(amount: number): void { this.gainXp(amount); }
   debugStartTribulation(index: number): void { this.tribulation?.debugStart(index, this.elapsedMs); }
+  debugEquip(def: ArtifactDef): void { this.debug.equip(def); }
+  debugLearn(def: TechniqueDef, level = 1): void { this.debug.learn(def, level); }
+  debugSpawnElite(): void { this.debug.spawnElite(); }
+  debugKillAll(): void { this.debug.killAll(); }
+  debugOpenChests(): void { this.debug.openChests(); }
+  debugSetLoadout(loadout: Loadout, hp = this.hp): void { this.debug.setLoadout(loadout, hp); }
 
-  /** 冒烟测试临时装备法宝；绕过槽位限制，定义仅在当前场景有效。 */
-  debugEquip(def: ArtifactDef): void {
-    this.artifacts.registerDebug(def);
-    this.loadout = { ...this.loadout, artifacts: [...this.loadout.artifacts, { id: def.id, level: 1 }] };
-    this.artifacts.sync(this.loadout);
-  }
-
-  /** 冒烟测试临时装备功法（含触发器）；绕过槽位限制，定义仅在当前场景有效。 */
-  debugLearn(def: TechniqueDef, level = 1): void {
-    this.techniqueDefs[def.id] = def;
-    this.loadout = { ...this.loadout, techniques: [...this.loadout.techniques, { id: def.id, level }] };
-    this.applyLoadout();
-  }
-
-  /** 在附近放置一只精英，便于冒烟测试验证掉落。 */
-  debugSpawnElite(): void {
-    const x = clamp(this.player.x + 160, ENEMY_ELITE.radius, WORLD_WIDTH - ENEMY_ELITE.radius);
-    this.enemies.spawn(ENEMY_ELITE, x, this.player.y, enemyHpMultiplier(this.elapsedMs, SPAWN_CURVE));
-  }
-
-  debugKillAll(): void {
-    for (const enemy of [...this.enemies.active]) {
-      const { x, y, def } = enemy;
-      if (this.enemies.damage(enemy, enemy.hp)) this.onEnemyKilled(x, y, def, null);
-    }
-  }
-
-  debugOpenChests(): void {
-    const opened = this.chests.openAll();
-    for (let i = 0; i < opened; i++) this.openChest();
+  /** 待处理的顿悟次数（e2e 读取） */
+  get pendingInsights(): number {
+    return this.flow.pending;
   }
 
   healPlayer(amount: number): void {
     if (Number.isFinite(amount) && amount > 0) this.hp = Math.min(this.stats.maxHp, this.hp + amount);
-  }
-
-  /** 测试进化路线与吸血；定义仍从正式表读取，不直接授予进化结果。 */
-  debugSetLoadout(loadout: Loadout, hp = this.hp): void {
-    this.loadout = loadout;
-    this.applyLoadout();
-    this.hp = Math.max(0, Math.min(this.stats.maxHp, hp));
   }
 
   private refreshStats(): void {
@@ -295,11 +206,24 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** 配装变化后统一刷新：属性、法宝行为、触发器、配装栏 */
-  private applyLoadout(): void {
+  applyLoadout(): void {
     this.refreshStats();
     this.artifacts.sync(this.loadout);
     this.triggers.sync(this.loadout, this.techniqueDefs);
     this.loadoutBar.update(this.loadout, ARTIFACT_NAMES, TECHNIQUE_NAMES);
+  }
+
+  /** 替换配装并刷新；气血上限提高时当前气血同步增加 */
+  changeLoadout(loadout: Loadout): void {
+    const oldMax = this.stats.maxHp;
+    this.loadout = loadout;
+    this.applyLoadout();
+    this.healPlayer(this.stats.maxHp - oldMax);
+  }
+
+  setChoosing(value: boolean): void {
+    this.mode = value ? 'insight' : 'play';
+    this.joystick.setEnabled(!value);
   }
 
   private movePlayer(dt: number): void {
@@ -310,76 +234,32 @@ export class GameScene extends Phaser.Scene {
     this.player.y = clamp(this.player.y + vy * step, r, WORLD_HEIGHT - r);
   }
 
-  private updateSpawning(dtMs: number): void {
+  /** 刷怪（e2e 直接调用此方法） */
+  updateSpawning(dtMs: number): void {
     this.spawner.update(dtMs, this.elapsedMs, this.player);
   }
 
-  /** 身体接触：敌人对主角造成伤害；体修功法的接触伤害反过来伤敌 */
-  /** 身体接触（e2e 直接调用此方法） */
-  private updateContact(dt: number): void {
+  /** 身体接触：敌人对主角造成伤害；体修功法的接触伤害反过来伤敌（e2e 直接调用此方法） */
+  updateContact(dt: number): void {
     this.hp -= this.contact.update(dt, this.player, this.stats, (x, y, def) => this.onEnemyKilled(x, y, def, null));
   }
 
   /** event 为 null 表示非 Combat 来源的击杀（持续伤害、身体接触），按“无标签击杀”处理 */
-  private onEnemyKilled(x: number, y: number, def: EnemyDef, event: CombatEvent | null): void {
+  onEnemyKilled(x: number, y: number, def: EnemyDef, event: CombatEvent | null): void {
     this.kills += 1;
     this.orbs.drop(x, y, def.xpValue);
-    if (def.dropsChest) this.chests.drop(x, y);
+    // 宝箱池满时不丢弃奖励，改为立即开启
+    if (def.dropsChest && !this.chests.drop(x, y)) this.flow.openChest();
     const e = event ?? this.plainKill;
     e.x = x;
     e.y = y;
     this.triggers.handle(e, null);
   }
 
-  private openChest(): void {
-    const reward = chestReward(this.loadout, EVOLUTIONS, ARTIFACT_MAX_LEVEL);
-    if (reward.type === 'evolve') {
-      this.loadout = applyEvolution(this.loadout, reward.evo);
-      this.applyLoadout();
-      this.banner.show(`本命仙器：${ARTIFACTS[reward.evo.result].name}`);
-    } else {
-      this.pendingInsights += 1;
-      this.banner.show('宝箱：顿悟一次');
-    }
-  }
-
   private gainXp(amount: number): void {
     const result = addXp(this.cultivation, amount, CULTIVATION_CURVE);
     this.cultivation = result.state;
-    this.pendingInsights += result.gained;
-  }
-
-  private openInsight(): void {
-    this.mode = 'insight';
-    this.joystick.setEnabled(false);
-    const choices = rollChoices(this.loadout, CATALOG, this.rng, 3);
-    const cards = choices.map((c) => describeChoice(c, this.loadout, CATALOG, FALLBACK_HEAL));
-    const level = Math.max(1, this.cultivation.level - this.pendingInsights + 1);
-    this.insightPanel.open(level, cards, (index) => this.pickInsight(choices[index]), {
-      reroll: {
-        rerollsLeft: this.rerollsLeft,
-        onReroll: () => {
-          if (this.mode !== 'insight' || this.rerollsLeft <= 0) return;
-          this.rerollsLeft -= 1;
-          this.openInsight();
-        },
-      },
-    });
-  }
-
-  private pickInsight(choice: InsightChoice): void {
-    this.pendingInsights -= 1;
-    if (choice.type === 'heal') {
-      this.hp = Math.min(this.stats.maxHp, this.hp + FALLBACK_HEAL);
-    } else {
-      const oldMax = this.stats.maxHp;
-      this.loadout = applyChoice(this.loadout, choice, CATALOG);
-      this.applyLoadout();
-      // 气血上限提高时，当前气血同步增加
-      this.hp += this.stats.maxHp - oldMax;
-    }
-    this.mode = 'play';
-    this.joystick.setEnabled(true);
+    this.flow.addLevelInsights(result.gained);
   }
 
   private die(): void {

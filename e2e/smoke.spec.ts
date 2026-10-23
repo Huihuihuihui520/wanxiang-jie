@@ -286,7 +286,7 @@ test('精英按 60 秒和 150 秒刷新，池满后补刷且不会重复生成',
   expect(errors).toEqual([]);
 });
 
-test('宝箱上限为五个，开箱后复用对象且重复开箱不额外奖励', async ({ page }) => {
+test('宝箱上限为五个，池满时新宝箱立即开启，开箱后复用对象且重复开箱不额外奖励', async ({ page }) => {
   const errors = collectErrors(page);
   await openGame(page);
   const result = await page.evaluate(() => {
@@ -315,7 +315,7 @@ test('宝箱上限为五个，开箱后复用对象且重复开箱不额外奖�
     };
   });
   expect(result).toEqual({
-    full: 5, first: { chests: 0, insights: 5 }, duplicate: 5, refilled: 2, final: 7, allocated: false, banners: 1,
+    full: 5, first: { chests: 0, insights: 6 }, duplicate: 6, refilled: 2, final: 8, allocated: false, banners: 1,
   });
   expect(errors).toEqual([]);
 });
