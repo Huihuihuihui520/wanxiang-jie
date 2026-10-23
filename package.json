@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "balance": "BALANCE_REPORT=1 vitest run tests/unit/balance.test.ts"
   },
   "dependencies": {
     "@capacitor/android": "7.6.9",
