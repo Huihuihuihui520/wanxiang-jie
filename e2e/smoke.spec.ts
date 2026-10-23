@@ -36,6 +36,17 @@ type HarnessScene = Phaser.Scene & {
   updateSpawning(dtMs: number): void;
 };
 
+test.afterEach(async ({ page }, info) => {
+  if (info.status === info.expectedStatus) return;
+  // 输出 Actions 注释，日志下载域名受限时仍可通过 Checks API 读取失败详情。
+  for (const error of info.errors) {
+    const details = `${info.title}\n${error.stack ?? error.message ?? '未知错误'}`
+      .replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
+    console.log(`::error title=Playwright failure::${details}`);
+  }
+  await page.screenshot({ path: info.outputPath('failure.png') }).catch((error: Error) => console.log(error.message));
+});
+
 function readState(page: Page): Promise<DebugState> {
   return page.evaluate(() => {
     const scene = window.__GAME__!.scene.getScene('GameScene') as unknown as { debugState(): DebugState };
@@ -59,6 +70,11 @@ async function openGame(page: Page): Promise<void> {
   await page.goto('/');
   await expect(page.locator('#game canvas')).toBeVisible();
   await page.waitForFunction(() => window.__GAME__?.scene.isActive('GameScene') === true);
+  // 场景激活早于首帧 update；精英回归测试需要已生成的杂兵定义。
+  await page.waitForFunction(() => {
+    const scene = window.__GAME__!.scene.getScene('GameScene') as unknown as HarnessScene;
+    return scene.debugState().enemies > 0;
+  });
 }
 
 // 冒烟测试：打开游戏运行 10 秒，断言无控制台报错，并保存截图
