@@ -9,6 +9,8 @@ export const LIMITS = {
   maxSpiritOrbs: 300,
   /** 同屏宝箱对象池容量 */
   maxChests: 5,
+  /** 功法触发的震荡冲击特效对象池容量（超出时复用最旧的） */
+  maxTriggerVisuals: 8,
   /** 毒瘴最大数量 */
   maxPoisonClouds: 40,
   /** 毒瘴存在时长（毫秒） */

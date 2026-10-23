@@ -9,19 +9,22 @@ import { ELITE_SCHEDULE, ENEMY_DEMON_DISCIPLE, ENEMY_ELITE, SPAWN_CURVE, type En
 import { EVOLUTIONS } from '../data/evolutions';
 import { FALLBACK_HEAL, PLAYER_BASE, STAT_CAPS } from '../data/player';
 import { STATUS_PARAMS } from '../data/statuses';
-import { TECHNIQUE_MAX_LEVEL, TECHNIQUES } from '../data/techniques';
+import { TECHNIQUE_MAX_LEVEL, TECHNIQUES, type TechniqueDef } from '../data/techniques';
 import { ArtifactSystem } from '../game/ArtifactSystem';
 import { Banner } from '../game/Banner';
 import { ChestManager } from '../game/ChestManager';
 import { Combat } from '../game/Combat';
+import { showDeathOverlay } from '../game/DeathOverlay';
 import { EnemyManager, type Enemy } from '../game/EnemyManager';
 import { FloatingJoystick } from '../game/FloatingJoystick';
 import { Hud } from '../game/Hud';
 import { InsightPanel } from '../game/InsightPanel';
 import { LoadoutBar } from '../game/LoadoutBar';
 import { OrbManager } from '../game/OrbManager';
+import { PlayerInput } from '../game/PlayerInput';
 import { ProjectileManager } from '../game/ProjectileManager';
 import { TEX } from '../game/textures';
+import { TriggerSystem } from '../game/TriggerSystem';
 import { addXp, progressRatio, type CultivationState } from '../systems/cultivation';
 import { chestReward } from '../systems/chest';
 import { applyEvolution } from '../systems/evolution';
@@ -30,6 +33,8 @@ import { createLoadout, type Loadout } from '../systems/loadout';
 import { computeStats, type PlayerStats } from '../systems/playerStats';
 import { getSlotCount } from '../systems/realm';
 import { createRng, type Rng } from '../systems/rng';
+import { createStatusState } from '../systems/status';
+import type { CombatEvent } from '../systems/triggers';
 import { elitesDue, enemyHpMultiplier, spawnBatchSize, spawnIntervalMs, spawnPosition } from '../systems/spawn';
 import { clamp } from '../systems/vec';
 
@@ -59,7 +64,7 @@ export class GameScene extends Phaser.Scene {
   private player!: Phaser.GameObjects.Image;
   private ground!: Phaser.GameObjects.TileSprite;
   private joystick!: FloatingJoystick;
-  private keys!: Record<'up' | 'down' | 'left' | 'right' | 'w' | 'a' | 's' | 'd', Phaser.Input.Keyboard.Key>;
+  private controls!: PlayerInput;
   private enemies!: EnemyManager;
   private projectiles!: ProjectileManager;
   private orbs!: OrbManager;
@@ -67,6 +72,9 @@ export class GameScene extends Phaser.Scene {
   private banner!: Banner;
   private artifacts!: ArtifactSystem;
   private combat!: Combat;
+  private triggers!: TriggerSystem;
+  /** 本局使用的功法表（调试时可追加临时功法） */
+  private techniqueDefs: Record<string, TechniqueDef> = {};
   private hud!: Hud;
   private loadoutBar!: LoadoutBar;
   private insightPanel!: InsightPanel;
@@ -83,6 +91,10 @@ export class GameScene extends Phaser.Scene {
   private invulnerableUntil = 0;
   private pendingInsights = 0;
   private readonly nearby: Enemy[] = [];
+  /** 非 Combat 来源（持续伤害、身体接触）的击杀事件 */
+  private readonly plainKill: CombatEvent = {
+    type: 'kill', tags: [], crit: false, targetStatus: createStatusState(), fromTrigger: false, x: 0, y: 0,
+  };
 
   constructor() {
     super('GameScene');
@@ -98,6 +110,7 @@ export class GameScene extends Phaser.Scene {
     this.elitesSpawned = 0;
     this.invulnerableUntil = 0;
     this.pendingInsights = 0;
+    this.techniqueDefs = { ...TECHNIQUES };
     // M2 固定按炼气境界的槽位；接入局外境界后改为读取存档
     const slots = getSlotCount('lianqi');
     this.loadout = createLoadout(slots.artifacts, slots.techniques, STARTING_ARTIFACT_ID);
@@ -114,22 +127,27 @@ export class GameScene extends Phaser.Scene {
     this.orbs = new OrbManager(this, LIMITS.maxSpiritOrbs);
     this.chests = new ChestManager(this, LIMITS.maxChests);
     this.banner = new Banner(this);
-    this.combat = new Combat(this, this.enemies, this.projectiles, this.rng, () => this.player, () => this.stats, (x, y, def) =>
-      this.onEnemyKilled(x, y, def),
-    );
+    this.combat = new Combat(this, this.enemies, this.projectiles, this.rng, {
+      getPlayer: () => this.player,
+      getStats: () => this.stats,
+      healPlayer: (amount) => this.healPlayer(amount),
+      onKill: (x, y, def, event) => this.onEnemyKilled(x, y, def, event),
+      onHit: (event, target) => this.triggers.handle(event, target),
+    });
+    this.triggers = new TriggerSystem(this, () => this.combat);
     this.artifacts = new ArtifactSystem(this, ARTIFACTS);
-    this.artifacts.sync(this.loadout);
     this.hud = new Hud(this);
     this.insightPanel = new InsightPanel(this);
     this.joystick = new FloatingJoystick(this, GAME_HEIGHT);
-    this.keys = this.input.keyboard!.addKeys('up,down,left,right,w,a,s,d') as typeof this.keys;
+    this.controls = new PlayerInput(this, this.joystick);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.artifacts.destroy();
+      this.triggers.destroy();
       this.chests.destroy();
       this.banner.destroy();
     });
     this.loadoutBar = new LoadoutBar(this);
-    this.loadoutBar.update(this.loadout, ARTIFACT_NAMES, TECHNIQUE_NAMES);
+    this.applyLoadout();
   }
 
   update(_time: number, delta: number): void {
@@ -140,8 +158,9 @@ export class GameScene extends Phaser.Scene {
 
     this.movePlayer(dt);
     this.updateSpawning(dtMs);
-    this.enemies.update(dtMs, this.player, STATUS_PARAMS, (x, y, def) => this.onEnemyKilled(x, y, def));
+    this.enemies.update(dtMs, this.player, STATUS_PARAMS, (x, y, def) => this.onEnemyKilled(x, y, def, null));
     this.updateContact(dt);
+    this.triggers.update(dtMs);
     this.artifacts.update(dtMs, this.combat);
     this.projectiles.update(dt, this.combat);
     this.hp = Math.min(this.stats.maxHp, this.hp + this.stats.regenPerSec * dt);
@@ -205,6 +224,13 @@ export class GameScene extends Phaser.Scene {
     this.artifacts.sync(this.loadout);
   }
 
+  /** 冒烟测试临时装备功法（含触发器）；绕过槽位限制，定义仅在当前场景有效。 */
+  debugLearn(def: TechniqueDef, level = 1): void {
+    this.techniqueDefs[def.id] = def;
+    this.loadout = { ...this.loadout, techniques: [...this.loadout.techniques, { id: def.id, level }] };
+    this.applyLoadout();
+  }
+
   /** 在附近放置一只精英，便于冒烟测试验证掉落。 */
   debugSpawnElite(): void {
     const x = clamp(this.player.x + 160, ENEMY_ELITE.radius, WORLD_WIDTH - ENEMY_ELITE.radius);
@@ -214,7 +240,7 @@ export class GameScene extends Phaser.Scene {
   debugKillAll(): void {
     for (const enemy of [...this.enemies.active]) {
       const { x, y, def } = enemy;
-      if (this.enemies.damage(enemy, enemy.hp)) this.onEnemyKilled(x, y, def);
+      if (this.enemies.damage(enemy, enemy.hp)) this.onEnemyKilled(x, y, def, null);
     }
   }
 
@@ -230,28 +256,24 @@ export class GameScene extends Phaser.Scene {
   /** 测试进化路线与吸血；定义仍从正式表读取，不直接授予进化结果。 */
   debugSetLoadout(loadout: Loadout, hp = this.hp): void {
     this.loadout = loadout;
-    this.refreshStats();
+    this.applyLoadout();
     this.hp = Math.max(0, Math.min(this.stats.maxHp, hp));
-    this.artifacts.sync(this.loadout);
-    this.loadoutBar.update(this.loadout, ARTIFACT_NAMES, TECHNIQUE_NAMES);
   }
 
   private refreshStats(): void {
-    this.stats = computeStats(PLAYER_BASE, this.loadout, TECHNIQUES, STAT_CAPS);
+    this.stats = computeStats(PLAYER_BASE, this.loadout, this.techniqueDefs, STAT_CAPS);
+  }
+
+  /** 配装变化后统一刷新：属性、法宝行为、触发器、配装栏 */
+  private applyLoadout(): void {
+    this.refreshStats();
+    this.artifacts.sync(this.loadout);
+    this.triggers.sync(this.loadout, this.techniqueDefs);
+    this.loadoutBar.update(this.loadout, ARTIFACT_NAMES, TECHNIQUE_NAMES);
   }
 
   private movePlayer(dt: number): void {
-    let { x: vx, y: vy } = this.joystick.vector;
-    if (!this.joystick.isActive) {
-      const k = this.keys;
-      vx = (k.right.isDown || k.d.isDown ? 1 : 0) - (k.left.isDown || k.a.isDown ? 1 : 0);
-      vy = (k.down.isDown || k.s.isDown ? 1 : 0) - (k.up.isDown || k.w.isDown ? 1 : 0);
-      const len = Math.hypot(vx, vy);
-      if (len > 1) {
-        vx /= len;
-        vy /= len;
-      }
-    }
+    const { x: vx, y: vy } = this.controls.vector;
     const step = this.stats.moveSpeed * dt;
     const r = PLAYER_BASE.radius;
     this.player.x = clamp(this.player.x + vx * step, r, WORLD_WIDTH - r);
@@ -293,7 +315,7 @@ export class GameScene extends Phaser.Scene {
       if (this.stats.contactDps > 0) {
         const x = e.x;
         const y = e.y;
-        if (this.enemies.damage(e, this.stats.contactDps * this.stats.damageMul * dt, false)) this.onEnemyKilled(x, y, e.def);
+        if (this.enemies.damage(e, this.stats.contactDps * this.stats.damageMul * dt, false)) this.onEnemyKilled(x, y, e.def, null);
       }
     }
     if (contactDamage === 0 || this.time.now < this.invulnerableUntil) return;
@@ -303,19 +325,22 @@ export class GameScene extends Phaser.Scene {
     this.time.delayedCall(PLAYER_BASE.invulnerableMs, () => this.player.clearTint());
   }
 
-  private onEnemyKilled(x: number, y: number, def: EnemyDef): void {
+  /** event 为 null 表示非 Combat 来源的击杀（持续伤害、身体接触），按“无标签击杀”处理 */
+  private onEnemyKilled(x: number, y: number, def: EnemyDef, event: CombatEvent | null): void {
     this.kills += 1;
     this.orbs.drop(x, y, def.xpValue);
     if (def.dropsChest) this.chests.drop(x, y);
+    const e = event ?? this.plainKill;
+    e.x = x;
+    e.y = y;
+    this.triggers.handle(e, null);
   }
 
   private openChest(): void {
     const reward = chestReward(this.loadout, EVOLUTIONS, ARTIFACT_MAX_LEVEL);
     if (reward.type === 'evolve') {
       this.loadout = applyEvolution(this.loadout, reward.evo);
-      this.refreshStats();
-      this.artifacts.sync(this.loadout);
-      this.loadoutBar.update(this.loadout, ARTIFACT_NAMES, TECHNIQUE_NAMES);
+      this.applyLoadout();
       this.banner.show(`本命仙器：${ARTIFACTS[reward.evo.result].name}`);
     } else {
       this.pendingInsights += 1;
@@ -345,9 +370,7 @@ export class GameScene extends Phaser.Scene {
     } else {
       const oldMax = this.stats.maxHp;
       this.loadout = applyChoice(this.loadout, choice, CATALOG);
-      this.refreshStats();
-      this.artifacts.sync(this.loadout);
-      this.loadoutBar.update(this.loadout, ARTIFACT_NAMES, TECHNIQUE_NAMES);
+      this.applyLoadout();
       // 气血上限提高时，当前气血同步增加
       this.hp += this.stats.maxHp - oldMax;
     }
@@ -358,24 +381,6 @@ export class GameScene extends Phaser.Scene {
   private die(): void {
     this.mode = 'dead';
     this.joystick.setEnabled(false);
-    const cx = GAME_WIDTH / 2;
-    const cy = GAME_HEIGHT / 2;
-    this.add.rectangle(0, 0, GAME_WIDTH, GAME_HEIGHT, 0x000000, 0.7).setOrigin(0, 0).setScrollFactor(0).setDepth(3000);
-    this.add
-      .text(cx, cy - 60, '身死道消', { fontSize: '64px', color: '#d9534f', fontFamily: 'sans-serif' })
-      .setOrigin(0.5)
-      .setScrollFactor(0)
-      .setDepth(3001);
-    this.add
-      .text(cx, cy + 40, `第 ${this.cultivation.level} 周天 · 斩 ${this.kills}\n点击屏幕重来`, {
-        fontSize: '32px',
-        color: '#ffffff',
-        fontFamily: 'sans-serif',
-        align: 'center',
-      })
-      .setOrigin(0.5)
-      .setScrollFactor(0)
-      .setDepth(3001);
-    this.time.delayedCall(800, () => this.input.once('pointerup', () => this.scene.restart()));
+    showDeathOverlay(this, this.cultivation.level, this.kills, () => this.scene.restart());
   }
 }

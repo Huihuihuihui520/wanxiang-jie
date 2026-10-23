@@ -9,6 +9,7 @@ const techniques: Record<string, TechniqueDef> = {
   dmg: { id: 'dmg', name: '', school: 'general', desc: '', perLevel: { damagePct: 0.1, critChance: 0.05 } },
   cd: { id: 'cd', name: '', school: 'general', desc: '', perLevel: { cooldownPct: 0.2 } },
   tank: { id: 'tank', name: '', school: 'body', desc: '', perLevel: { maxHp: 20, damageReductionPct: 0.3, contactDps: 5 } },
+  hpdmg: { id: 'hpdmg', name: '', school: 'body', desc: '', perLevel: { hpToDamagePct: 0.04, maxHp: 50 } },
 };
 
 function withTechniques(list: { id: string; level: number }[]): Loadout {
@@ -43,5 +44,12 @@ describe('主角属性', () => {
   it('未知功法 id 被忽略', () => {
     const s = computeStats(base, withTechniques([{ id: 'missing', level: 3 }]), techniques, caps);
     expect(s.damageMul).toBe(1);
+  });
+
+  it('气血转攻击：每 100 点气血上限按层数提高伤害', () => {
+    // 2 层：气血上限 100 + 100 = 200，伤害 +0.08 × 2 = +16%
+    const s = computeStats(base, withTechniques([{ id: 'hpdmg', level: 2 }]), techniques, caps);
+    expect(s.maxHp).toBe(200);
+    expect(s.damageMul).toBeCloseTo(1.16);
   });
 });

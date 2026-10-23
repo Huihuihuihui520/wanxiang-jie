@@ -59,6 +59,7 @@ export function sumTechniqueStats(
     regenPerSec: 0,
     contactDps: 0,
     xpGainPct: 0,
+    hpToDamagePct: 0,
   };
   for (const item of loadout.techniques) {
     const def = techniques[item.id];
@@ -77,11 +78,13 @@ export function computeStats(
   caps: StatCaps,
 ): PlayerStats {
   const s = sumTechniqueStats(loadout, techniques);
+  const maxHp = base.maxHp + s.maxHp;
   return {
-    maxHp: base.maxHp + s.maxHp,
+    maxHp,
     moveSpeed: base.moveSpeed * (1 + s.moveSpeedPct),
     pickupRadius: base.pickupRadius * (1 + s.pickupPct),
-    damageMul: 1 + s.damagePct,
+    // 气血转攻击：每 100 点气血上限提高 hpToDamagePct 的伤害
+    damageMul: 1 + s.damagePct + s.hpToDamagePct * (maxHp / 100),
     cooldownMul: 1 - Math.min(s.cooldownPct, caps.cooldownReduction),
     areaMul: 1 + s.areaPct,
     extraProjectiles: Math.floor(s.extraProjectiles),

@@ -1,7 +1,7 @@
 // 敌人身上的状态（灼烧、中毒、麻痹、破甲），见 docs/design.md 6.2 节
 
 import type { StatusParams } from '../data/statuses';
-import type { StatusApply } from '../data/types';
+import type { StatusApply, StatusKind } from '../data/types';
 
 export interface StatusState {
   burnMs: number;
@@ -78,4 +78,28 @@ export function isParalyzed(s: StatusState): boolean {
 
 export function isArmorBroken(s: StatusState): boolean {
   return s.armorBreakMs > 0;
+}
+
+/** 是否处于某种状态 */
+export function hasStatus(s: Readonly<StatusState>, kind: StatusKind): boolean {
+  switch (kind) {
+    case 'burn':
+      return s.burnMs > 0;
+    case 'poison':
+      return s.poisonStacks > 0;
+    case 'paralyze':
+      return s.paralyzeMs > 0;
+    case 'armorBreak':
+      return s.armorBreakMs > 0;
+  }
+}
+
+/** 把 from 复制到 to（复用对象，避免每次命中分配） */
+export function copyStatus(from: Readonly<StatusState>, to: StatusState): void {
+  to.burnMs = from.burnMs;
+  to.burnDps = from.burnDps;
+  to.poisonMs = from.poisonMs;
+  to.poisonStacks = from.poisonStacks;
+  to.paralyzeMs = from.paralyzeMs;
+  to.armorBreakMs = from.armorBreakMs;
 }
