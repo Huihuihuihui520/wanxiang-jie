@@ -1,4 +1,4 @@
-// 怪物与刷怪节奏（M1 只有 1 种杂兵）
+// 怪物与刷怪节奏
 
 export interface EnemyDef {
   id: string;
@@ -16,6 +16,8 @@ export interface EnemyDef {
   xpValue: number;
   /** 占位颜色 */
   color: number;
+  /** 死亡时是否掉落精英宝箱 */
+  dropsChest?: boolean;
 }
 
 export const ENEMY_DEMON_DISCIPLE: EnemyDef = {
@@ -28,6 +30,21 @@ export const ENEMY_DEMON_DISCIPLE: EnemyDef = {
   xpValue: 1,
   color: 0xc0504d,
 };
+
+export const ENEMY_ELITE: EnemyDef = {
+  id: 'demon_elite',
+  name: '魔化执事',
+  hp: 180,
+  speed: 80,
+  contactDamage: 15,
+  radius: 30,
+  xpValue: 10,
+  color: 0xd4a017,
+  dropsChest: true,
+};
+
+/** 精英刷新时间表：首次在第 60 秒出现，此后每 90 秒出现一只。 */
+export const ELITE_SCHEDULE = { firstAtMs: 60_000, intervalMs: 90_000 } as const;
 
 /** 刷怪节奏 */
 export const SPAWN_CURVE = {

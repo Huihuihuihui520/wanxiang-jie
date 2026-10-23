@@ -14,6 +14,18 @@ export interface SpawnCurve {
   maxSpawnDistance: number;
 }
 
+export interface EliteSchedule {
+  firstAtMs: number;
+  intervalMs: number;
+}
+
+/** 当前时刻累计应刷出的精英，扣除成功生成的数量；池满时可在下帧补刷。 */
+export function elitesDue(elapsedMs: number, spawnedCount: number, schedule: EliteSchedule): number {
+  if (elapsedMs < schedule.firstAtMs) return 0;
+  const total = 1 + Math.floor((elapsedMs - schedule.firstAtMs) / schedule.intervalMs);
+  return Math.max(0, total - spawnedCount);
+}
+
 export function spawnIntervalMs(elapsedMs: number, curve: SpawnCurve): number {
   return Math.max(curve.minIntervalMs, curve.startIntervalMs - curve.intervalDecayPerSec * (elapsedMs / 1000));
 }
