@@ -43,7 +43,7 @@ test('击杀回血：法宝击杀与持续伤害击杀都会触发，并受内�
     );
     scene.hp = 50;
     const spawn = () => {
-      scene.enemies.spawn(scene.combat.player.x + 300, scene.combat.player.y, 1);
+      scene.enemies.spawn(scene.enemies.defaultDef, scene.combat.player.x + 300, scene.combat.player.y, 1);
       return scene.enemies.active.at(-1)!;
     };
     scene.combat.hitEnemy(spawn(), 9999, sword);
@@ -81,15 +81,15 @@ test('剑气击杀麻痹目标时迸发飞剑；飞剑自身的击杀不再迸�
     });
     const fromTrigger = () => scene.projectiles.items.filter((p) => p.alive && p.source?.triggerSource).length;
     const { x, y } = scene.combat.player;
-    scene.enemies.spawn(x + 400, y, 1);
+    scene.enemies.spawn(scene.enemies.defaultDef, x + 400, y, 1);
     const plain = scene.enemies.active.at(-1)!;
     scene.combat.hitEnemy(plain, 9999, sword); // 未麻痹：不迸发
     const afterPlain = fromTrigger();
     // 在麻痹目标的位置预先放一只同样麻痹的敌人：迸发飞剑下一帧就会击杀它
-    scene.enemies.spawn(x + 400, y, 1);
+    scene.enemies.spawn(scene.enemies.defaultDef, x + 400, y, 1);
     const victim = scene.enemies.active.at(-1)!;
     victim.status.paralyzeMs = 1000;
-    scene.enemies.spawn(x + 400, y, 1);
+    scene.enemies.spawn(scene.enemies.defaultDef, x + 400, y, 1);
     const stunned = scene.enemies.active.at(-1)!;
     stunned.status.paralyzeMs = 1000;
     scene.combat.hitEnemy(stunned, 9999, sword);
@@ -124,9 +124,9 @@ test('命中触发的震荡冲击不会打乱同一次命中的其他触发器�
       triggers: [{ on: 'hit', when: { sourceTag: 'sword' }, effect: { kind: 'applyStatus', status: 'armorBreak', value: 5000 } }],
     });
     const { x, y } = scene.combat.player;
-    scene.enemies.spawn(x + 300, y, 1000);
+    scene.enemies.spawn(scene.enemies.defaultDef, x + 300, y, 1000);
     const target = scene.enemies.active.at(-1)!;
-    scene.enemies.spawn(x + 320, y, 1000);
+    scene.enemies.spawn(scene.enemies.defaultDef, x + 320, y, 1000);
     scene.enemies.grid.clear();
     for (const e of scene.enemies.active) scene.enemies.grid.insert(e);
     scene.combat.hitEnemy(target, 1, sword);

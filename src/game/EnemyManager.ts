@@ -29,7 +29,7 @@ export class EnemyManager {
 
   constructor(
     scene: Phaser.Scene,
-    private readonly defaultDef: EnemyDef,
+    readonly defaultDef: EnemyDef,
     capacity: number,
     cellSize: number,
   ) {
@@ -49,21 +49,14 @@ export class EnemyManager {
   }
 
   /** 池已满时返回 false */
-  spawn(def: EnemyDef, x: number, y: number, hpMul: number): boolean;
-  /** 兼容已有行为冒烟测试：省略定义时生成构造器指定的默认敌人。 */
-  spawn(x: number, y: number, hpMul: number): boolean;
-  spawn(defOrX: EnemyDef | number, xOrY: number, yOrMul: number, hpMul = 1): boolean {
-    const def = typeof defOrX === 'number' ? this.defaultDef : defOrX;
-    const x = typeof defOrX === 'number' ? defOrX : xOrY;
-    const y = typeof defOrX === 'number' ? xOrY : yOrMul;
-    const multiplier = typeof defOrX === 'number' ? yOrMul : hpMul;
+  spawn(def: EnemyDef, x: number, y: number, hpMul: number): boolean {
     const enemy = this.free.pop();
     if (!enemy) return false;
     enemy.x = x;
     enemy.y = y;
     enemy.def = def;
     enemy.radius = def.radius;
-    enemy.hp = def.hp * multiplier;
+    enemy.hp = def.hp * hpMul;
     resetStatus(enemy.status);
     enemy.index = this.active.length;
     enemy.sprite.setTexture(enemyTextureKey(def));
