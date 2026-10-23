@@ -58,10 +58,26 @@ export const SPAWN_CURVE = {
   startBatch: 2,
   /** 每过 60 秒，每批增加的数量 */
   batchGrowthPerMin: 2,
-  /** 每过 60 秒，怪物气血增加的比例 */
+  /** 每过 60 秒，怪物气血增加的比例（线性项） */
   hpGrowthPerMin: 0.2,
+  /** 怪物气血的加速增长项：气血倍率 = 1 + 线性项 × 分钟 + 本项 × 分钟² */
+  hpGrowthQuadPerMin2: 0,
   /** 刷怪点距主角的最小距离（像素），保证在屏幕外 */
   minSpawnDistance: 780,
   /** 刷怪点距主角的最大距离（像素） */
   maxSpawnDistance: 900,
 } as const;
+
+/** 全部敌人定义：用于生成占位纹理。新增敌人时加入此表 */
+export const ALL_ENEMIES: readonly EnemyDef[] = [ENEMY_DEMON_DISCIPLE, ENEMY_ELITE];
+
+/** 普通刷怪表：每次刷怪从“已解锁”的条目中按权重随机选一种（精英另按 ELITE_SCHEDULE 刷新） */
+export interface SpawnEntry {
+  def: EnemyDef;
+  /** 从第几毫秒开始出现 */
+  fromMs: number;
+  /** 权重，越大越常见 */
+  weight: number;
+}
+
+export const SPAWN_TABLE: readonly SpawnEntry[] = [{ def: ENEMY_DEMON_DISCIPLE, fromMs: 0, weight: 1 }];

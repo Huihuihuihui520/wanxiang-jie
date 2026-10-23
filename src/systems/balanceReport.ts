@@ -7,6 +7,7 @@ export interface ReportOptions {
   artifacts: readonly ArtifactDef[];
   enemyBaseHp: number;
   hpGrowthPerMin: number;
+  hpGrowthQuadPerMin2: number;
   levels: readonly number[];
   minutes: readonly number[];
   assumptions: BalanceAssumptions;
@@ -23,7 +24,7 @@ export function buildBalanceReport(o: ReportOptions): string {
       '“击”= 杀死一只杂兵所需命中次数；“清怪/秒”= 密集怪群中每秒击杀估计。',
   );
   for (const minute of o.minutes) {
-    const hp = enemyHpAt(o.enemyBaseHp, o.hpGrowthPerMin, minute);
+    const hp = enemyHpAt(o.enemyBaseHp, o.hpGrowthPerMin, minute, o.hpGrowthQuadPerMin2);
     lines.push('');
     lines.push(`### 第 ${minute} 分钟（杂兵 ${hp.toFixed(1)} 血）`);
     lines.push('');

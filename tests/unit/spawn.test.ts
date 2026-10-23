@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { ELITE_SCHEDULE, SPAWN_CURVE } from '../../src/data/enemies';
+import { ELITE_SCHEDULE, SPAWN_CURVE, SPAWN_TABLE } from '../../src/data/enemies';
 import { createRng } from '../../src/systems/rng';
-import { elitesDue, enemyHpMultiplier, spawnBatchSize, spawnIntervalMs, spawnPosition } from '../../src/systems/spawn';
+import { elitesDue, enemyHpMultiplier, pickSpawn, spawnBatchSize, spawnIntervalMs, spawnPosition } from '../../src/systems/spawn';
 
 describe('刷怪节奏', () => {
   it('刷怪间隔随时间缩短，但不低于下限', () => {
@@ -62,5 +62,41 @@ describe('精英刷新时间表', () => {
 
   it('使用传入的时间表，不固定为正式数据中的时刻', () => {
     expect(elitesDue(20, 0, { firstAtMs: 10, intervalMs: 5 })).toBe(3);
+  });
+});
+
+describe('刷怪表与气血曲线', () => {
+  const table = [
+    { def: 'a', fromMs: 0, weight: 1 },
+    { def: 'b', fromMs: 1000, weight: 3 },
+    { def: 'c', fromMs: 5000, weight: 0 },
+  ];
+
+  it('只从已解锁的条目中选', () => {
+    const rng = createRng(1);
+    for (let i = 0; i < 50; i++) expect(pickSpawn(table, 999, rng)).toBe('a');
+  });
+
+  it('按权重随机，权重为 0 的条目不会出现', () => {
+    const rng = createRng(2);
+    const counts: Record<string, number> = { a: 0, b: 0, c: 0 };
+    for (let i = 0; i < 4000; i++) counts[pickSpawn(table, 10_000, rng)!] += 1;
+    expect(counts.c).toBe(0);
+    expect(counts.b / counts.a).toBeGreaterThan(2.5);
+    expect(counts.b / counts.a).toBeLessThan(3.5);
+  });
+
+  it('都未解锁时返回 null', () => {
+    expect(pickSpawn([{ def: 'x', fromMs: 1000, weight: 1 }], 0, createRng(3))).toBeNull();
+  });
+
+  it('气血倍率含加速项', () => {
+    const curve = { ...SPAWN_CURVE, hpGrowthPerMin: 0.2, hpGrowthQuadPerMin2: 0.05 };
+    expect(enemyHpMultiplier(0, curve)).toBe(1);
+    expect(enemyHpMultiplier(600_000, curve)).toBeCloseTo(8);
+  });
+
+  it('正式刷怪表在开局至少有一种敌人可刷', () => {
+    expect(pickSpawn(SPAWN_TABLE, 0, createRng(4))).not.toBeNull();
   });
 });

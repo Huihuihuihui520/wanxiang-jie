@@ -1,13 +1,11 @@
 import Phaser from 'phaser';
-import { ENEMY_DEMON_DISCIPLE, ENEMY_ELITE } from '../data/enemies';
+import { ALL_ENEMIES, type EnemyDef } from '../data/enemies';
 import { PLAYER_BASE } from '../data/player';
 
 // 占位美术：用代码绘制几何图形并生成纹理（见 AGENTS.md）
 
 export const TEX = {
   player: 'tex-player',
-  enemy: 'tex-enemy',
-  elite: 'tex-elite',
   sword: 'tex-sword',
   orb: 'tex-orb',
   ground: 'tex-ground',
@@ -22,18 +20,16 @@ export function createPlaceholderTextures(scene: Phaser.Scene): void {
   g.generateTexture(TEX.player, pr * 2, pr * 2);
   g.clear();
 
-  const er = ENEMY_DEMON_DISCIPLE.radius;
-  g.fillStyle(ENEMY_DEMON_DISCIPLE.color).fillCircle(er, er, er);
-  g.fillStyle(0x2a0f0f).fillCircle(er - 6, er - 4, 3).fillCircle(er + 6, er - 4, 3);
-  g.generateTexture(TEX.enemy, er * 2, er * 2);
-  g.clear();
-
-  const eliteRadius = ENEMY_ELITE.radius;
-  g.fillStyle(ENEMY_ELITE.color).fillCircle(eliteRadius, eliteRadius, eliteRadius);
-  g.lineStyle(4, 0xffe699).strokeCircle(eliteRadius, eliteRadius, eliteRadius - 3);
-  g.fillStyle(0x2a0f0f).fillCircle(eliteRadius - 8, eliteRadius - 5, 4).fillCircle(eliteRadius + 8, eliteRadius - 5, 4);
-  g.generateTexture(TEX.elite, eliteRadius * 2, eliteRadius * 2);
-  g.clear();
+  // 每种敌人一张纹理：同色圆形 + 眼睛；会掉宝箱的精英加金色描边
+  for (const def of ALL_ENEMIES) {
+    const r = def.radius;
+    g.fillStyle(def.color).fillCircle(r, r, r);
+    if (def.dropsChest) g.lineStyle(4, 0xffe699).strokeCircle(r, r, r - 3);
+    const eye = Math.max(3, Math.round(r / 7));
+    g.fillStyle(0x2a0f0f).fillCircle(r - r / 3, r - r / 4, eye).fillCircle(r + r / 3, r - r / 4, eye);
+    g.generateTexture(enemyTextureKey(def), r * 2, r * 2);
+    g.clear();
+  }
 
   // 飞剑朝右绘制，发射时按飞行方向旋转
   g.fillStyle(0xbff7c8).fillRect(0, 3, 26, 4);
@@ -52,4 +48,8 @@ export function createPlaceholderTextures(scene: Phaser.Scene): void {
   g.generateTexture(TEX.ground, 128, 128);
 
   g.destroy();
+}
+
+export function enemyTextureKey(def: EnemyDef): string {
+  return `tex-enemy-${def.id}`;
 }

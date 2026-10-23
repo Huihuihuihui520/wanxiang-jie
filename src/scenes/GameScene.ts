@@ -5,7 +5,7 @@ import { WORLD_HEIGHT, WORLD_WIDTH } from '../config/world';
 import { ARTIFACT_MAX_LEVEL, ARTIFACTS, STARTING_ARTIFACT_ID } from '../data/artifacts';
 import type { ArtifactDef } from '../data/artifacts/types';
 import { CULTIVATION_CURVE } from '../data/cultivation';
-import { ELITE_SCHEDULE, ENEMY_DEMON_DISCIPLE, ENEMY_ELITE, SPAWN_CURVE, type EnemyDef } from '../data/enemies';
+import { ENEMY_DEMON_DISCIPLE, ENEMY_ELITE, SPAWN_CURVE, type EnemyDef } from '../data/enemies';
 import { EVOLUTIONS } from '../data/evolutions';
 import { FALLBACK_HEAL, PLAYER_BASE, STAT_CAPS } from '../data/player';
 import { STATUS_PARAMS } from '../data/statuses';
@@ -22,6 +22,7 @@ import { InsightPanel } from '../game/InsightPanel';
 import { LoadoutBar } from '../game/LoadoutBar';
 import { OrbManager } from '../game/OrbManager';
 import { PlayerInput } from '../game/PlayerInput';
+import { Spawner } from '../game/Spawner';
 import { ProjectileManager } from '../game/ProjectileManager';
 import { TEX } from '../game/textures';
 import { TriggerSystem } from '../game/TriggerSystem';
@@ -35,7 +36,7 @@ import { getSlotCount } from '../systems/realm';
 import { createRng, type Rng } from '../systems/rng';
 import { createStatusState } from '../systems/status';
 import type { CombatEvent } from '../systems/triggers';
-import { elitesDue, enemyHpMultiplier, spawnBatchSize, spawnIntervalMs, spawnPosition } from '../systems/spawn';
+import { enemyHpMultiplier } from '../systems/spawn';
 import { clamp } from '../systems/vec';
 
 type Mode = 'play' | 'insight' | 'dead';
@@ -86,8 +87,7 @@ export class GameScene extends Phaser.Scene {
   private hp = 0;
   private elapsedMs = 0;
   private kills = 0;
-  private spawnTimerMs = 0;
-  private elitesSpawned = 0;
+  private spawner!: Spawner;
   private invulnerableUntil = 0;
   private pendingInsights = 0;
   private readonly nearby: Enemy[] = [];
@@ -106,8 +106,6 @@ export class GameScene extends Phaser.Scene {
     this.cultivation = { level: 1, xp: 0 };
     this.elapsedMs = 0;
     this.kills = 0;
-    this.spawnTimerMs = 0;
-    this.elitesSpawned = 0;
     this.invulnerableUntil = 0;
     this.pendingInsights = 0;
     this.techniqueDefs = { ...TECHNIQUES };
@@ -125,6 +123,7 @@ export class GameScene extends Phaser.Scene {
     this.enemies = new EnemyManager(this, ENEMY_DEMON_DISCIPLE, LIMITS.maxEnemies, LIMITS.spatialGridCellSize);
     this.projectiles = new ProjectileManager(this, LIMITS.maxProjectiles);
     this.orbs = new OrbManager(this, LIMITS.maxSpiritOrbs);
+    this.spawner = new Spawner(this.enemies, this.rng);
     this.chests = new ChestManager(this, LIMITS.maxChests);
     this.banner = new Banner(this);
     this.combat = new Combat(this, this.enemies, this.projectiles, this.rng, {
@@ -281,22 +280,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private updateSpawning(dtMs: number): void {
-    const hpMul = enemyHpMultiplier(this.elapsedMs, SPAWN_CURVE);
-    const due = elitesDue(this.elapsedMs, this.elitesSpawned, ELITE_SCHEDULE);
-    // 优先刷精英；池满时不计入已生成数量，下帧继续补刷。
-    for (let i = 0; i < due; i++) {
-      const p = spawnPosition(this.player, this.rng, SPAWN_CURVE, WORLD_WIDTH, WORLD_HEIGHT);
-      if (!this.enemies.spawn(ENEMY_ELITE, p.x, p.y, hpMul)) break;
-      this.elitesSpawned += 1;
-    }
-    this.spawnTimerMs -= dtMs;
-    if (this.spawnTimerMs > 0) return;
-    this.spawnTimerMs += spawnIntervalMs(this.elapsedMs, SPAWN_CURVE);
-    const batch = spawnBatchSize(this.elapsedMs, SPAWN_CURVE);
-    for (let i = 0; i < batch; i++) {
-      const p = spawnPosition(this.player, this.rng, SPAWN_CURVE, WORLD_WIDTH, WORLD_HEIGHT);
-      if (!this.enemies.spawn(ENEMY_DEMON_DISCIPLE, p.x, p.y, hpMul)) break;
-    }
+    this.spawner.update(dtMs, this.elapsedMs, this.player);
   }
 
   /** 身体接触：敌人对主角造成伤害；体修功法的接触伤害反过来伤敌 */

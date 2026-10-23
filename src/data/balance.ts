@@ -9,7 +9,7 @@ export const BALANCE_ASSUMPTIONS = {
 } as const;
 
 /** 报告中考察的时间点（分钟） */
-export const BALANCE_MINUTES = [0, 2, 5] as const;
+export const BALANCE_MINUTES = [0, 2, 5, 10, 15] as const;
 
 /** 报告中考察的法宝等级 */
 export const BALANCE_LEVELS = [1, 4, 8] as const;

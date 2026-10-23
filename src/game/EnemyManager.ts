@@ -1,11 +1,11 @@
 import Phaser from 'phaser';
-import { ENEMY_ELITE, type EnemyDef } from '../data/enemies';
+import type { EnemyDef } from '../data/enemies';
 import { STATUS_COLORS, type StatusParams } from '../data/statuses';
 import { SpatialGrid } from '../systems/spatialGrid';
 import { createStatusState, isParalyzed, resetStatus, tickStatus, type StatusState } from '../systems/status';
 import { statusTint } from '../systems/statusVisual';
 import type { Vec2 } from '../systems/vec';
-import { TEX } from './textures';
+import { enemyTextureKey } from './textures';
 
 export interface Enemy {
   id: number;
@@ -35,7 +35,7 @@ export class EnemyManager {
   ) {
     this.grid = new SpatialGrid<Enemy>(cellSize);
     for (let i = 0; i < capacity; i++) {
-      const sprite = scene.add.image(0, 0, TEX.enemy).setVisible(false).setActive(false).setDepth(10);
+      const sprite = scene.add.image(0, 0, enemyTextureKey(defaultDef)).setVisible(false).setActive(false).setDepth(10);
       this.free.push({ id: i, def: defaultDef, x: 0, y: 0, hp: 0, radius: defaultDef.radius, status: createStatusState(), sprite, index: -1 });
     }
   }
@@ -66,7 +66,7 @@ export class EnemyManager {
     enemy.hp = def.hp * multiplier;
     resetStatus(enemy.status);
     enemy.index = this.active.length;
-    enemy.sprite.setTexture(def.id === ENEMY_ELITE.id ? TEX.elite : TEX.enemy);
+    enemy.sprite.setTexture(enemyTextureKey(def));
     enemy.sprite.setPosition(x, y).setVisible(true).setActive(true).clearTint();
     this.active.push(enemy);
     return true;
