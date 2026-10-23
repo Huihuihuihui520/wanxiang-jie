@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 import type { EnemyDef } from '../data/enemies';
+import type { StatusParams } from '../data/statuses';
 import { SpatialGrid } from '../systems/spatialGrid';
+import { createStatusState, isParalyzed, resetStatus, tickStatus, type StatusState } from '../systems/status';
 import type { Vec2 } from '../systems/vec';
 import { TEX } from './textures';
 
@@ -10,6 +12,7 @@ export interface Enemy {
   y: number;
   hp: number;
   radius: number;
+  status: StatusState;
   sprite: Phaser.GameObjects.Image;
   /** 在 active 数组中的下标，用于 O(1) 移除 */
   index: number;
@@ -31,7 +34,7 @@ export class EnemyManager {
     this.grid = new SpatialGrid<Enemy>(cellSize);
     for (let i = 0; i < capacity; i++) {
       const sprite = scene.add.image(0, 0, TEX.enemy).setVisible(false).setActive(false).setDepth(10);
-      this.free.push({ id: i, x: 0, y: 0, hp: 0, radius: def.radius, sprite, index: -1 });
+      this.free.push({ id: i, x: 0, y: 0, hp: 0, radius: def.radius, status: createStatusState(), sprite, index: -1 });
     }
   }
 
@@ -46,18 +49,19 @@ export class EnemyManager {
     enemy.x = x;
     enemy.y = y;
     enemy.hp = this.def.hp * hpMul;
+    resetStatus(enemy.status);
     enemy.index = this.active.length;
     enemy.sprite.setPosition(x, y).setVisible(true).setActive(true).clearTint();
     this.active.push(enemy);
     return true;
   }
 
-  /** 扣血，死亡时回收并返回 true */
-  damage(enemy: Enemy, amount: number): boolean {
+  /** 扣血，死亡时回收并返回 true。flash 为 false 时不闪白（持续伤害） */
+  damage(enemy: Enemy, amount: number, flash = true): boolean {
     if (enemy.index < 0) return false;
     enemy.hp -= amount;
     if (enemy.hp > 0) {
-      enemy.sprite.setTintFill(0xffffff);
+      if (flash) enemy.sprite.setTintFill(0xffffff);
       return false;
     }
     this.release(enemy);
@@ -68,16 +72,33 @@ export class EnemyManager {
     return enemy.index >= 0;
   }
 
-  /** 追踪目标、互相推开、重建网格 */
-  update(dtSec: number, target: Vec2): void {
+  /** 击退：沿 (dirX, dirY) 方向移动 distance 像素 */
+  knockback(enemy: Enemy, dirX: number, dirY: number, distance: number): void {
+    const len = Math.hypot(dirX, dirY);
+    if (len === 0 || enemy.index < 0) return;
+    enemy.x += (dirX / len) * distance;
+    enemy.y += (dirY / len) * distance;
+  }
+
+  /** 结算持续伤害、追踪目标、互相推开、重建网格。onKill 在持续伤害致死时调用 */
+  update(dtMs: number, target: Vec2, statusParams: StatusParams, onKill: (x: number, y: number) => void): void {
+    const dtSec = dtMs / 1000;
+    // 倒序遍历：release 会把末尾元素换到当前位置
+    for (let i = this.active.length - 1; i >= 0; i--) {
+      const e = this.active[i];
+      const dot = tickStatus(e.status, dtMs, statusParams);
+      if (dot > 0 && this.damage(e, dot, false)) onKill(e.x, e.y);
+    }
     const step = this.def.speed * dtSec;
     for (const e of this.active) {
+      const speedMul = isParalyzed(e.status) ? statusParams.paralyze.speedMul : 1;
+      if (speedMul === 0) continue;
       const dx = target.x - e.x;
       const dy = target.y - e.y;
       const len = Math.hypot(dx, dy);
       if (len > 1) {
-        e.x += (dx / len) * step;
-        e.y += (dy / len) * step;
+        e.x += (dx / len) * step * speedMul;
+        e.y += (dy / len) * step * speedMul;
       }
     }
     this.rebuildGrid();

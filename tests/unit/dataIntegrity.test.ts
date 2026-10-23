@@ -1,0 +1,52 @@
+import { describe, expect, it } from 'vitest';
+import { ALL_ARTIFACTS, ARTIFACT_MAX_LEVEL, ARTIFACTS, STARTING_ARTIFACT_ID } from '../../src/data/artifacts';
+import { EVOLUTIONS } from '../../src/data/evolutions';
+import { ALL_TECHNIQUES, TECHNIQUES } from '../../src/data/techniques';
+
+// 正式数据表的完整性检查：新增法宝、功法、进化时自动覆盖
+
+describe('数据完整性', () => {
+  it('法宝 id 唯一', () => {
+    expect(new Set(ALL_ARTIFACTS.map((a) => a.id)).size).toBe(ALL_ARTIFACTS.length);
+  });
+
+  it('功法 id 唯一，且每个功法至少提供一项属性', () => {
+    expect(new Set(ALL_TECHNIQUES.map((t) => t.id)).size).toBe(ALL_TECHNIQUES.length);
+    for (const t of ALL_TECHNIQUES) expect(Object.keys(t.perLevel).length, t.id).toBeGreaterThan(0);
+  });
+
+  it('普通法宝 8 级、本命仙器 1 级，且各等级行为类型一致', () => {
+    for (const a of ALL_ARTIFACTS) {
+      expect(a.levels.length, a.id).toBe(a.evolved ? 1 : ARTIFACT_MAX_LEVEL);
+      expect(new Set(a.levels.map((l) => l.kind)).size, a.id).toBe(1);
+    }
+  });
+
+  it('状态触发概率在 0~1 之间', () => {
+    for (const a of ALL_ARTIFACTS) {
+      for (const s of a.onHit ?? []) {
+        expect(s.chance, a.id).toBeGreaterThan(0);
+        expect(s.chance, a.id).toBeLessThanOrEqual(1);
+      }
+    }
+  });
+
+  it('开局法宝存在且不是本命仙器', () => {
+    expect(ARTIFACTS[STARTING_ARTIFACT_ID]).toBeDefined();
+    expect(ARTIFACTS[STARTING_ARTIFACT_ID].evolved).toBeFalsy();
+  });
+
+  it('进化表引用的法宝与功法都存在，结果是本命仙器，基础法宝不是', () => {
+    for (const e of EVOLUTIONS) {
+      expect(ARTIFACTS[e.base], e.base).toBeDefined();
+      expect(ARTIFACTS[e.base].evolved, e.base).toBeFalsy();
+      expect(TECHNIQUES[e.key], e.key).toBeDefined();
+      expect(ARTIFACTS[e.result]?.evolved, e.result).toBe(true);
+    }
+  });
+
+  it('每件本命仙器都有对应的进化路线', () => {
+    const results = new Set(EVOLUTIONS.map((e) => e.result));
+    for (const a of ALL_ARTIFACTS.filter((x) => x.evolved)) expect(results.has(a.id), a.id).toBe(true);
+  });
+});

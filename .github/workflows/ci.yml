@@ -13,6 +13,8 @@ jobs:
   check:
     name: 检查、构建、冒烟测试
     runs-on: ubuntu-latest
+    # 防止下载或安装卡住时占用默认的 6 小时
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -29,8 +31,8 @@ jobs:
         run: npm run test
       - name: 构建
         run: npm run build
-      - name: 安装 Playwright 浏览器
-        run: npx playwright install --with-deps chromium
+      - name: 确认预装 Chrome
+        run: google-chrome --version
       - name: 冒烟测试
         run: npm run test:e2e
       - name: 上传截图
@@ -50,6 +52,7 @@ jobs:
     name: 构建 debug APK
     needs: check
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -73,7 +76,19 @@ jobs:
           npx cap sync android
       - name: Gradle 构建
         working-directory: android
-        run: ./gradlew assembleDebug --no-daemon
+        # 显式指定仓库内固定的调试签名；否则每台 runner 会生成随机调试密钥，APK 签名不同，手机上无法覆盖安装
+        run: >
+          ./gradlew assembleDebug --no-daemon
+          -Pandroid.injected.signing.store.file=$GITHUB_WORKSPACE/signing/debug.keystore
+          -Pandroid.injected.signing.store.password=android
+          -Pandroid.injected.signing.key.alias=androiddebugkey
+          -Pandroid.injected.signing.key.password=android
+      - name: 校验 APK 签名为固定调试密钥
+        run: |
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          ACTUAL=$("$APKSIGNER" verify --print-certs android/app/build/outputs/apk/debug/app-debug.apk | grep -m1 'SHA-256 digest' | awk '{print $NF}')
+          echo "APK 证书 SHA-256: $ACTUAL"
+          test "$ACTUAL" = "8177ec6266437f01b62f281d3bc691bd152951c525a9f09d8f30fe6f9bfed1e3"
       - name: 上传 APK
         uses: actions/upload-artifact@v4
         with:
