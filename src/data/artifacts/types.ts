@@ -99,6 +99,8 @@ export interface ArtifactDef {
   onHit?: readonly StatusApply[];
   /** 是否为进化后的本命仙器（不会出现在顿悟三选一中） */
   evolved?: boolean;
+  /** 运行时由功法触发效果生成的伤害来源；其伤害不再引发触发器，防止连锁 */
+  triggerSource?: boolean;
 }
 
 /** 普通法宝满级 */

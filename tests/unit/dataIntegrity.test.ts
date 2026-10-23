@@ -10,9 +10,25 @@ describe('数据完整性', () => {
     expect(new Set(ALL_ARTIFACTS.map((a) => a.id)).size).toBe(ALL_ARTIFACTS.length);
   });
 
-  it('功法 id 唯一，且每个功法至少提供一项属性', () => {
+  it('功法 id 唯一，且每个功法至少提供一项属性或一个触发器', () => {
     expect(new Set(ALL_TECHNIQUES.map((t) => t.id)).size).toBe(ALL_TECHNIQUES.length);
-    for (const t of ALL_TECHNIQUES) expect(Object.keys(t.perLevel).length, t.id).toBeGreaterThan(0);
+    for (const t of ALL_TECHNIQUES) {
+      expect(Object.keys(t.perLevel).length + (t.triggers?.length ?? 0), t.id).toBeGreaterThan(0);
+    }
+  });
+
+  it('触发器参数合法：概率在 (0,1]、冷却非负、施加状态只用于命中事件', () => {
+    for (const t of ALL_TECHNIQUES) {
+      for (const tr of t.triggers ?? []) {
+        if (tr.chance !== undefined) {
+          expect(tr.chance, t.id).toBeGreaterThan(0);
+          expect(tr.chance, t.id).toBeLessThanOrEqual(1);
+        }
+        expect(tr.cooldownMs ?? 0, t.id).toBeGreaterThanOrEqual(0);
+        // 击杀时目标已死亡，无法再施加状态
+        if (tr.effect.kind === 'applyStatus') expect(tr.on, t.id).toBe('hit');
+      }
+    }
   });
 
   it('普通法宝 8 级、本命仙器 1 级，且各等级行为类型一致', () => {

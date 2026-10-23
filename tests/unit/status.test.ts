@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { STATUS_PARAMS as P } from '../../src/data/statuses';
-import { applyStatus, createStatusState, isArmorBroken, isParalyzed, tickStatus } from '../../src/systems/status';
+import { applyStatus, copyStatus, createStatusState, hasStatus, isArmorBroken, isParalyzed, tickStatus } from '../../src/systems/status';
 
 describe('状态系统', () => {
   it('灼烧不叠层，刷新时间并取较高每秒伤害', () => {
@@ -43,5 +43,23 @@ describe('状态系统', () => {
     expect(isArmorBroken(s)).toBe(true);
     tickStatus(s, 600, P);
     expect(isArmorBroken(s)).toBe(false);
+  });
+
+  it('hasStatus 判定四种状态', () => {
+    const s = createStatusState();
+    expect(['burn', 'poison', 'paralyze', 'armorBreak'].some((k) => hasStatus(s, k as never))).toBe(false);
+    applyStatus(s, { status: 'poison', chance: 1, value: 1 }, P);
+    expect(hasStatus(s, 'poison')).toBe(true);
+    expect(hasStatus(s, 'burn')).toBe(false);
+  });
+
+  it('copyStatus 复制全部字段且互不影响', () => {
+    const a = createStatusState();
+    applyStatus(a, { status: 'burn', chance: 1, value: 5 }, P);
+    const b = createStatusState();
+    copyStatus(a, b);
+    expect(b).toEqual(a);
+    a.burnMs = 0;
+    expect(b.burnMs).toBe(P.burn.durationMs);
   });
 });

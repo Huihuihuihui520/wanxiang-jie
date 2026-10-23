@@ -23,6 +23,7 @@
 5. 行为通过 `CombatContext`（`src/game/CombatContext.ts`）造成伤害：`ctx.hitEnemy(enemy, base, def)`。
 6. `Combat.hitEnemy` 统一处理：伤害倍率、暴击、状态联动（`src/systems/damage.ts`）、施加状态（`def.onHit`）、死亡掉落。
 7. 持续伤害（灼烧、中毒）由 `EnemyManager.update` 每帧结算。
+8. 每次命中或击杀，`Combat` 会发出战斗事件（`CombatEvent`），由 `TriggerSystem` 判定并执行功法的触发效果。持续伤害、身体接触造成的击杀，也会作为“无标签击杀”事件发出。
 
 ## 扩展方式
 
@@ -41,6 +42,35 @@
 ### 新增一部功法
 1. 在对应流派文件（如 `src/data/techniques/body.ts`）新增一个 `TechniqueDef`，`perLevel` 只能使用 `StatKey` 中已有的属性。
 2. 需要新属性时：在 `StatKey` 中新增，并在 `src/systems/playerStats.ts` 中计算、在使用处读取，同时补单元测试。
+
+### 新增一部条件型功法
+在功法定义中加 `triggers` 数组（类型见 `src/data/techniques/types.ts`）。纯触发型功法的 `perLevel` 可以写 `{}`。
+
+```ts
+{
+  id: 'example_art', name: '《示例》', school: 'sword', desc: '剑气击杀麻痹之敌时迸发飞剑',
+  perLevel: {},
+  triggers: [{
+    on: 'kill',                                        // 'hit' 命中（目标未死）| 'kill' 击杀
+    when: { sourceTag: 'sword', targetStatus: 'paralyze' }, // 可选：来源标签、目标状态、是否暴击（crit）
+    chance: 1,                                         // 可选，默认 1
+    cooldownMs: 300,                                   // 可选，内置冷却
+    effect: { kind: 'burst', count: 2, damagePerLevel: 8, range: 300, speed: 600, tags: ['sword'] },
+  }],
+}
+```
+
+| 效果 `kind` | 字段 | 说明 |
+|---|---|---|
+| `burst` | count, damagePerLevel, range, speed, tags, color? | 从目标位置向四周均匀发射投射物 |
+| `applyStatus` | status, value | 对目标施加状态，**只能用于 `hit` 事件** |
+| `shockwave` | radius, damagePerLevel, tags, color? | 在目标位置产生圆形冲击 |
+| `heal` | amountPerLevel | 回复主角气血 |
+
+- 名称带 `PerLevel` 的数值都乘以功法层数。
+- `targetStatus` 判定的是命中**之前**目标身上的状态。
+- 触发效果自身造成的伤害不会再引发任何触发器，因此不用担心连锁失控。
+- 体修“气血转攻击”使用属性 `hpToDamagePct`：每 100 点气血上限提高该比例的伤害。
 
 ### 新增一条进化
 1. 在 `src/data/artifacts/evolved.ts` 新增本命仙器（`evolved: true`，`levels` 只有 1 项）。
