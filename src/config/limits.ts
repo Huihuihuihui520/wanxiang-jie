@@ -1,0 +1,20 @@
+// 性能上限集中定义（见 docs/design.md 第 12 节），初值需在中端安卓机实测后调整
+
+export const LIMITS = {
+  /** 同屏敌人上限 */
+  maxEnemies: 250,
+  /** 投射物对象池容量 */
+  maxProjectiles: 400,
+  /** 灵气珠对象池容量 */
+  maxSpiritOrbs: 300,
+  /** 毒瘴最大数量 */
+  maxPoisonClouds: 40,
+  /** 毒瘴存在时长（毫秒） */
+  poisonCloudLifetimeMs: 10_000,
+  /** 尸爆传染最大深度 */
+  maxCorpseExplosionDepth: 2,
+  /** 帧率低于该值时自动降低特效 */
+  lowFpsThreshold: 45,
+  /** 碰撞空间网格单元边长（像素） */
+  spatialGridCellSize: 64,
+} as const;
