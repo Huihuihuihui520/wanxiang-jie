@@ -8,6 +8,8 @@ export default defineConfig({
   use: {
     baseURL: 'http://localhost:4173',
     ...devices['Pixel 7'],
+    // CI 使用 GitHub runner 预装的 Google Chrome，避免每次下载浏览器和系统依赖（apt 镜像偶尔极慢）
+    channel: process.env.CI ? 'chrome' : undefined,
   },
   webServer: {
     command: 'npm run preview',

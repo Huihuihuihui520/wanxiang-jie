@@ -31,9 +31,8 @@ jobs:
         run: npm run test
       - name: 构建
         run: npm run build
-      - name: 安装 Playwright 浏览器
-        timeout-minutes: 8
-        run: npx playwright install --with-deps chromium
+      - name: 确认预装 Chrome
+        run: google-chrome --version
       - name: 冒烟测试
         run: npm run test:e2e
       - name: 上传截图
