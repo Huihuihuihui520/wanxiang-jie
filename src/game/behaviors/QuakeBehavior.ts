@@ -58,7 +58,7 @@ export class QuakeBehavior implements ArtifactBehavior {
         ctx.enemies.knockback(enemy, dx || dy ? dx : Math.cos(angle), dx || dy ? dy : Math.sin(angle), p.knockback);
       }
     }
-    const heal = lifestealAmount(totalDamage, p.lifestealPct, ctx.stats.maxHp);
+    const heal = lifestealAmount(totalDamage, p.lifestealPct, ctx.stats.maxHp, p.lifestealCapPct);
     if (heal > 0) ctx.healPlayer(heal);
     this.sweep.clear().setPosition(x, y).setAlpha(0.35).setVisible(true);
     this.sweep.fillStyle(this.def.color).beginPath().moveTo(0, 0);
