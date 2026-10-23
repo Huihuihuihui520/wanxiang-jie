@@ -11,14 +11,14 @@ export const QINGGANG_SWORD: ArtifactDef = {
   tags: ['sword'],
   color: 0x7ee0a0,
   levels: [
-    { kind: 'projectile', damage: 10, cooldownMs: 900, count: 1, pierce: 0, speed: 700, range: 520, spreadRad: 0.18 },
-    { kind: 'projectile', damage: 12, cooldownMs: 850, count: 1, pierce: 1, speed: 720, range: 540, spreadRad: 0.18 },
-    { kind: 'projectile', damage: 12, cooldownMs: 800, count: 2, pierce: 1, speed: 740, range: 560, spreadRad: 0.18 },
-    { kind: 'projectile', damage: 15, cooldownMs: 780, count: 2, pierce: 1, speed: 760, range: 580, spreadRad: 0.18 },
-    { kind: 'projectile', damage: 15, cooldownMs: 740, count: 3, pierce: 2, speed: 780, range: 600, spreadRad: 0.18 },
-    { kind: 'projectile', damage: 18, cooldownMs: 700, count: 3, pierce: 2, speed: 800, range: 620, spreadRad: 0.18 },
-    { kind: 'projectile', damage: 20, cooldownMs: 660, count: 4, pierce: 2, speed: 820, range: 640, spreadRad: 0.18 },
-    { kind: 'projectile', damage: 24, cooldownMs: 600, count: 5, pierce: 3, speed: 850, range: 680, spreadRad: 0.18 },
+    { kind: 'projectile', damage: 14, cooldownMs: 900, count: 1, pierce: 1, speed: 700, range: 520, spreadRad: 0.18 },
+    { kind: 'projectile', damage: 16, cooldownMs: 850, count: 1, pierce: 1, speed: 720, range: 540, spreadRad: 0.18 },
+    { kind: 'projectile', damage: 16, cooldownMs: 800, count: 2, pierce: 1, speed: 740, range: 560, spreadRad: 0.18 },
+    { kind: 'projectile', damage: 19, cooldownMs: 780, count: 2, pierce: 2, speed: 760, range: 580, spreadRad: 0.18 },
+    { kind: 'projectile', damage: 19, cooldownMs: 740, count: 3, pierce: 2, speed: 780, range: 600, spreadRad: 0.18 },
+    { kind: 'projectile', damage: 22, cooldownMs: 700, count: 3, pierce: 2, speed: 800, range: 620, spreadRad: 0.18 },
+    { kind: 'projectile', damage: 24, cooldownMs: 660, count: 4, pierce: 3, speed: 820, range: 640, spreadRad: 0.18 },
+    { kind: 'projectile', damage: 28, cooldownMs: 600, count: 5, pierce: 3, speed: 850, range: 680, spreadRad: 0.18 },
   ],
 };
 
@@ -60,8 +60,8 @@ export const SUIXING_SWORD_AURA: ArtifactDef = {
   color: 0xc6f6d5,
   onHit: [{ status: 'armorBreak', chance: 0.3, value: 2000 }],
   levels: buildLevels(
-    { kind: 'pulse', damage: 8, cooldownMs: 1800, radius: 140 },
-    { kind: 'pulse', damage: 24, cooldownMs: 1200, radius: 220 },
+    { kind: 'pulse', damage: 12, cooldownMs: 1800, radius: 140 },
+    { kind: 'pulse', damage: 30, cooldownMs: 1200, radius: 220 },
   ),
 };
 
