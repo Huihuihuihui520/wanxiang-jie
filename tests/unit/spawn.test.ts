@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { SPAWN_CURVE } from '../../src/data/enemies';
+import { ELITE_SCHEDULE, SPAWN_CURVE } from '../../src/data/enemies';
 import { createRng } from '../../src/systems/rng';
-import { enemyHpMultiplier, spawnBatchSize, spawnIntervalMs, spawnPosition } from '../../src/systems/spawn';
+import { elitesDue, enemyHpMultiplier, spawnBatchSize, spawnIntervalMs, spawnPosition } from '../../src/systems/spawn';
 
 describe('刷怪节奏', () => {
   it('刷怪间隔随时间缩短，但不低于下限', () => {
@@ -37,5 +37,30 @@ describe('刷怪节奏', () => {
       expect(p.x).toBeLessThanOrEqual(2000);
       expect(p.y).toBeLessThanOrEqual(2000);
     }
+  });
+});
+
+describe('精英刷新时间表', () => {
+  it('60 秒前不生成，60 秒时生成第一只', () => {
+    expect(elitesDue(0, 0, ELITE_SCHEDULE)).toBe(0);
+    expect(elitesDue(59_999, 0, ELITE_SCHEDULE)).toBe(0);
+    expect(elitesDue(60_000, 0, ELITE_SCHEDULE)).toBe(1);
+  });
+
+  it('150 秒时累计两只，之后每隔 90 秒增加一只', () => {
+    expect(elitesDue(149_999, 0, ELITE_SCHEDULE)).toBe(1);
+    expect(elitesDue(150_000, 0, ELITE_SCHEDULE)).toBe(2);
+    expect(elitesDue(240_000, 0, ELITE_SCHEDULE)).toBe(3);
+  });
+
+  it('扣除已生成数量，补刷遗漏且不会返回负数', () => {
+    expect(elitesDue(150_000, 1, ELITE_SCHEDULE)).toBe(1);
+    expect(elitesDue(150_000, 2, ELITE_SCHEDULE)).toBe(0);
+    expect(elitesDue(150_000, 3, ELITE_SCHEDULE)).toBe(0);
+    expect(elitesDue(600_000, 1, ELITE_SCHEDULE)).toBe(6);
+  });
+
+  it('使用传入的时间表，不固定为正式数据中的时刻', () => {
+    expect(elitesDue(20, 0, { firstAtMs: 10, intervalMs: 5 })).toBe(3);
   });
 });

@@ -7,6 +7,8 @@ export const LIMITS = {
   maxProjectiles: 400,
   /** 灵气珠对象池容量 */
   maxSpiritOrbs: 300,
+  /** 同屏宝箱对象池容量 */
+  maxChests: 5,
   /** 毒瘴最大数量 */
   maxPoisonClouds: 40,
   /** 毒瘴存在时长（毫秒） */

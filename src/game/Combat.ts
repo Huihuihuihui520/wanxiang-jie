@@ -1,5 +1,6 @@
 import type Phaser from 'phaser';
 import type { ArtifactDef } from '../data/artifacts/types';
+import type { EnemyDef } from '../data/enemies';
 import { STATUS_PARAMS } from '../data/statuses';
 import { resolveHit } from '../systems/damage';
 import type { PlayerStats } from '../systems/playerStats';
@@ -19,7 +20,7 @@ export class Combat implements CombatContext {
     readonly rng: Rng,
     private readonly getPlayer: () => Readonly<Vec2>,
     private readonly getStats: () => Readonly<PlayerStats>,
-    private readonly onKill: (x: number, y: number) => void,
+    private readonly onKill: (x: number, y: number, def: EnemyDef) => void,
   ) {}
 
   get player(): Readonly<Vec2> {
@@ -47,6 +48,6 @@ export class Combat implements CombatContext {
     }
     const x = enemy.x;
     const y = enemy.y;
-    if (this.enemies.damage(enemy, result.damage)) this.onKill(x, y);
+    if (this.enemies.damage(enemy, result.damage)) this.onKill(x, y, enemy.def);
   }
 }
