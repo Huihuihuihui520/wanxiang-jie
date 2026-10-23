@@ -41,7 +41,7 @@ export const HUTONG_RING: ArtifactDef = {
   color: 0xd08a4a,
   levels: buildLevels(
     { kind: 'orbit', damage: 12, count: 1, radius: 60, angularSpeed: 2.0, hitIntervalMs: 600 },
-    { kind: 'orbit', damage: 30, count: 3, radius: 75, angularSpeed: 2.6, hitIntervalMs: 450 },
+    { kind: 'orbit', damage: 40, count: 3, radius: 75, angularSpeed: 2.6, hitIntervalMs: 450 },
     { angularSpeed: 2 },
   ),
 };
