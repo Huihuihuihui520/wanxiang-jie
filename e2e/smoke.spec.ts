@@ -147,6 +147,7 @@ test('精英死亡掉落宝箱，开箱显示横幅并进入顿悟', async ({ pa
   expect((await readState(page)).mode).toBe('play');
   await page.evaluate(() => {
     const scene = window.__GAME__!.scene.getScene('GameScene') as unknown as HarnessScene;
+    scene.time.timeScale = 0; // 暂停场景计时，横幅仍应在两秒真实时间后消失。
     scene.debugOpenChests();
   });
   await expect.poll(async () => (await readState(page)).mode).toBe('insight');
