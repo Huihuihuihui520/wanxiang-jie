@@ -35,7 +35,7 @@ export function quakeBaseDamage(damage: number, maxHp: number, maxHpRatio: numbe
   return damage + maxHp * maxHpRatio;
 }
 
-/** 每次挥击的总吸血上限为气血上限的 5%，整次挥击只结算一次。 */
-export function lifestealAmount(totalDamage: number, lifestealPct: number, maxHp: number): number {
-  return Math.min(Math.max(0, totalDamage) * Math.max(0, lifestealPct), Math.max(0, maxHp) * 0.05);
+/** 每次挥击的总吸血上限为气血上限的 capPct，整次挥击只结算一次。 */
+export function lifestealAmount(totalDamage: number, lifestealPct: number, maxHp: number, capPct: number): number {
+  return Math.min(Math.max(0, totalDamage) * Math.max(0, lifestealPct), Math.max(0, maxHp) * capPct);
 }

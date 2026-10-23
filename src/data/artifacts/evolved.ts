@@ -27,6 +27,7 @@ export const BUMIE_RULER: ArtifactDef = {
   levels: [{
     kind: 'quake', damage: 40, maxHpRatio: 0.3, cooldownMs: 1100,
     range: 230, arcRad: 2.6, knockback: 110, waveRadius: 320, lifestealPct: 0.05,
+    lifestealCapPct: 0.05,
   }],
 };
 
