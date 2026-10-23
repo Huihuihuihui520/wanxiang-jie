@@ -92,7 +92,11 @@ test('环绕物独立限频、属性加成、重新配置与销毁', async ({ pa
       scene, player: scene.combat.player,
       stats: { ...scene.combat.stats, areaMul: 2, extraProjectiles: 1, cooldownMul: 0.5, damageMul: 3 },
       enemies: scene.enemies, projectiles: scene.combat.projectiles, rng: scene.combat.rng,
-      hitEnemy: (enemy, damage, source) => hits.push({ id: enemy.id, damage, source: source.id }),
+      hitEnemy: (enemy, damage, source) => {
+        hits.push({ id: enemy.id, damage, source: source.id });
+        return 0; // 此桩只记录命中，不扣血。
+      },
+      healPlayer: (amount) => scene.combat.healPlayer(amount),
     };
     scene.enemies.grid.clear();
     scene.enemies.spawn(ctx.player.x, ctx.player.y + 100, 1000);
@@ -154,7 +158,13 @@ for (const kind of ['sweep', 'pulse'] as const) {
         scene, player: scene.combat.player,
         stats: { ...scene.combat.stats, areaMul: 2, cooldownMul: 0.5 },
         enemies: scene.enemies, projectiles: scene.combat.projectiles, rng: scene.combat.rng,
-        hitEnemy: (enemy, damage) => { hits.push(enemy.id); scene.enemies.damage(enemy, damage); },
+        hitEnemy: (enemy, damage) => {
+          const actualDamage = Math.min(enemy.hp, damage);
+          hits.push(enemy.id);
+          scene.enemies.damage(enemy, damage);
+          return actualDamage;
+        },
+        healPlayer: (amount) => scene.combat.healPlayer(amount),
       };
       scene.enemies.grid.clear();
       behavior.update(0, ctx);

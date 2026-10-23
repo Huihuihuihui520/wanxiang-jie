@@ -5,6 +5,8 @@ import { ProjectileBehavior } from './ProjectileBehavior';
 import { OrbitBehavior } from './OrbitBehavior';
 import { SweepBehavior } from './SweepBehavior';
 import { PulseBehavior } from './PulseBehavior';
+import { SwordArrayBehavior } from './SwordArrayBehavior';
+import { QuakeBehavior } from './QuakeBehavior';
 
 export type { ArtifactBehavior } from './ArtifactBehavior';
 
@@ -19,5 +21,9 @@ export function createBehavior(scene: Phaser.Scene, def: ArtifactDef, params: Be
       return new SweepBehavior(scene, def, params);
     case 'pulse':
       return new PulseBehavior(scene, def, params);
+    case 'swordArray':
+      return new SwordArrayBehavior(scene, def, params);
+    case 'quake':
+      return new QuakeBehavior(scene, def, params);
   }
 }

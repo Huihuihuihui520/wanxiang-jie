@@ -3,6 +3,7 @@ import type { ArtifactDef } from '../data/artifacts/types';
 import type { EnemyDef } from '../data/enemies';
 import { STATUS_PARAMS } from '../data/statuses';
 import { resolveHit } from '../systems/damage';
+import { actualHitDamage } from '../systems/evolvedRules';
 import type { PlayerStats } from '../systems/playerStats';
 import type { Rng } from '../systems/rng';
 import { applyStatus } from '../systems/status';
@@ -14,7 +15,7 @@ import type { ProjectileManager } from './ProjectileManager';
 // CombatContext 的实现：统一的伤害结算入口
 export class Combat implements CombatContext {
   constructor(
-    readonly scene: Phaser.Scene,
+    readonly scene: Phaser.Scene & { healPlayer(amount: number): void },
     readonly enemies: EnemyManager,
     readonly projectiles: ProjectileManager,
     readonly rng: Rng,
@@ -31,8 +32,12 @@ export class Combat implements CombatContext {
     return this.getStats();
   }
 
-  hitEnemy(enemy: Enemy, base: number, source: ArtifactDef): void {
-    if (!this.enemies.isAlive(enemy)) return;
+  healPlayer(amount: number): void {
+    this.scene.healPlayer(amount);
+  }
+
+  hitEnemy(enemy: Enemy, base: number, source: ArtifactDef): number {
+    if (!this.enemies.isAlive(enemy)) return 0;
     const stats = this.stats;
     const result = resolveHit(
       { base, tags: source.tags, damageMul: stats.damageMul, critChance: stats.critChance, critMultiplier: stats.critMultiplier },
@@ -48,6 +53,8 @@ export class Combat implements CombatContext {
     }
     const x = enemy.x;
     const y = enemy.y;
+    const actual = actualHitDamage(enemy.hp, result.damage);
     if (this.enemies.damage(enemy, result.damage)) this.onKill(x, y, enemy.def);
+    return actual;
   }
 }
