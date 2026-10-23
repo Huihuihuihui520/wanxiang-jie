@@ -34,9 +34,56 @@ export const QIXUE_ART: TechniqueDef = {
   perLevel: { maxHp: 30, regenPerSec: 1 },
 };
 
+export const BUDONG_MINGWANG_ART: TechniqueDef = {
+  id: 'budong_mingwang_art',
+  name: '《不动明王身》',
+  school: 'body',
+  desc: '气血越厚，出手越重',
+  perLevel: { hpToDamagePct: 0.04, maxHp: 10 },
+};
+
+export const ZHENYUE_JIN_ART: TechniqueDef = {
+  id: 'zhenyue_jin_art',
+  name: '《震岳劲》',
+  school: 'body',
+  desc: '重击破甲之敌引发震荡',
+  perLevel: {},
+  triggers: [
+    {
+      on: 'hit',
+      when: { sourceTag: 'blunt', targetStatus: 'armorBreak' },
+      cooldownMs: 500,
+      effect: {
+        kind: 'shockwave',
+        radius: 80,
+        damagePerLevel: 10,
+        tags: ['blunt'],
+      },
+    },
+  ],
+};
+
+export const XUEZHAN_ART: TechniqueDef = {
+  id: 'xuezhan_art',
+  name: '《血战》',
+  school: 'body',
+  desc: '每次击杀回复气血',
+  perLevel: {},
+  triggers: [
+    {
+      on: 'kill',
+      cooldownMs: 200,
+      effect: { kind: 'heal', amountPerLevel: 1 },
+    },
+  ],
+};
+
 export const BODY_TECHNIQUES: readonly TechniqueDef[] = [
   JIUZHUAN_BODY_ART,
   TONGPI_ART,
   MANXIANG_ART,
   QIXUE_ART,
+  BUDONG_MINGWANG_ART,
+  ZHENYUE_JIN_ART,
+  XUEZHAN_ART,
 ];

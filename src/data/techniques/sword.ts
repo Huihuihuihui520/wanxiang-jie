@@ -34,9 +34,75 @@ export const WANJIAN_ART: TechniqueDef = {
   perLevel: { areaPct: 0.08, damagePct: 0.05 },
 };
 
+export const JINGHONG_ZHAOYING_ART: TechniqueDef = {
+  id: 'jinghong_zhaoying_art',
+  name: '《惊鸿照影》',
+  school: 'sword',
+  desc: '剑气击杀麻痹之敌时迸发飞剑',
+  perLevel: {},
+  triggers: [
+    {
+      on: 'kill',
+      when: { sourceTag: 'sword', targetStatus: 'paralyze' },
+      cooldownMs: 300,
+      effect: {
+        kind: 'burst',
+        count: 2,
+        damagePerLevel: 8,
+        range: 300,
+        speed: 600,
+        tags: ['sword'],
+      },
+    },
+  ],
+};
+
+export const POJIA_JIANYI_ART: TechniqueDef = {
+  id: 'pojia_jianyi_art',
+  name: '《破甲剑意》',
+  school: 'sword',
+  desc: '剑气暴击时概率破甲',
+  perLevel: {},
+  triggers: [
+    {
+      on: 'hit',
+      when: { sourceTag: 'sword', crit: true },
+      chance: 0.5,
+      effect: { kind: 'applyStatus', status: 'armorBreak', value: 1500 },
+    },
+  ],
+};
+
+export const JIANQI_ZONGHENG_ART: TechniqueDef = {
+  id: 'jianqi_zongheng_art',
+  name: '《剑气纵横》',
+  school: 'sword',
+  desc: '剑气击杀时概率迸发剑气',
+  perLevel: {},
+  triggers: [
+    {
+      on: 'kill',
+      when: { sourceTag: 'sword' },
+      chance: 0.15,
+      cooldownMs: 500,
+      effect: {
+        kind: 'burst',
+        count: 3,
+        damagePerLevel: 6,
+        range: 260,
+        speed: 600,
+        tags: ['sword'],
+      },
+    },
+  ],
+};
+
 export const SWORD_TECHNIQUES: readonly TechniqueDef[] = [
   QINGXIAO_SWORD_ART,
   YUJIAN_ART,
   JIANXIN_ART,
   WANJIAN_ART,
+  JINGHONG_ZHAOYING_ART,
+  POJIA_JIANYI_ART,
+  JIANQI_ZONGHENG_ART,
 ];
