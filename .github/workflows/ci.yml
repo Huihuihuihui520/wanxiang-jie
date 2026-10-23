@@ -79,9 +79,16 @@ jobs:
         run: |
           mkdir -p ~/.android
           cp signing/debug.keystore ~/.android/debug.keystore
+          if [ -n "$ANDROID_USER_HOME" ]; then mkdir -p "$ANDROID_USER_HOME" && cp signing/debug.keystore "$ANDROID_USER_HOME/debug.keystore"; fi
       - name: Gradle 构建
         working-directory: android
         run: ./gradlew assembleDebug --no-daemon
+      - name: 校验 APK 签名为固定调试密钥
+        run: |
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          ACTUAL=$("$APKSIGNER" verify --print-certs android/app/build/outputs/apk/debug/app-debug.apk | grep -m1 'SHA-256 digest' | awk '{print $NF}')
+          echo "APK 证书 SHA-256: $ACTUAL"
+          test "$ACTUAL" = "8177ec6266437f01b62f281d3bc691bd152951c525a9f09d8f30fe6f9bfed1e3"
       - name: 上传 APK
         uses: actions/upload-artifact@v4
         with:
