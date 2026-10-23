@@ -10,11 +10,12 @@ import { buildBalanceReport } from '../../src/systems/balanceReport';
 
 const BASE_HP = ENEMY_DEMON_DISCIPLE.hp;
 const GROWTH = SPAWN_CURVE.hpGrowthPerMin;
+const QUAD = SPAWN_CURVE.hpGrowthQuadPerMin2;
 const NORMAL = ALL_ARTIFACTS.filter((a) => !a.evolved);
 
 function perfAt(id: string, level: number, minute: number): Perf {
   const a = ARTIFACTS[id];
-  const perf = estimatePerf(a.levels[level - 1], enemyHpAt(BASE_HP, GROWTH, minute), 1, A);
+  const perf = estimatePerf(a.levels[level - 1], enemyHpAt(BASE_HP, GROWTH, minute, QUAD), 1, A);
   if (!perf) throw new Error(`无估算模型: ${id}`);
   return perf;
 }
@@ -75,6 +76,7 @@ describe('数值检查表', () => {
       artifacts: ALL_ARTIFACTS,
       enemyBaseHp: BASE_HP,
       hpGrowthPerMin: GROWTH,
+      hpGrowthQuadPerMin2: QUAD,
       levels: BALANCE_LEVELS,
       minutes: BALANCE_MINUTES,
       assumptions: A,

@@ -76,7 +76,7 @@ export function estimatePerf(p: BehaviorParams, enemyHp: number, damageMul: numb
   return { hitDamage, hitsToKill, singleDps, targetHitsPerSec, killsPerSec: targetHitsPerSec / hitsToKill };
 }
 
-/** 第 minute 分钟时杂兵的血量 */
-export function enemyHpAt(baseHp: number, hpGrowthPerMin: number, minute: number): number {
-  return baseHp * (1 + hpGrowthPerMin * minute);
+/** 第 minute 分钟时杂兵的血量（与 enemyHpMultiplier 同一公式） */
+export function enemyHpAt(baseHp: number, hpGrowthPerMin: number, minute: number, hpGrowthQuadPerMin2 = 0): number {
+  return baseHp * (1 + hpGrowthPerMin * minute + hpGrowthQuadPerMin2 * minute * minute);
 }

@@ -6,6 +6,8 @@ import type { Combat } from '../src/game/Combat';
 import type { EnemyManager } from '../src/game/EnemyManager';
 import type { GameScene } from '../src/scenes/GameScene';
 import type { PlayerStats } from '../src/systems/playerStats';
+import { ENEMY_DEMON_DISCIPLE, ENEMY_ELITE, SPAWN_CURVE } from '../src/data/enemies';
+import { enemyHpMultiplier } from '../src/systems/spawn';
 
 interface DebugState {
   x: number;
@@ -234,13 +236,15 @@ test('法宝、持续伤害与接触反伤击杀精英均掉落对应灵气和�
       normal: { hp: reused.hp, radius: reused.radius, texture: reused.sprite.texture.key, burnMs: reused.status.burnMs },
     };
   });
-  expect(result.elite).toMatchObject({ radius: 30, texture: 'tex-elite' });
-  expect(result.elite.hp).toBeCloseTo(180 * (1 + result.elapsedAtSpawn / 60_000 * 0.2));
+  expect(result.elite).toMatchObject({ radius: ENEMY_ELITE.radius, texture: `tex-enemy-${ENEMY_ELITE.id}` });
+  expect(result.elite.hp).toBeCloseTo(ENEMY_ELITE.hp * enemyHpMultiplier(result.elapsedAtSpawn, SPAWN_CURVE));
   expect([result.afterHit, result.afterDot, result.afterContact]).toEqual([1, 2, 3]);
   expect(result.damageTaken).toBe(15);
   expect(result.xp).toBe(30);
   expect(result.reused).toBe(true);
-  expect(result.normal).toEqual({ hp: 12, radius: 18, texture: 'tex-enemy', burnMs: 0 });
+  expect(result.normal).toEqual({
+    hp: ENEMY_DEMON_DISCIPLE.hp, radius: ENEMY_DEMON_DISCIPLE.radius, texture: `tex-enemy-${ENEMY_DEMON_DISCIPLE.id}`, burnMs: 0,
+  });
   expect(errors).toEqual([]);
 });
 
@@ -275,7 +279,8 @@ test('精英按 60 秒和 150 秒刷新，池满后补刷且不会重复生成',
     return { before, atMinute, repeated, at150, full, recovered, final: count(), hp, distance };
   });
   expect(result).toMatchObject({ before: 0, atMinute: 1, repeated: 1, at150: 2, full: 2, recovered: 3, final: 3 });
-  expect(result.hp).toBeCloseTo(216);
+  // 精英第 60 秒刷出时的气血 = 基础气血 × 当时的气血倍率（随数据表变化）
+  expect(result.hp).toBeCloseTo(ENEMY_ELITE.hp * enemyHpMultiplier(60_000, SPAWN_CURVE));
   expect(result.distance).toBeGreaterThanOrEqual(780);
   expect(result.distance).toBeLessThanOrEqual(900);
   expect(errors).toEqual([]);

@@ -72,6 +72,12 @@
 - 触发效果自身造成的伤害不会再引发任何触发器，因此不用担心连锁失控。
 - 体修“气血转攻击”使用属性 `hpToDamagePct`：每 100 点气血上限提高该比例的伤害。
 
+### 新增一种敌人
+1. 在 `src/data/enemies.ts` 定义一个 `EnemyDef`，并加入 `ALL_ENEMIES`（启动时会按这张表为每种敌人生成占位纹理）。
+2. 普通敌人加入 `SPAWN_TABLE`：`{ def, fromMs: 从第几毫秒开始出现, weight: 权重 }`。每次刷怪从已解锁的条目中按权重随机选择。
+3. 会掉宝箱的精英（`dropsChest: true`）不进 `SPAWN_TABLE`，按 `ELITE_SCHEDULE` 单独刷新。
+4. 敌人气血倍率 = 1 + `hpGrowthPerMin` × 分钟 + `hpGrowthQuadPerMin2` × 分钟²（`SPAWN_CURVE`）。
+
 ### 新增一条进化
 1. 在 `src/data/artifacts/evolved.ts` 新增本命仙器（`evolved: true`，`levels` 只有 1 项）。
 2. 在 `src/data/evolutions.ts` 新增 `{ base, key, result }`。
