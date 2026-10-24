@@ -7,20 +7,33 @@ describe('v4 攻击参数', () => {
     expect(effectiveAttack(F.SWORD_PASSIVE, 1, { nascent: false, spirits: [] })).toBeNull();
   });
 
-  it('斩首：核心冷却翻倍、伤害 ×2.5，斩杀线随元婴提高；只作用于核心功法', () => {
+  it('斩首：核心冷却 +50%，普通敌人斩杀线 25%，不加伤害；只作用于核心功法', () => {
     const core = effectiveAttack(F.SWORD_CORE, 1, { branch: 'sword_execute', nascent: false, spirits: [] })!;
-    expect(core.params.kind === 'projectile' && core.params.damage).toBe(25);
-    expect(core.params.kind === 'projectile' && core.params.cooldownMs).toBe(2000);
-    expect(core.extras.executePct).toBe(0.15);
-    expect(effectiveAttack(F.SWORD_CORE, 1, { branch: 'sword_execute', nascent: true, spirits: [] })!.extras.executePct).toBe(0.25);
+    expect(core.params).toMatchObject({ kind: 'projectile', damage: 10, cooldownMs: 1500 });
+    expect(core.extras.executePct).toBe(0.25);
     const aux = effectiveAttack(F.SWORD_AUX1, 1, { branch: 'sword_execute', nascent: false, spirits: [] })!;
-    expect(aux.params.kind === 'projectile' && aux.params.damage).toBe(10);
+    expect(aux.params).toMatchObject({ cooldownMs: 1000 });
+    expect(aux.extras.executePct).toBe(0);
   });
 
-  it('连锁分支与连珠器灵的弹射次数相加', () => {
+  it('连锁分支与连珠器灵的弹射次数相加；连珠把可命中数改为 1，倍率取较低者', () => {
     const r = effectiveAttack(F.SWORD_CORE, 1, { branch: 'sword_chain', nascent: false, spirits: [F.SP_BOUNCE] })!;
-    expect(r.extras.bounces).toBe(3);
-    expect(r.extras.bounceDamageMul).toBe(0.7);
+    expect(r.extras).toMatchObject({ bounces: 3, bounceDamageMul: 0.75, bounceRange: 180 });
+    expect(r.params).toMatchObject({ kind: 'projectile', pierce: 0 });
+    const nascent = effectiveAttack(F.SWORD_CORE, 1, { branch: 'sword_chain', nascent: true, spirits: [] })!;
+    expect(nascent.extras.bounces).toBe(4);
+  });
+
+  it('逆鳞：冷却 +20% 并带受伤重放间隔；归宗：回程伤害倍率', () => {
+    const r = effectiveAttack(F.SWORD_CORE, 1, { nascent: false, spirits: [F.SP_COUNTER, F.SP_RETURN] })!;
+    expect(r.params).toMatchObject({ cooldownMs: 1200 });
+    expect(r.extras).toMatchObject({ counterIntervalMs: 1000, returnDamageMul: 0.6 });
+  });
+
+  it('分光作用于挥击：左右各挥一次，单次伤害降低', () => {
+    const r = effectiveAttack(F.BODY_AUX1, 1, { nascent: false, spirits: [{ ...F.SP_SPLIT, compat: ['area'] }] })!;
+    expect(r.params).toMatchObject({ kind: 'sweep', damage: 10 });
+    expect(r.extras.doubleSwing).toBe(true);
   });
 
   it('周天把飞行物改为环绕，之后的分光作用在环绕上', () => {

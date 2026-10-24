@@ -3,10 +3,10 @@ import { ENEMY_DEMON_DISCIPLE } from '../../src/data/enemies';
 import { BRANCHES, branchesFor } from '../../src/data/branches';
 import { MAX_LEVEL_V4, XP_TO_NEXT } from '../../src/data/progression';
 import { SPIRITS_V4 } from '../../src/data/spirits';
-import { CORE_TECHNIQUE, TECHNIQUES_V4 } from '../../src/data/techniques';
+import { CORE_TECHNIQUE, POISON_SOURCE_INDEX, TECHNIQUES_V4 } from '../../src/data/techniques';
 import { STARTING_TREASURE, TIER_PARAMS, TREASURES_BY_ID } from '../../src/data/treasures';
 import { SCHOOLS, TECHNIQUE_MAX_LEVEL_V4 } from '../../src/data/types';
-import { POISON_V4 } from '../../src/systems/poison';
+import { MAX_POISON_SOURCES, POISON_V4 } from '../../src/systems/poison';
 
 // v4 数据格式与强度锚点（docs/techniques-v4.md 0.3 节，替代 v3 平衡护栏的起点）
 
@@ -31,6 +31,12 @@ describe('v4 功法数据', () => {
     for (const def of Object.values(TECHNIQUES_V4)) {
       expect(def.tags.includes('passive'), def.id).toBe(def.levels[0].attack === undefined);
     }
+  });
+
+  it('功法 id 唯一；叠毒功法的毒来源编号不超出位掩码容量', () => {
+    const all = Object.values(TECHNIQUES_V4);
+    expect(new Set(all.map((t) => t.id)).size).toBe(all.length);
+    for (const index of Object.values(POISON_SOURCE_INDEX)) expect(index).toBeLessThan(MAX_POISON_SOURCES);
   });
 
   it('联动功法写明主副组合且两系不同', () => {
@@ -75,9 +81,10 @@ describe('v4 强度锚点（开局杂兵）', () => {
   const hp = ENEMY_DEMON_DISCIPLE.hp;
   const first = (id: string) => TECHNIQUES_V4[id].levels[0];
 
-  it('剑、体核心功法 1 层一击杀死开局杂兵', () => {
+  it('剑、体核心功法 1 层一击杀死开局杂兵（体修含气血系数，按开局气血 100 + 炼气体修路线 20）', () => {
     expect(first(CORE_TECHNIQUE.sword).attack!.damage).toBeGreaterThanOrEqual(hp);
-    expect(first(CORE_TECHNIQUE.body).attack!.damage).toBeGreaterThanOrEqual(hp);
+    const body = first(CORE_TECHNIQUE.body);
+    expect(body.attack!.damage + 120 * (body.hpDamagePct ?? 0)).toBeGreaterThanOrEqual(hp);
   });
 
   it('剑、体其他攻击功法 1 层最多 2 击杀死开局杂兵', () => {
@@ -90,7 +97,8 @@ describe('v4 强度锚点（开局杂兵）', () => {
   it('毒修核心 1 层 3 秒内毒死；其他毒系攻击 1 层命中 2 次后 3 秒内毒死', () => {
     const killTime = (direct: number, stacks: number) => (hp - direct) / (stacks * POISON_V4.dpsPerStack);
     const core = first(CORE_TECHNIQUE.poison);
-    expect(killTime(core.attack!.damage, core.poison!.stacks)).toBeLessThanOrEqual(3);
+    const coreDirect = core.attack!.kind === 'zone' ? core.attack!.burstDamage ?? 0 : core.attack!.damage;
+    expect(killTime(coreDirect, core.poison!.stacks)).toBeLessThanOrEqual(3);
     for (const def of Object.values(TECHNIQUES_V4)) {
       const l = def.levels[0];
       if (def.role === 'core' || def.school !== 'poison' || !l.attack) continue;

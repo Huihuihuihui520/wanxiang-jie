@@ -29,6 +29,18 @@ describe('v4 三选一', () => {
     expect(listChoicesV4(spec, C).some((c) => c.choice.kind === 'spirit' && c.choice.id === F.SP_SWORD_SPEC.id)).toBe(true);
   });
 
+  it('所有法宝的器灵孔都满了（或没有适配的功法）时，不再出现器灵', () => {
+    const zhuji = setRealm(createBuild('sword', F.SWORD_CORE.id, F.TR_SWORD_FAN.id), 'zhuji');
+    const spec = chooseSecond(zhuji, 'specialist');
+    const full = { ...spec, treasures: { main: { id: F.TR_SWORD_FAN.id, spirits: [F.SP_BOUNCE.id] } } };
+    expect(listChoicesV4(full, C).some((c) => c.choice.kind === 'spirit')).toBe(false);
+    const roomy = { ...full, treasures: { main: { id: F.TR_SWORD_XIAN.id, spirits: [F.SP_BOUNCE.id] } } };
+    const offered = listChoicesV4(roomy, C).filter((c) => c.choice.kind === 'spirit').map((c) => 'id' in c.choice && c.choice.id);
+    expect(offered).toContain(F.SP_SPLIT.id);
+    // 范围器灵没有适配的功法（剑修只有飞行物），不出现
+    expect(offered).not.toContain(F.SP_ENLARGE.id);
+  });
+
   it('抽 3 个互不相同；全部用完时只剩回血', () => {
     const b = createBuild('sword', F.SWORD_CORE.id, F.TR_SWORD_FAN.id);
     const picks = rollChoicesV4(b, C, createRng(1));

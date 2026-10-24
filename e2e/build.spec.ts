@@ -4,11 +4,11 @@ import { XP_TO_NEXT } from '../src/data/progression';
 import type { GameScene } from '../src/scenes/GameScene';
 import { collectErrors, openGame, readState, reportFailures } from './helpers';
 
-// v4 构筑在场景中的表现：三系核心功法、毒囊与毒层、副修附毒、反震、器灵改形态、金丹圆满
+// 构筑在场景中的表现：三系核心功法、副修附毒、反震、器灵改形态、金丹圆满、重新抽取（新机制见 mechanics.spec.ts）
 
 reportFailures();
 
-for (const [main, core] of [['sword', 'qingxiao_sword_art'], ['body', 'bengshan_fist'], ['poison', 'wuwen_poison_scripture']] as const) {
+for (const [main, core] of [['sword', 'taibai_sword_art'], ['body', 'bengshan_fist'], ['poison', 'wanzhang_poison_art']] as const) {
   test(`${main} 主修：核心功法自动出手并对附近敌人造成伤害`, async ({ page }) => {
     const errors = collectErrors(page);
     await openGame(page, main);
@@ -33,39 +33,6 @@ for (const [main, core] of [['sword', 'qingxiao_sword_art'], ['body', 'bengshan_
   });
 }
 
-test('毒囊落地对范围内敌人叠毒，毒层按时间结算伤害并吃毒修路线加成', async ({ page }) => {
-  const errors = collectErrors(page);
-  await openGame(page, 'poison');
-  const result = await page.evaluate(() => {
-    const scene = window.__GAME__!.scene.getScene('GameScene') as GameScene;
-    scene.scene.pause();
-    scene.debugKillAll();
-    const def = scene.enemies.defaultDef;
-    scene.enemies.spawn(def, scene.player.x + 100, scene.player.y, 1000);
-    scene.enemies.spawn(def, scene.player.x + 130, scene.player.y + 20, 1000);
-    const [a, b] = scene.enemies.active.slice(-2);
-    a.hp = 10_000;
-    b.hp = 10_000;
-    for (let i = 0; i < 60 && a.poison.stacks === 0; i++) {
-      scene.enemies.grid.clear();
-      for (const e of scene.enemies.active) scene.enemies.grid.insert(e);
-      scene.techniques.update(16, scene.combat);
-      scene.projectiles.update(0.016, scene.combat);
-    }
-    const stacks = [a.poison.stacks, b.poison.stacks];
-    const hpBefore = a.hp;
-    const mul = (1 + scene.stats.schoolAmp.poison) * (1 + scene.stats.poisonDpsPct);
-    scene.enemies.update(1000, { x: a.x, y: a.y }, { swordMark: { durationMs: 1, maxStacks: 1 }, burn: { durationMs: 1 },
-      poison: { durationMs: 1, dpsPerStack: 0, maxStacks: 1 }, paralyze: { speedMul: 1 }, armorBreak: { damageTakenPct: 0 } } as never, mul, () => {});
-    return { stacks, tick: hpBefore - a.hp, mul };
-  });
-  expect(result.stacks).toEqual([2, 2]);
-  // 2 层 × 每层每秒 2 × 1 秒 × 加成（凡品法宝 10%、炼气毒修路线 10%）
-  expect(result.mul).toBeCloseTo(1.1 * 1.1);
-  expect(result.tick).toBeCloseTo(4 * result.mul);
-  expect(errors).toEqual([]);
-});
-
 test('副修毒：主修直接命中附毒，同一目标间隔 1 秒；其他目标不受影响', async ({ page }) => {
   const errors = collectErrors(page);
   await openGame(page, 'sword');
@@ -74,7 +41,7 @@ test('副修毒：主修直接命中附毒，同一目标间隔 1 秒；其他�
     scene.scene.pause();
     scene.debugKillAll();
     const build = scene.debugState().build;
-    scene.debugSetBuild({ ...build, realm: 'zhuji', second: 'poison', treasures: { ...build.treasures, sub: { id: 'baidu_gourd', spirits: [] } } });
+    scene.debugSetBuild({ ...build, realm: 'zhuji', second: 'poison', treasures: { ...build.treasures, sub: { id: 'qingmu_gourd', spirits: [] } } });
     const def = scene.enemies.defaultDef;
     scene.enemies.spawn(def, scene.player.x + 300, scene.player.y, 1000);
     scene.enemies.spawn(def, scene.player.x + 300, scene.player.y + 100, 1000);
@@ -95,7 +62,7 @@ test('副修毒：主修直接命中附毒，同一目标间隔 1 秒；其他�
   expect(errors).toEqual([]);
 });
 
-test('铜皮铁骨：受击反震周围 120 像素，伤害 15 × 体系法宝增幅，间隔 600 毫秒；零伤害不触发', async ({ page }) => {
+test('荆棘铁衣：受击反震周围敌人，伤害带气血系数，间隔 350 毫秒；零伤害不触发', async ({ page }) => {
   const errors = collectErrors(page);
   await openGame(page, 'body');
   const result = await page.evaluate(() => {
@@ -103,7 +70,7 @@ test('铜皮铁骨：受击反震周围 120 像素，伤害 15 × 体系法宝�
     scene.scene.pause();
     scene.debugKillAll();
     const build = scene.debugState().build;
-    scene.debugSetBuild({ ...build, techniques: [...build.techniques, { id: 'tongpi_art', level: 1 }] }, 1000);
+    scene.debugSetBuild({ ...build, techniques: [...build.techniques, { id: 'jingji_armor', level: 1 }] }, 1000);
     const def = scene.enemies.defaultDef;
     scene.enemies.spawn(def, scene.player.x + 100, scene.player.y, 1000);
     scene.enemies.spawn(def, scene.player.x + 200, scene.player.y, 1000);
@@ -117,29 +84,31 @@ test('铜皮铁骨：受击反震周围 120 像素，伤害 15 × 体系法宝�
     const zero = lost();
     scene.damagePlayer(1);
     const first = lost();
-    scene.elapsedMs += 300; scene.damagePlayer(1);
+    scene.elapsedMs += 200; scene.damagePlayer(1);
     const blocked = lost();
-    scene.elapsedMs += 300; scene.damagePlayer(1);
-    return { zero, first, blocked, second: lost() };
+    scene.elapsedMs += 150; scene.damagePlayer(1);
+    return { zero, first, blocked, second: lost(), maxHp: scene.stats.maxHp };
   });
+  // 反震伤害 = (10 + 气血上限 × 10%) × (1 + 凡品法宝 10%)
+  const once = (10 + result.maxHp * 0.1) * 1.1;
   expect(result.zero).toEqual([0, 0]);
-  expect(result.first[0]).toBeCloseTo(15 * 1.1);
+  expect(result.first[0]).toBeCloseTo(once);
   expect(result.first[1]).toBe(0);
-  expect(result.blocked[0]).toBeCloseTo(15 * 1.1);
-  expect(result.second[0]).toBeCloseTo(30 * 1.1);
+  expect(result.blocked[0]).toBeCloseTo(once);
+  expect(result.second[0]).toBeCloseTo(once * 2);
   expect(errors).toEqual([]);
 });
 
-test('器灵周天把青霄剑诀改为环绕，分光增加环绕数量；移除后恢复飞剑', async ({ page }) => {
+test('器灵周天把太白剑诀改为环绕；移除后恢复飞剑', async ({ page }) => {
   const errors = collectErrors(page);
   await openGame(page, 'sword');
   const result = await page.evaluate(() => {
     const scene = window.__GAME__!.scene.getScene('GameScene') as GameScene;
     scene.scene.pause();
-    const kind = () => scene.techniques['slots'].get('qingxiao_sword_art')!.kind;
+    const kind = () => scene.techniques['slots'].get('taibai_sword_art')!.kind;
     const build = scene.debugState().build;
     const before = kind();
-    scene.debugSetBuild({ ...build, treasures: { main: { id: 'qinggang_sword', spirits: ['zhoutian'] } } });
+    scene.debugSetBuild({ ...build, treasures: { main: { id: 'qingfeng_sword', spirits: ['zhoutian'] } } });
     const orbit = kind();
     scene.debugSetBuild(build);
     return { before, orbit, after: kind() };

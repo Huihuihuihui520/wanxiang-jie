@@ -4,6 +4,7 @@ import { STATUS_PARAMS } from '../data/statuses';
 import { SUB_POISON_SOURCE } from '../data/techniques';
 import type { School } from '../data/types';
 import { attackBase, resolveHitV4 } from '../systems/damage';
+import { applyDebuff, damageTakenMultiplier, rankOf } from '../systems/debuffs';
 import { applyPoison, POISON_V4 } from '../systems/poison';
 import { createTargetGates, passTargetGate, type TargetGates } from '../systems/rateLimit';
 import type { Rng } from '../systems/rng';
@@ -48,6 +49,14 @@ export class Combat implements CombatContext {
     return this.hooks.getStats();
   }
 
+  get nowMs(): number {
+    return this.hooks.now();
+  }
+
+  passGate(enemyId: number, key: string, intervalMs: number): boolean {
+    return passTargetGate(this.gates, enemyId, key, this.hooks.now(), intervalMs);
+  }
+
   healPlayer(amount: number): void {
     this.hooks.healPlayer(amount);
   }
@@ -57,9 +66,11 @@ export class Combat implements CombatContext {
     const stats = this.stats;
     const main = this.hooks.getMain();
     const raw = source.fromTrigger ? base : attackBase(base, source.school, source.hpDamagePct, stats);
-    const { damage } = resolveHitV4(
+    const hit = resolveHitV4(
       { base: raw, school: source.school, source: source.source, main, armorBroken: isArmorBroken(enemy.status) }, stats, this.rng,
     );
+    const damage = hit.damage * damageTakenMultiplier(enemy.debuffs);
+    if (source.debuff) applyDebuff(enemy.debuffs, source.debuff, rankOf(enemy.def));
     // 先施加状态与毒再扣血：本次命中施加的破甲从下一次命中开始生效
     for (const apply of source.onHit ?? []) {
       if (this.rng() < apply.chance) applyStatus(enemy.status, apply, STATUS_PARAMS);

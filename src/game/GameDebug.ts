@@ -19,6 +19,7 @@ export interface DebugState {
   x: number;
   y: number;
   hp: number;
+  shield: number;
   level: number;
   label: string;
   progress: ProgressState;
@@ -49,6 +50,7 @@ interface Host {
   readonly build: Build;
   readonly stats: Readonly<PlayerStatsV4>;
   hp: number;
+  readonly shield: number;
   /** 本局使用的功法表（调试时可追加临时功法） */
   readonly techniqueDefs: Record<string, TechniqueDef>;
   progressText(): string;
@@ -63,7 +65,7 @@ export class GameDebug {
   state(): DebugState {
     const { s } = this;
     return {
-      x: s.player.x, y: s.player.y, hp: s.hp, level: s.progress.level, label: s.progressText(), progress: s.progress,
+      x: s.player.x, y: s.player.y, hp: s.hp, shield: s.shield, level: s.progress.level, label: s.progressText(), progress: s.progress,
       enemies: s.enemies.count, chests: s.chests.count, kills: s.kills, mode: s.mode,
       pending: s.flow.pending, rerolls: s.flow.rerollsLeft, build: s.build, attacks: s.techniques.ids, runEnd: s.runEnd.state,
     };

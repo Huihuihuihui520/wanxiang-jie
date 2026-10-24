@@ -1,11 +1,11 @@
 import type { RealmV4 } from '../data/progression';
-import { MAIN_ROUTE_STATS, realmIndex, SUB_EFFECTS, SUB_ROUTE_RATIO, type RouteStat } from '../data/routes';
+import { BASE_REGEN_PER_SEC, MAIN_ROUTE_STATS, realmIndex, SUB_EFFECTS, SUB_ROUTE_RATIO, type RouteStat } from '../data/routes';
 import { TIER_PARAMS } from '../data/treasures';
 import type { AttributeCardDef, School, StatKeyV4, TechniqueDef, TreasureDef } from '../data/types';
 import { SCHOOLS } from '../data/types';
 import { subSchool, type Build } from './build';
 
-// v4 主角属性：基础 + 路线（按境界）+ 被动功法 + 通用属性卡 + 法宝本系增幅（design.md 7.1 节）
+// 主角属性：基础 + 路线（按境界）+ 被动功法 + 通用属性卡 + 法宝本系增幅（design.md 7.1 节）
 // 减伤按乘法合并（收益递减），并受上限约束
 
 export interface BaseStatsV4 {
@@ -27,6 +27,8 @@ export interface CounterSource {
   damage: number;
   radius: number;
   intervalMs: number;
+  /** 额外的“气血上限 × 比例”伤害 */
+  hpPct?: number;
 }
 
 export interface PlayerStatsV4 {
@@ -48,6 +50,12 @@ export interface PlayerStatsV4 {
   bodyHpDamagePct: number;
   /** 毒层持续时间延长（毫秒） */
   poisonDurationBonusMs: number;
+  /** 每层每秒毒伤（默认 2，功法可提高） */
+  poisonStackDps: number;
+  /** 每秒回复气血（基础回血 + 路线 + 功法；实际回复另受每秒上限约束） */
+  regenPerSec: number;
+  /** 染毒敌人对主角的接触伤害降低比例（毒修路线） */
+  poisonedContactCutPct: number;
   /** 各流派法宝增幅：只作用于该流派功法的伤害 */
   schoolAmp: Readonly<Record<School, number>>;
   /** 受击反震来源 */
@@ -62,6 +70,12 @@ export interface StatsCatalog {
   attributes: readonly AttributeCardDef[];
 }
 
+/** 默认每层每秒毒伤（design.md 7.3 节） */
+const DEFAULT_POISON_STACK_DPS = 2;
+
+/** 这些属性取各来源的最大值，不相加 */
+const MAX_STATS: ReadonlySet<StatKeyV4> = new Set(['poisonStackDps']);
+
 /** 路线属性：主修全额，副修按系数（专精不额外加成，design.md 5.3 节） */
 export function routeStat(build: Build, realm: RealmV4, stat: RouteStat): number {
   const i = realmIndex(realm);
@@ -73,9 +87,14 @@ export function routeStat(build: Build, realm: RealmV4, stat: RouteStat): number
 
 export function computeStatsV4(base: BaseStatsV4, build: Build, catalog: StatsCatalog, caps: StatCapsV4): PlayerStatsV4 {
   const sum: Partial<Record<StatKeyV4, number>> = {};
+  /** 取最大值而不相加的属性 */
+  const maxStat: Partial<Record<StatKeyV4, number>> = {};
   const add = (stats: Readonly<Partial<Record<StatKeyV4, number>>> | undefined, times = 1) => {
     if (!stats) return;
-    for (const [k, v] of Object.entries(stats) as [StatKeyV4, number][]) sum[k] = (sum[k] ?? 0) + v * times;
+    for (const [k, v] of Object.entries(stats) as [StatKeyV4, number][]) {
+      if (MAX_STATS.has(k)) maxStat[k] = Math.max(maxStat[k] ?? 0, v);
+      else sum[k] = (sum[k] ?? 0) + v * times;
+    }
   };
   const reductions: number[] = [routeStat(build, build.realm, 'damageReductionPct')];
   const counters: CounterSource[] = [];
@@ -104,7 +123,7 @@ export function computeStatsV4(base: BaseStatsV4, build: Build, catalog: StatsCa
   const taken = reductions.reduce((acc, r) => acc * (1 - r), 1);
   return {
     maxHp: base.maxHp + routeStat(build, build.realm, 'maxHp') + (sum.maxHp ?? 0),
-    moveSpeed: base.moveSpeed * (1 + (sum.moveSpeedPct ?? 0)),
+    moveSpeed: base.moveSpeed * (1 + (sum.moveSpeedPct ?? 0) + routeStat(build, build.realm, 'moveSpeedPct')),
     critChance: Math.min(caps.critChance, base.critChance + (sum.critChance ?? 0)),
     critMultiplier: base.critMultiplier,
     damageReduction: Math.min(caps.damageReduction, 1 - taken),
@@ -114,6 +133,9 @@ export function computeStatsV4(base: BaseStatsV4, build: Build, catalog: StatsCa
     poisonDpsPct: routeStat(build, build.realm, 'poisonDpsPct'),
     bodyHpDamagePct: sum.bodyHpDamagePct ?? 0,
     poisonDurationBonusMs: sum.poisonDurationMs ?? 0,
+    poisonStackDps: Math.max(DEFAULT_POISON_STACK_DPS, maxStat.poisonStackDps ?? 0),
+    regenPerSec: BASE_REGEN_PER_SEC + routeStat(build, build.realm, 'regenPerSec') + (sum.regenPerSec ?? 0),
+    poisonedContactCutPct: routeStat(build, build.realm, 'poisonedContactCutPct'),
     schoolAmp,
     counters,
     subPoison: sub === 'poison' ? { stacks: SUB_EFFECTS.poison.poisonStacks, perTargetIntervalMs: SUB_EFFECTS.poison.perTargetIntervalMs } : null,

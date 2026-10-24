@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import type { EnemyDef } from '../data/enemies';
 import { STATUS_COLORS, type StatusParams } from '../data/statuses';
+import { createDebuffs, rankOf, resetDebuffs, speedMultiplier, tickDebuffs, type DebuffState } from '../systems/debuffs';
 import { createPoison, resetPoisonState, tickPoison, POISON_V4, type PoisonState } from '../systems/poison';
 import { SpatialGrid } from '../systems/spatialGrid';
 import { createStatusState, isParalyzed, resetStatus, tickStatus, type StatusState } from '../systems/status';
@@ -18,6 +19,8 @@ export interface Enemy {
   status: StatusState;
   /** 毒层（design.md 7.3 节） */
   poison: PoisonState;
+  /** 减速、定身、易伤、降低接触伤害（design.md 7.4 节） */
+  debuffs: DebuffState;
   sprite: Phaser.GameObjects.Image;
   /** 在 active 数组中的下标，用于 O(1) 移除 */
   index: number;
@@ -41,7 +44,7 @@ export class EnemyManager {
     this.grid = new SpatialGrid<Enemy>(cellSize);
     for (let i = 0; i < capacity; i++) {
       const sprite = scene.add.image(0, 0, enemyTextureKey(defaultDef)).setVisible(false).setActive(false).setDepth(10);
-      this.free.push({ id: i, def: defaultDef, x: 0, y: 0, hp: 0, radius: defaultDef.radius, status: createStatusState(), poison: createPoison(), sprite, index: -1 });
+      this.free.push({ id: i, def: defaultDef, x: 0, y: 0, hp: 0, radius: defaultDef.radius, status: createStatusState(), poison: createPoison(), debuffs: createDebuffs(), sprite, index: -1 });
     }
   }
 
@@ -64,6 +67,7 @@ export class EnemyManager {
     enemy.hp = def.hp * hpMul;
     resetStatus(enemy.status);
     resetPoisonState(enemy.poison);
+    resetDebuffs(enemy.debuffs);
     enemy.index = this.active.length;
     enemy.sprite.setTexture(enemyTextureKey(def));
     enemy.sprite.setPosition(x, y).setVisible(true).setActive(true).clearTint();
@@ -88,6 +92,14 @@ export class EnemyManager {
     return enemy.index >= 0;
   }
 
+  /** 功法击退：普通敌人全额，精英减半，首领不动；返回实际推开的距离 */
+  push(enemy: Enemy, dirX: number, dirY: number, distance: number): number {
+    const rank = rankOf(enemy.def);
+    const actual = rank === 'boss' ? 0 : rank === 'elite' ? distance / 2 : distance;
+    if (actual > 0) this.knockback(enemy, dirX, dirY, actual);
+    return actual;
+  }
+
   /** 击退：沿 (dirX, dirY) 方向移动 distance 像素 */
   knockback(enemy: Enemy, dirX: number, dirY: number, distance: number): void {
     const len = Math.hypot(dirX, dirY);
@@ -96,20 +108,27 @@ export class EnemyManager {
     enemy.y += (dirY / len) * distance;
   }
 
-  /** 结算持续伤害、追踪目标、互相推开、重建网格。poisonMul 为毒伤加成倍率；onKill 在持续伤害致死时调用 */
+  /**
+   * 结算持续伤害、追踪目标、互相推开、重建网格。
+   * poison.mul 为毒伤加成倍率，poison.dpsPerStack 为每层每秒毒伤；onKill 在持续伤害致死时调用
+   */
   update(
-    dtMs: number, target: Vec2, statusParams: StatusParams, poisonMul: number, onKill: (x: number, y: number, def: EnemyDef) => void,
+    dtMs: number, target: Vec2, statusParams: StatusParams, poison: { mul: number; dpsPerStack: number },
+    onKill: (x: number, y: number, def: EnemyDef) => void,
   ): void {
     const dtSec = dtMs / 1000;
+    const poisonParams = { ...POISON_V4, dpsPerStack: poison.dpsPerStack };
     // 倒序遍历：release 会把末尾元素换到当前位置
     for (let i = this.active.length - 1; i >= 0; i--) {
       const e = this.active[i];
-      const dot = tickStatus(e.status, dtMs, statusParams) + tickPoison(e.poison, dtMs, POISON_V4) * poisonMul;
+      tickDebuffs(e.debuffs, dtMs);
+      const dot = tickStatus(e.status, dtMs, statusParams)
+        + tickPoison(e.poison, dtMs, poisonParams) * poison.mul;
       if (dot > 0 && this.damage(e, dot, false)) onKill(e.x, e.y, e.def);
     }
     for (const e of this.active) {
       const step = e.def.speed * dtSec;
-      const speedMul = isParalyzed(e.status) ? statusParams.paralyze.speedMul : 1;
+      const speedMul = (isParalyzed(e.status) ? statusParams.paralyze.speedMul : 1) * speedMultiplier(e.debuffs, rankOf(e.def));
       if (speedMul === 0) continue;
       const dx = target.x - e.x;
       const dy = target.y - e.y;

@@ -29,7 +29,7 @@ export const POISON_AUX = tech('poison_aux', 'poison', 'aux');
 export const LINK_SWORD_BODY = tech('link_sb', 'body', 'link', { link: { main: 'sword', sub: 'body' } });
 
 function spirit(id: string, extra: Partial<SpiritDefV4>): SpiritDefV4 {
-  return { id, name: id, desc: '', compat: ['missile'], form: false, rule: { kind: 'bounce', bounces: 1 }, ...extra };
+  return { id, name: id, desc: '', compat: ['missile'], form: false, rule: { kind: 'bounce', bounces: 1, damageMul: 0.85 }, ...extra };
 }
 
 export const SP_SPLIT = spirit('split', { compat: ['missile', 'orbit'], rule: { kind: 'split', countAdd: 2, damageMul: 0.5 } });
@@ -38,6 +38,8 @@ export const SP_ORBIT = spirit('orbit', { form: true, rule: { kind: 'toOrbit', r
 export const SP_ZONE = spirit('zone', { compat: ['missile', 'area'], form: true, rule: { kind: 'toZone', lifetimeMs: 2000, tickMs: 500, damageMul: 0.5 } });
 export const SP_ENLARGE = spirit('enlarge', { compat: ['area'], rule: { kind: 'enlarge', areaMul: 2, cooldownMul: 1.5 } });
 export const SP_SWORD_SPEC = spirit('sword_spec', { specialistOf: 'sword' });
+export const SP_COUNTER = spirit('counter', { compat: ['missile', 'area'], rule: { kind: 'counter', intervalMs: 1000, cooldownMul: 1.2 } });
+export const SP_RETURN = spirit('return', { rule: { kind: 'returning', damageMul: 0.6 } });
 
 function treasure(id: string, school: TreasureDef['school'], tier: TreasureDef['tier']): TreasureDef {
   return { id, name: id, school, tier, desc: '' };

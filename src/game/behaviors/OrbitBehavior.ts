@@ -62,6 +62,10 @@ export class OrbitBehavior implements AttackBehavior {
         ctx.hitEnemy(enemy, p.damage, this.def);
         // 这是单物体命中保护时间，不因冷却缩减而小于 hitIntervalMs。
         hits.set(enemy.id, this.elapsedMs + p.hitIntervalMs);
+        // 护身击退：把贴身的敌人从主角身边推开，同一敌人有独立间隔
+        if (p.knockback && ctx.enemies.isAlive(enemy) && ctx.passGate(enemy.id, `${this.def.id}:kb`, p.knockbackIntervalMs ?? 1000)) {
+          ctx.enemies.push(enemy, enemy.x - x || 1, enemy.y - y, p.knockback);
+        }
       }
     });
   }

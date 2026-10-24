@@ -13,7 +13,7 @@ interface Ring {
   fadeMs: number;
 }
 
-// 受击反震（铜皮铁骨、体修副修）：各来源独立间隔，反震伤害不再触发任何效果（design.md 7.2 节）
+// 受击反震（荆棘铁衣、体修副修）：各来源独立间隔，反震伤害不再触发任何效果（design.md 7.2 节）
 export class CounterSystem {
   private readonly cooldowns = new Map<string, Cooldown>();
   private readonly rings: Ring[] = [];
@@ -43,7 +43,7 @@ export class CounterSystem {
       ctx.enemies.grid.queryRadius(x, y, counter.radius + ctx.enemies.maxRadius, this.nearby);
       for (const enemy of this.nearby) {
         if (ctx.enemies.isAlive(enemy) && inCircle(x, y, counter.radius, enemy.x, enemy.y, enemy.radius)) {
-          ctx.hitEnemy(enemy, counter.damage, source);
+          ctx.hitEnemy(enemy, counter.damage + ctx.stats.maxHp * (counter.hpPct ?? 0), source);
         }
       }
       this.show(x, y, counter.radius);

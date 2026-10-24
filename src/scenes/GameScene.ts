@@ -37,6 +37,7 @@ import {
   addXp, createProgress, killXp, progressLabel, progressRatioV4, realmOfLevel, type ProgressState,
 } from '../systems/progression';
 import { clearTargetGates } from '../systems/rateLimit';
+import { absorbDamage, addShield, createRecoveryBudget, grantRecovery, type RecoveryBudget } from '../systems/recovery';
 import { createRng, type Rng } from '../systems/rng';
 import { computeSettlement } from '../systems/runEnd';
 import { computeStatsV4, type PlayerStatsV4 } from '../systems/stats';
@@ -82,6 +83,10 @@ export class GameScene extends Phaser.Scene {
   stats!: PlayerStatsV4;
   progress: ProgressState = createProgress();
   hp = 0;
+  /** 护盾值（先于气血承伤，总量不超过气血上限 25%） */
+  shield = 0;
+  /** 回血丹以外的回复每秒合计上限 */
+  private recovery: RecoveryBudget = createRecoveryBudget();
   elapsedMs = 0;
   kills = 0;
   sectsCleared = 0;
@@ -104,6 +109,8 @@ export class GameScene extends Phaser.Scene {
     this.build = createBuild(DEFAULT_MAIN, CORE_TECHNIQUE[DEFAULT_MAIN], STARTING_TREASURE[DEFAULT_MAIN]);
     this.refreshStats();
     this.hp = this.stats.maxHp;
+    this.shield = 0;
+    this.recovery = createRecoveryBudget();
 
     // 地面只铺一屏大小并跟随镜头滚动纹理，避免超出 WebGL 最大纹理尺寸
     this.ground = this.add.tileSprite(0, 0, GAME_WIDTH, GAME_HEIGHT, TEX.ground).setOrigin(0, 0).setScrollFactor(0).setDepth(0);
@@ -167,8 +174,9 @@ export class GameScene extends Phaser.Scene {
     this.movePlayer(dt);
     const moving = this.player.x !== oldX || this.player.y !== oldY;
     this.updateSpawning(dtMs);
-    const poisonMul = (1 + this.stats.schoolAmp.poison) * (1 + this.stats.poisonDpsPct);
-    this.enemies.update(dtMs, this.player, STATUS_PARAMS, poisonMul, (x, y, def) => this.onEnemyKilled(x, y, def));
+    const poison = { mul: (1 + this.stats.schoolAmp.poison) * (1 + this.stats.poisonDpsPct), dpsPerStack: this.stats.poisonStackDps };
+    this.enemies.update(dtMs, this.player, STATUS_PARAMS, poison, (x, y, def) => this.onEnemyKilled(x, y, def));
+    this.healPlayer(this.stats.regenPerSec * dt);
     this.updateContact(dt);
     this.techniques.update(dtMs * (moving ? 1 + this.stats.movingCooldownPct : 1), this.combat);
     this.projectiles.update(dt, this.combat);
@@ -213,19 +221,35 @@ export class GameScene extends Phaser.Scene {
     return progressLabel(this.progress);
   }
 
+  /** 回复气血（基础回血、功法、分支、法宝）：受每秒回复上限约束（design.md 7.4 节） */
   healPlayer(amount: number): void {
+    if (!Number.isFinite(amount) || amount <= 0 || this.hp >= this.stats.maxHp) return;
+    this.restoreHp(grantRecovery(this.recovery, Math.min(amount, this.stats.maxHp - this.hp), this.elapsedMs, this.stats.maxHp));
+  }
+
+  /** 直接加气血，不占回复上限（回血丹、气血上限提高） */
+  restoreHp(amount: number): void {
     if (Number.isFinite(amount) && amount > 0) this.hp = Math.min(this.stats.maxHp, this.hp + amount);
+  }
+
+  /** 增加护盾，不超过气血上限的 25% */
+  gainShield(amount: number): void {
+    this.shield = addShield(this.shield, amount, this.stats.maxHp);
   }
 
   /** 主角扣血的唯一入口；0 伤害不会触发受伤效果。 */
   damagePlayer(amount: number): void {
     if (!(amount > 0)) return;
-    this.hp = Math.max(0, this.hp - amount);
+    // 护盾先承伤；被护盾完全挡下也算受到伤害（会触发反震等受伤效果）
+    const absorbed = absorbDamage(this.shield, amount);
+    this.shield = absorbed.shield;
+    this.hp = Math.max(0, this.hp - absorbed.damage);
     this.onPlayerHurt();
   }
 
   onPlayerHurt(): void {
     this.counters.onHurt(this.elapsedMs, this.combat);
+    this.techniques.onHurt(this.elapsedMs);
   }
 
   /** 开局选定主修：按当前境界重建构筑 */
@@ -250,8 +274,9 @@ export class GameScene extends Phaser.Scene {
     const oldMax = this.stats.maxHp;
     this.build = build;
     this.applyBuild();
-    this.healPlayer(this.stats.maxHp - oldMax);
+    this.restoreHp(this.stats.maxHp - oldMax);
     this.hp = Math.min(this.hp, this.stats.maxHp);
+    this.shield = Math.min(this.shield, addShield(0, Infinity, this.stats.maxHp));
   }
 
   setChoosing(value: boolean): void {
