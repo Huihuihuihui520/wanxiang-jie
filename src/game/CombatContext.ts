@@ -17,7 +17,7 @@ export interface AttackSource {
   hpDamagePct: number;
   /** 命中叠毒层数 */
   poisonStacks: number;
-  /** 毒来源编号（0~7，百毒交汇用） */
+  /** 毒来源编号（0~15，百毒交汇用） */
   poisonSource: number;
   /** 投射物命中或飞到尽头时，对半径内敌人结算一次（毒囊） */
   landRadius?: number;

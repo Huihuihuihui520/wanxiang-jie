@@ -3,10 +3,10 @@ import { ENEMY_DEMON_DISCIPLE } from '../../src/data/enemies';
 import { BRANCHES, branchesFor } from '../../src/data/branches';
 import { MAX_LEVEL_V4, XP_TO_NEXT } from '../../src/data/progression';
 import { SPIRITS_V4 } from '../../src/data/spirits';
-import { CORE_TECHNIQUE, TECHNIQUES_V4 } from '../../src/data/techniques';
+import { CORE_TECHNIQUE, POISON_SOURCE_INDEX, TECHNIQUES_V4 } from '../../src/data/techniques';
 import { STARTING_TREASURE, TIER_PARAMS, TREASURES_BY_ID } from '../../src/data/treasures';
 import { SCHOOLS, TECHNIQUE_MAX_LEVEL_V4 } from '../../src/data/types';
-import { POISON_V4 } from '../../src/systems/poison';
+import { MAX_POISON_SOURCES, POISON_V4 } from '../../src/systems/poison';
 
 // v4 数据格式与强度锚点（docs/techniques-v4.md 0.3 节，替代 v3 平衡护栏的起点）
 
@@ -31,6 +31,12 @@ describe('v4 功法数据', () => {
     for (const def of Object.values(TECHNIQUES_V4)) {
       expect(def.tags.includes('passive'), def.id).toBe(def.levels[0].attack === undefined);
     }
+  });
+
+  it('功法 id 唯一；叠毒功法的毒来源编号不超出位掩码容量', () => {
+    const all = Object.values(TECHNIQUES_V4);
+    expect(new Set(all.map((t) => t.id)).size).toBe(all.length);
+    for (const index of Object.values(POISON_SOURCE_INDEX)) expect(index).toBeLessThan(MAX_POISON_SOURCES);
   });
 
   it('联动功法写明主副组合且两系不同', () => {

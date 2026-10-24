@@ -9,8 +9,8 @@ export interface PoisonParamsV4 {
 
 export const POISON_V4: PoisonParamsV4 = { maxStacks: 20, durationMs: 4000, dpsPerStack: 2 };
 
-/** 每种毒来源最多 8 种（位掩码） */
-export const MAX_POISON_SOURCES = 8;
+/** 毒来源最多 16 种（位掩码） */
+export const MAX_POISON_SOURCES = 16;
 
 export interface PoisonState {
   stacks: number;
@@ -24,7 +24,7 @@ export function createPoison(): PoisonState {
   return { stacks: 0, ms: 0, sources: 0 };
 }
 
-/** 叠毒：不超过上限，刷新整体持续时间；sourceIndex 为 0~7 */
+/** 叠毒：不超过上限，刷新整体持续时间；sourceIndex 为 0~15 */
 export function applyPoison(s: PoisonState, stacks: number, sourceIndex: number, p: PoisonParamsV4, bonusMs = 0): void {
   if (!(stacks > 0)) return;
   if (sourceIndex < 0 || sourceIndex >= MAX_POISON_SOURCES) throw new Error(`毒来源超出范围: ${sourceIndex}`);

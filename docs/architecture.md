@@ -30,10 +30,10 @@
 ## 扩展方式
 
 ### 新增一部功法
-1. 在 `src/data/techniques.ts` 新增一个 `TechniqueDef`：`role`（core / aux / link）、`tags`（missile / orbit / area / zone / passive）、`source`、5 层 `levels`。
+1. 在对应流派的 `src/data/techniques/sword.ts`、`body.ts` 或 `poison.ts` 新增一个 `TechniqueDef`，并加入文件末尾的数组（`SWORD_TECHNIQUES` 等）：`role`（core / aux / link）、`tags`（missile / orbit / area / zone / passive）、`source`、5 层 `levels`。
    - 攻击功法每层填 `attack`（4 种攻击方式之一，同一功法各层的 `kind` 必须一致）。
    - 被动功法填 `stats`（`StatKeyV4`），受击反震填 `counter`，叠毒填 `poison`，体修气血系数填 `hpDamagePct`。
-2. 加入 `TECHNIQUES_V4`。叠毒功法会自动编入 `POISON_SOURCE_INDEX`（最多 8 种来源，超出时 `applyPoison` 报错）。
+2. `TECHNIQUES_V4`（`src/data/techniques/index.ts`）会自动汇总。叠毒功法会自动编入 `POISON_SOURCE_INDEX`（最多 16 种来源，超出时单元测试报错）。
 3. `tests/unit/data.test.ts` 会检查数据格式与强度锚点。
 4. 需要新属性时：在 `StatKeyV4` 中新增，在 `stats.ts` 中计算并在使用处读取，同时补单元测试。
 

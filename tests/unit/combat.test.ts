@@ -91,7 +91,7 @@ describe('v4 毒层', () => {
   });
 
   it('来源编号超出范围时报错', () => {
-    expect(() => applyPoison(createPoison(), 1, 8, P)).toThrow();
+    expect(() => applyPoison(createPoison(), 1, 16, P)).toThrow();
   });
 });
 
