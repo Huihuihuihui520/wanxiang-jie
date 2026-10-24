@@ -50,7 +50,7 @@ for (const kind of ['orbit', 'sweep', 'pulse'] as const) {
     const before = await page.evaluate((def) => {
       const scene = window.__GAME__!.scene.getScene('GameScene') as unknown as HarnessScene;
       const { x, y } = scene.debugState();
-      scene.enemies.spawn(x + 100, y, 1000);
+      scene.enemies.spawn(scene.enemies.defaultDef, x + 100, y, 1000);
       const enemy = scene.enemies.active.at(-1)!;
       const counts = {
         images: scene.children.list.filter((child) => child.type === 'Image').length,
@@ -99,7 +99,7 @@ test('环绕物独立限频、属性加成、重新配置与销毁', async ({ pa
       healPlayer: (amount) => scene.combat.healPlayer(amount),
     };
     scene.enemies.grid.clear();
-    scene.enemies.spawn(ctx.player.x, ctx.player.y + 100, 1000);
+    scene.enemies.spawn(scene.enemies.defaultDef, ctx.player.x, ctx.player.y + 100, 1000);
     const enemy = scene.enemies.active.at(-1)!;
     enemy.radius = 400; // 同一个目标同时接触两个环绕物，验证两者独立计时。
     scene.enemies.grid.insert(enemy);
@@ -177,7 +177,7 @@ for (const kind of ['sweep', 'pulse'] as const) {
         ? [[100, 0], [180, 30], [210, 0], [-150, 0], [240, 0], [160, -20]]
         : [[100, 0], [-150, 0], [210, 0], [190, 190], [240, 0]];
       const enemies = positions.map(([dx, dy], i) => {
-        scene.enemies.spawn(ctx.player.x + dx, ctx.player.y + dy, 1000);
+        scene.enemies.spawn(scene.enemies.defaultDef, ctx.player.x + dx, ctx.player.y + dy, 1000);
         const enemy = scene.enemies.active.at(-1)!;
         enemy.radius = 10;
         if (kind === 'sweep' && i === 5) enemy.hp = 1;
