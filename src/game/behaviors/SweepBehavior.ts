@@ -27,6 +27,10 @@ export class SweepBehavior implements ArtifactBehavior {
     this.params = params;
   }
 
+  advance(ms: number): void {
+    this.timerMs = Math.max(0, this.timerMs - ms);
+  }
+
   update(dtMs: number, ctx: CombatContext): void {
     this.fadeMs = Math.max(0, this.fadeMs - dtMs);
     this.graphics.setAlpha(0.35 * this.fadeMs / FADE_MS).setVisible(this.fadeMs > 0);

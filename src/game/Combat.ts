@@ -6,6 +6,7 @@ import { resolveHit } from '../systems/damage';
 import { actualHitDamage } from '../systems/evolvedRules';
 import type { PlayerStats } from '../systems/playerStats';
 import type { Rng } from '../systems/rng';
+import type { SpiritExtras } from '../systems/spirits';
 import { applyStatus, copyStatus, createStatusState } from '../systems/status';
 import type { CombatEvent } from '../systems/triggers';
 import type { Vec2 } from '../systems/vec';
@@ -17,6 +18,7 @@ import type { ProjectileManager } from './ProjectileManager';
 export interface CombatHooks {
   getPlayer(): Readonly<Vec2>;
   getStats(): Readonly<PlayerStats>;
+  getSpiritExtras?(id: string): SpiritExtras | undefined;
   healPlayer(amount: number): void;
   /** 敌人死亡：掉落等处理。event 为本次击杀事件（同步使用，勿保存） */
   onKill(x: number, y: number, def: EnemyDef, event: CombatEvent): void;
@@ -29,6 +31,7 @@ export class Combat implements CombatContext {
   /** 复用的事件与状态快照，避免每次命中分配对象 */
   private readonly event: CombatEvent = {
     type: 'hit',
+    sourceId: '',
     tags: [],
     crit: false,
     targetStatus: createStatusState(),
@@ -63,6 +66,8 @@ export class Combat implements CombatContext {
   hitEnemy(enemy: Enemy, base: number, source: ArtifactDef): number {
     if (!this.enemies.isAlive(enemy)) return 0;
     const stats = this.stats;
+    // 仅主位的真实攻击获得重压；触发伤害不再叠加器灵附伤。
+    if (!source.triggerSource) base += stats.maxHp * (this.hooks.getSpiritExtras?.(source.id)?.maxHpDamagePct ?? 0);
     // 触发条件看的是命中之前的状态（例如“击杀被麻痹的敌人”）
     copyStatus(enemy.status, this.snapshot);
     const result = resolveHit(
@@ -78,6 +83,7 @@ export class Combat implements CombatContext {
       }
     }
     const e = this.event;
+    e.sourceId = source.id;
     e.tags = source.tags;
     e.crit = result.crit;
     e.fromTrigger = source.triggerSource === true;

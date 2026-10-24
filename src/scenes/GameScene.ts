@@ -34,7 +34,7 @@ import { TEX } from '../game/textures';
 import { TribulationSystem } from '../game/TribulationSystem';
 import { TriggerSystem } from '../game/TriggerSystem';
 import { addXp, orbValueMultiplier, progressRatio, type CultivationState } from '../systems/cultivation';
-import { createLoadout, type Loadout } from '../systems/loadout';
+import { createLoadout, mainArtifacts, socketedIn, type Loadout } from '../systems/loadout';
 import { computeStats, type PlayerStats } from '../systems/playerStats';
 import { getSlotCount } from '../systems/realm';
 import { computeSettlement } from '../systems/runEnd';
@@ -88,7 +88,7 @@ export class GameScene extends Phaser.Scene {
   private contact!: ContactSystem;
   /** 非 Combat 来源（持续伤害、身体接触）的击杀事件 */
   private readonly plainKill: CombatEvent = {
-    type: 'kill', tags: [], crit: false, targetStatus: createStatusState(), fromTrigger: false, x: 0, y: 0,
+    type: 'kill', sourceId: '', tags: [], crit: false, targetStatus: createStatusState(), fromTrigger: false, x: 0, y: 0,
   };
 
   constructor() {
@@ -125,6 +125,7 @@ export class GameScene extends Phaser.Scene {
     this.combat = new Combat(this, this.enemies, this.projectiles, this.rng, {
       getPlayer: () => this.player,
       getStats: () => this.stats,
+      getSpiritExtras: (id) => this.artifacts.extrasOf(id),
       healPlayer: (amount) => this.healPlayer(amount),
       onKill: (x, y, def, event) => this.onEnemyKilled(x, y, def, event),
       onHit: (event, target) => this.triggers.handle(event, target),
@@ -138,7 +139,7 @@ export class GameScene extends Phaser.Scene {
     this.flow = new InsightFlow(this);
     this.sects = new SectSystem(this, this.enemies, this.rng, {
       getPlayer: () => this.player, getStats: () => this.stats, isAlive: () => this.hp > 0,
-      takeDamage: (amount) => { this.hp = Math.max(0, this.hp - amount); },
+      takeDamage: (amount) => this.damagePlayer(amount),
       onSectCleared: (sect) => { this.sectsCleared += 1; this.flow.queueReward(sect); },
       banner: this.banner,
     });
@@ -159,7 +160,7 @@ export class GameScene extends Phaser.Scene {
     this.applyLoadout();
     this.tribulation = new TribulationSystem(this, this.enemies, this.rng, {
       getPlayer: () => this.player, getStats: () => this.stats, isAlive: () => this.hp > 0,
-      takeDamage: (amount) => { this.hp = Math.max(0, this.hp - amount); },
+      takeDamage: (amount) => this.damagePlayer(amount),
       setChoosing: (value) => this.setChoosing(value),
       banner: this.banner, hud: this.hud, panel: this.insightPanel,
       onBlessing: (blessing) => {
@@ -226,6 +227,19 @@ export class GameScene extends Phaser.Scene {
     if (Number.isFinite(amount) && amount > 0) this.hp = Math.min(this.stats.maxHp, this.hp + amount);
   }
 
+  /** 主角扣血的唯一入口；0 伤害不会触发受伤效果。 */
+  damagePlayer(amount: number): void {
+    if (!(amount > 0)) return;
+    this.hp = Math.max(0, this.hp - amount);
+    this.onPlayerHurt();
+  }
+
+  onPlayerHurt(): void {
+    this.artifacts.onPlayerHurt(this.elapsedMs);
+    this.triggers.handle({ type: 'hurt', sourceId: '', tags: [], crit: false,
+      targetStatus: createStatusState(), fromTrigger: false, x: this.player.x, y: this.player.y }, null);
+  }
+
   private refreshStats(): void {
     this.stats = computeStats(PLAYER_BASE, this.loadout, this.techniqueDefs, STAT_CAPS, this.tribulation?.owned);
   }
@@ -234,7 +248,14 @@ export class GameScene extends Phaser.Scene {
   applyLoadout(): void {
     this.refreshStats();
     this.artifacts.sync(this.loadout);
-    this.triggers.sync(this.loadout, this.techniqueDefs);
+    const spiritTriggers = mainArtifacts(this.loadout).flatMap(host =>
+      socketedIn(this.loadout, host.id).flatMap(spirit => {
+        const levels = ARTIFACTS[spirit.id]?.spirit?.levels;
+        const defs = levels?.[Math.min(spirit.level, levels.length) - 1]?.triggers ?? [];
+        return (this.artifacts.extrasOf(host.id)?.triggers ?? []).filter(t => defs.includes(t.def))
+          .map(t => ({ ...t, hostId: host.id, spiritId: spirit.id }));
+      }));
+    this.triggers.sync(this.loadout, this.techniqueDefs, spiritTriggers);
     this.loadoutBar.update(this.loadout, ARTIFACT_NAMES, TECHNIQUE_NAMES);
   }
 
@@ -266,7 +287,7 @@ export class GameScene extends Phaser.Scene {
 
   /** 身体接触：敌人对主角造成伤害；体修功法的接触伤害反过来伤敌（e2e 直接调用此方法） */
   updateContact(dt: number): void {
-    this.hp -= this.contact.update(dt, this.player, this.stats, (x, y, def) => this.onEnemyKilled(x, y, def, null));
+    this.damagePlayer(this.contact.update(dt, this.player, this.stats, (x, y, def) => this.onEnemyKilled(x, y, def, null)));
   }
 
   /** event 为 null 表示非 Combat 来源的击杀（持续伤害、身体接触），按“无标签击杀”处理 */

@@ -37,7 +37,7 @@ export interface TechniqueDef {
 }
 
 /** 触发事件：hit 命中（目标未死）、kill 击杀 */
-export type TriggerEvent = 'hit' | 'kill';
+export type TriggerEvent = 'hit' | 'kill' | 'hurt';
 
 /** 触发条件，所有列出的条件都满足才触发；不写表示不限 */
 export interface TriggerCondition {

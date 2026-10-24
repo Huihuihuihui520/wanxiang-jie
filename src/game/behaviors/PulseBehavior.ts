@@ -25,6 +25,10 @@ export class PulseBehavior implements ArtifactBehavior {
     this.params = params;
   }
 
+  advance(ms: number): void {
+    this.timerMs = Math.max(0, this.timerMs - ms);
+  }
+
   update(dtMs: number, ctx: CombatContext): void {
     this.fadeMs = Math.max(0, this.fadeMs - dtMs);
     const progress = 1 - this.fadeMs / FADE_MS;

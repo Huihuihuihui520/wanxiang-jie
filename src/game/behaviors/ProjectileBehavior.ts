@@ -25,6 +25,10 @@ export class ProjectileBehavior implements ArtifactBehavior {
     this.params = params;
   }
 
+  advance(ms: number): void {
+    this.timerMs = Math.max(0, this.timerMs - ms);
+  }
+
   update(dtMs: number, ctx: CombatContext): void {
     this.timerMs -= dtMs;
     if (this.timerMs > 0) return;

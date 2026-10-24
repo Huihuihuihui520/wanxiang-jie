@@ -12,5 +12,7 @@ export interface ArtifactBehavior {
   /** 等级变化时调用，传入新等级的参数 */
   configure(params: BehaviorParams): void;
   update(dtMs: number, ctx: CombatContext): void;
+  /** 减少剩余主冷却，Infinity 表示立即就绪。 */
+  advance?(ms: number): void;
   destroy(): void;
 }

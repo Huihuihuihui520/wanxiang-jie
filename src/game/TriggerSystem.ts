@@ -6,7 +6,7 @@ import type { TechniqueDef, TriggerEffect } from '../data/techniques/types';
 import { inCircle } from '../systems/geometry';
 import type { Loadout } from '../systems/loadout';
 import { applyStatus } from '../systems/status';
-import { activeTriggers, perLevel, shouldFire, type ActiveTrigger, type CombatEvent } from '../systems/triggers';
+import { activeTriggers, perLevel, shouldFire, type ActiveTrigger, type CombatEvent, type SpiritTrigger } from '../systems/triggers';
 import type { CombatContext } from './CombatContext';
 import type { Enemy } from './EnemyManager';
 
@@ -39,8 +39,8 @@ export class TriggerSystem {
   }
 
   /** 配装变化后调用 */
-  sync(loadout: Loadout, techniques: Readonly<Record<string, TechniqueDef>>): void {
-    this.triggers = activeTriggers(loadout, techniques);
+  sync(loadout: Loadout, techniques: Readonly<Record<string, TechniqueDef>>, spiritTriggers: readonly SpiritTrigger[] = []): void {
+    this.triggers = activeTriggers(loadout, techniques, spiritTriggers);
   }
 
   update(dtMs: number): void {

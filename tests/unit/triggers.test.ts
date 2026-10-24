@@ -32,7 +32,7 @@ const CRIT_BREAK: TechniqueDef = {
 const TECHNIQUES = { burst: BURST_ON_PARALYZED_KILL, crit: CRIT_BREAK };
 
 function event(over: Partial<CombatEvent> = {}): CombatEvent {
-  return { type: 'kill', tags: ['sword'], crit: false, targetStatus: createStatusState(), fromTrigger: false, x: 0, y: 0, ...over };
+  return { type: 'kill', sourceId: '', tags: ['sword'], crit: false, targetStatus: createStatusState(), fromTrigger: false, x: 0, y: 0, ...over };
 }
 
 function paralyzed(): ReturnType<typeof createStatusState> {
@@ -126,5 +126,37 @@ describe('是否触发', () => {
 describe('层数缩放', () => {
   it('数值乘以层数', () => {
     expect(perLevel(8, 3)).toBe(24);
+  });
+});
+
+
+describe('器灵来源与受伤事件', () => {
+  const trigger = { on: 'hit', effect: { kind: 'heal', amountPerLevel: 2 } } as const;
+  it('器灵只匹配宿主，来源不符不消耗随机数', () => {
+    const [active] = activeTriggers(loadout, {}, [{ hostId: 'main', spiritId: 'spirit', def: trigger, level: 5 }]);
+    let calls = 0;
+    const rng = () => { calls++; return 0; };
+    expect(shouldFire(active, event({ type: 'hit', sourceId: 'other' }), 0, 0, rng)).toBe(false);
+    expect(calls).toBe(0);
+    expect(shouldFire(active, event({ type: 'hit', sourceId: 'main' }), 0, 0, rng)).toBe(true);
+    expect(shouldFire(active, event({ type: 'hit', sourceId: 'main', fromTrigger: true }), 0, 0, rng)).toBe(false);
+  });
+  it('宿主、器灵与序号隔离冷却键，并保留器灵等级', () => {
+    const list = activeTriggers(loadout, {}, [
+      { hostId: 'a', spiritId: 's', def: trigger, level: 5 },
+      { hostId: 'a', spiritId: 's', def: trigger, level: 5 },
+      { hostId: 'b', spiritId: 's', def: trigger, level: 2 },
+    ]);
+    expect(list.map(t => [t.key, t.level])).toEqual([
+      ['spirit:a:s#0', 5], ['spirit:a:s#1', 5], ['spirit:b:s#0', 2],
+    ]);
+  });
+  it('hurt 能被判定，仍遵守冷却和防连锁', () => {
+    const [active] = activeTriggers(loadout, {}, [{ hostId: '', spiritId: 'test',
+      def: { ...trigger, on: 'hurt', cooldownMs: 500 }, level: 1 }]);
+    expect(shouldFire(active, event({ type: 'hurt' }), 500, 500, () => 0)).toBe(true);
+    expect(shouldFire(active, event({ type: 'hit' }), 500, 500, () => 0)).toBe(false);
+    expect(shouldFire(active, event({ type: 'hurt' }), 499, 500, () => 0)).toBe(false);
+    expect(shouldFire(active, event({ type: 'hurt', fromTrigger: true }), 500, 0, () => 0)).toBe(false);
   });
 });
