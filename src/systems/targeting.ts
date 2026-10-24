@@ -24,3 +24,20 @@ export function spreadAngles(baseAngle: number, count: number, spread: number): 
   }
   return angles;
 }
+
+/** 弹射目标：maxRange 内离 (x, y) 最近、且不在 excluded 中的目标 */
+export function findBounceTarget<T extends Vec2 & { id: number }>(
+  x: number, y: number, candidates: Iterable<T>, maxRange: number, excluded: ReadonlySet<number>,
+): T | null {
+  let best: T | null = null;
+  let bestDist = maxRange * maxRange;
+  for (const c of candidates) {
+    if (excluded.has(c.id)) continue;
+    const d = distanceSq(x, y, c.x, c.y);
+    if (d <= bestDist) {
+      bestDist = d;
+      best = c;
+    }
+  }
+  return best;
+}

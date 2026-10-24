@@ -1,5 +1,5 @@
 import type Phaser from 'phaser';
-import type { DamageSource, School, StatusApply } from '../data/types';
+import type { DamageSource, DebuffApply, School, StatusApply } from '../data/types';
 import type { Rng } from '../systems/rng';
 import type { PlayerStatsV4 } from '../systems/stats';
 import type { Vec2 } from '../systems/vec';
@@ -23,6 +23,8 @@ export interface AttackSource {
   landRadius?: number;
   /** 命中时概率施加的状态 */
   onHit?: readonly StatusApply[];
+  /** 命中时施加的减益 */
+  debuff?: DebuffApply;
   /** 由触发效果产生：不再触发副修附加效果，也不再吃气血系数 */
   fromTrigger?: boolean;
 }
@@ -39,6 +41,10 @@ export interface CombatContext {
   readonly enemies: EnemyManager;
   readonly projectiles: ProjectileManager;
   readonly rng: Rng;
+  /** 局内时间（毫秒） */
+  readonly nowMs: number;
+  /** 按目标的触发间隔：同一敌人、同一 key 距上次不足 intervalMs 时返回 false */
+  passGate(enemyId: number, key: string, intervalMs: number): boolean;
   /**
    * 对敌人造成一次命中：按属性与法宝增幅结算伤害、施加状态与毒、处理死亡。
    * base 为功法本身伤害，不要预先乘任何加成。返回实际扣除的气血；目标已死亡时返回 0。

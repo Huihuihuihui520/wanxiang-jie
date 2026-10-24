@@ -1,37 +1,43 @@
 import type { SpiritDefV4 } from './types';
 
-// 器灵（design.md 8.2 节、docs/techniques-v4.md 0.5 与第 6 节）。器灵没有等级
-// 锁龙、归元为可选器灵，首版不进卡池
+// 器灵（docs/techniques-v4.md 第 5 节通用器灵、1.4/2.4/3.4 节专精器灵）。器灵没有等级
 
 export const SPIRITS_V4: readonly SpiritDefV4[] = [
-  { id: 'fenguang', name: '分光', desc: '飞行物、环绕数量 +2，单体伤害降为 70%', compat: ['missile', 'orbit'], form: false,
-    rule: { kind: 'split', countAdd: 2, damageMul: 0.7 } },
-  { id: 'juque', name: '巨阙', desc: '范围 +40%，冷却 +30%', compat: ['area', 'zone'], form: false,
-    rule: { kind: 'enlarge', areaMul: 1.4, cooldownMul: 1.3 } },
-  { id: 'zhentu', name: '阵图', desc: '攻击落点变成 2 秒的持续区域，每 0.5 秒结算 40% 伤害', compat: ['missile', 'area'], form: true,
-    rule: { kind: 'toZone', lifetimeMs: 2000, tickMs: 500, damageMul: 0.4 } },
-  { id: 'zhoutian', name: '周天', desc: '飞行物改为绕身环绕', compat: ['missile'], form: true,
+  { id: 'fenguang', name: '分光', desc: '飞行物数量 +2，单次伤害 −25%', compat: ['missile', 'area'], form: false,
+    rule: { kind: 'split', countAdd: 2, damageMul: 0.75 } },
+  { id: 'juque', name: '巨阙', desc: '判定范围 +45%，冷却 +25%', compat: ['area', 'zone', 'orbit', 'aura'], form: false,
+    rule: { kind: 'enlarge', areaMul: 1.45, cooldownMul: 1.25 } },
+  { id: 'zhentu', name: '阵图', desc: '一次性攻击改为在目标处留下 2.5 秒阵图，每 0.5 秒造成 30% 伤害', compat: ['missile', 'area'], form: true,
+    rule: { kind: 'toZone', lifetimeMs: 2500, tickMs: 500, damageMul: 0.3 } },
+  { id: 'zhoutian', name: '周天', desc: '飞行物改为绕身环绕', compat: ['missile', 'zone'], form: true,
     rule: { kind: 'toOrbit', radius: 110, angularSpeed: 3.2, hitIntervalMs: 500 } },
-  { id: 'lianzhu', name: '连珠', desc: '命中后弹射 2 次，同一目标不重复', compat: ['missile', 'orbit'], form: false,
-    rule: { kind: 'bounce', bounces: 2 } },
-  { id: 'nilin', name: '逆鳞', desc: '受击时立刻重放一次本系攻击，间隔 1.2 秒', compat: ['missile', 'orbit', 'area', 'zone'], form: false,
-    rule: { kind: 'counter', intervalMs: 1200 } },
+  { id: 'lianzhu', name: '连珠', desc: '可命中数改为 1，命中后弹射 2 次，每次伤害 −15%', compat: ['missile'], form: false,
+    rule: { kind: 'bounce', bounces: 2, damageMul: 0.85 } },
+  { id: 'nilin', name: '逆鳞', desc: '冷却 +20%；受到伤害时立即重放一次（间隔 1 秒）', compat: ['area', 'missile', 'zone'], form: false,
+    rule: { kind: 'counter', intervalMs: 1000, cooldownMul: 1.2 } },
+  { id: 'suolong', name: '锁龙', desc: '同一功法的多个环绕物或区域之间拉出气链，每 0.4 秒造成 35% 伤害', compat: ['orbit', 'zone'], form: false,
+    rule: { kind: 'chain', damageMul: 0.35 } },
+  { id: 'guiyuan', name: '归元', desc: '范围攻击改为把普通敌人拉近 40 像素；区域把边缘敌人吸向中心', compat: ['area', 'zone'], form: false,
+    rule: { kind: 'pull', distance: 40 } },
   // —— 专精器灵 ——
-  { id: 'huifeng', name: '回锋', desc: '飞剑到达最远处后折返，回程可再次命中', compat: ['missile'], form: true, specialistOf: 'sword',
-    rule: { kind: 'returning', maxHitsPerTarget: 2 } },
-  { id: 'youlong', name: '游龙', desc: '飞剑蛇形前进，扫过更宽，速度降低 20%', compat: ['missile'], form: true, specialistOf: 'sword',
-    rule: { kind: 'serpent', widthMul: 2, speedMul: 0.8 } },
-  { id: 'shuangbeng', name: '双崩', desc: '扇形攻击同时向正反两个方向打出，单侧伤害 70%', compat: ['area'], form: true, specialistOf: 'body',
-    rule: { kind: 'mirror', sideDamageMul: 0.7 } },
-  { id: 'zhenya', name: '镇压', desc: '命中的普通敌人定身 0.3 秒，同一目标间隔 2 秒', compat: ['area'], form: false, specialistOf: 'body',
-    rule: { kind: 'pin', durationMs: 300, intervalMs: 2000 } },
-  { id: 'shiyun', name: '蚀云', desc: '毒雾缓慢飘向最近的敌群', compat: ['zone'], form: true, specialistOf: 'poison',
-    rule: { kind: 'drift', speed: 40 } },
-  { id: 'fugu', name: '附骨', desc: '毒系飞行物附着在敌人身上，沿路留下短毒迹', compat: ['missile'], form: false, specialistOf: 'poison',
-    rule: { kind: 'cling' } },
+  { id: 'jinghong', name: '惊鸿', desc: '飞行物悬停 0.35 秒后瞬间划过整条直线，可命中数 +2，冷却 +20%', compat: ['missile'], form: true,
+    specialistOf: 'sword', rule: { kind: 'flash', pierceAdd: 2, cooldownMul: 1.2 } },
+  { id: 'guizong', name: '归宗', desc: '飞行物飞到尽头后沿原路飞回，回程造成 60% 伤害', compat: ['missile'], form: false,
+    specialistOf: 'sword', rule: { kind: 'returning', damageMul: 0.6 } },
+  { id: 'shanyue', name: '山岳', desc: '范围攻击改为砸下巨型方印：135% 伤害，方印内普通敌人定身 0.5 秒', compat: ['area'], form: true,
+    specialistOf: 'body', rule: { kind: 'stamp', damageMul: 1.35, rootMs: 500 } },
+  { id: 'numu', name: '怒目', desc: '释放范围功法或反震时，周围普通敌人停顿 0.3 秒；它们死亡时迸发冲击波', compat: ['area', 'passive'], form: false,
+    specialistOf: 'body', rule: { kind: 'awe', stunMs: 300, burstDamage: 30 } },
+  { id: 'shihun', name: '噬魂', desc: '区域缓慢蠕动向毒层最高的敌人，两团接触时融合为母云', compat: ['zone'], form: true,
+    specialistOf: 'poison', rule: { kind: 'swarm', speed: 75 } },
+  { id: 'ninglu', name: '凝露', desc: '区域或范围功法结束时凝出毒珠，敌人踩中叠 10 层毒', compat: ['zone', 'area'], form: false,
+    specialistOf: 'poison', rule: { kind: 'dew' } },
 ];
 
 export const SPIRITS_BY_ID: Readonly<Record<string, SpiritDefV4>> = Object.fromEntries(SPIRITS_V4.map((s) => [s.id, s]));
 
-/** 已接入运行时的器灵：只改攻击参数的三种。其余器灵的运行时效果在 S3 接入，接入前不进卡池 */
-export const ACTIVE_SPIRIT_IDS: readonly string[] = ['fenguang', 'juque', 'zhoutian'];
+/**
+ * 已接入运行时的器灵：分光、巨阙、阵图、周天只改攻击参数；连珠、归宗用投射物的弹射与折返；逆鳞用受伤重放。
+ * 其余器灵的运行时效果随内容任务接入，接入前不进卡池。
+ */
+export const ACTIVE_SPIRIT_IDS: readonly string[] = ['fenguang', 'juque', 'zhentu', 'zhoutian', 'lianzhu', 'nilin', 'guizong'];

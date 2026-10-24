@@ -1,6 +1,7 @@
 import type Phaser from 'phaser';
 import type { EnemyDef } from '../data/enemies';
 import { PLAYER_BASE } from '../data/player';
+import { contactMultiplier } from '../systems/debuffs';
 import type { PlayerStatsV4 } from '../systems/stats';
 import type { Enemy, EnemyManager } from './EnemyManager';
 
@@ -31,7 +32,9 @@ export class ContactSystem {
       const dy = e.y - player.y;
       if (dx * dx + dy * dy > range * range) continue;
       // 多只敌人同时接触时，以最高接触伤害结算一次，继续共用受击无敌时间。
-      contactDamage = Math.max(contactDamage, e.def.contactDamage);
+      // 减益与毒修路线（染毒敌人）降低该敌人的接触伤害
+      const cut = e.poison.stacks > 0 ? stats.poisonedContactCutPct : 0;
+      contactDamage = Math.max(contactDamage, e.def.contactDamage * contactMultiplier(e.debuffs, cut));
       if (stats.contactDps > 0) {
         const x = e.x;
         const y = e.y;

@@ -1,28 +1,39 @@
-import type { AttackParams, ProjectileParams } from '../../data/types';
-import type { Enemy } from '../EnemyManager';
+import type { AttackParams, MissileParams } from '../../data/types';
+import type { AttackExtras } from '../../systems/attackParams';
+import { rankOf } from '../../systems/debuffs';
 import { findNearest, spreadAngles } from '../../systems/targeting';
 import type { AttackSource, CombatContext } from '../CombatContext';
+import type { Enemy } from '../EnemyManager';
 import type { AttackBehavior } from './AttackBehavior';
 
 /** 没有目标时重新索敌的间隔（毫秒） */
 const RETARGET_MS = 100;
 
-// 投射物行为：冷却结束后朝最近的敌人发射 count 个投射物
+/** 优先打精英或首领中气血最高的；没有时打最近的 */
+function highestHpElite(x: number, y: number, candidates: readonly Enemy[], range: number): Enemy | null {
+  let best: Enemy | null = null;
+  for (const e of candidates) {
+    if (rankOf(e.def) === 'normal' || (e.x - x) ** 2 + (e.y - y) ** 2 > range * range) continue;
+    if (!best || e.hp > best.hp) best = e;
+  }
+  return best ?? findNearest(x, y, candidates, range);
+}
+
+// 投射物行为：冷却结束后朝目标发射 count 个投射物
 export class ProjectileBehavior implements AttackBehavior {
-  private params!: ProjectileParams;
+  private params!: MissileParams;
+  private extras!: AttackExtras;
   private timerMs = 0;
   private readonly nearby: Enemy[] = [];
 
-  constructor(
-    private readonly def: AttackSource,
-    params: AttackParams,
-  ) {
-    this.configure(params);
+  constructor(private readonly def: AttackSource, params: AttackParams, extras: AttackExtras) {
+    this.configure(params, extras);
   }
 
-  configure(params: AttackParams): void {
+  configure(params: AttackParams, extras: AttackExtras): void {
     if (params.kind !== 'projectile') throw new Error(`参数类型不匹配: ${params.kind}`);
     this.params = params;
+    this.extras = extras;
   }
 
   advance(ms: number): void {
@@ -33,17 +44,21 @@ export class ProjectileBehavior implements AttackBehavior {
     this.timerMs -= dtMs;
     if (this.timerMs > 0) return;
     const p = this.params;
-    const { x, y } = ctx.player;
-    ctx.enemies.grid.queryRadius(x, y, p.range, this.nearby);
-    const target = findNearest(x, y, this.nearby, p.range);
+    const x = this.extras;
+    const { x: px, y: py } = ctx.player;
+    ctx.enemies.grid.queryRadius(px, py, p.range, this.nearby);
+    const alive = this.nearby.filter((e) => ctx.enemies.isAlive(e));
+    const target = p.targeting === 'highestHpElite' ? highestHpElite(px, py, alive, p.range) : findNearest(px, py, alive, p.range);
     if (!target) {
       this.timerMs = RETARGET_MS;
       return;
     }
-    const angle = Math.atan2(target.y - y, target.x - x);
-    const count = p.count;
-    for (const a of spreadAngles(angle, count, p.spreadRad)) {
-      ctx.projectiles.fire(this.def, x, y, { angle: a, speed: p.speed, range: p.range, damage: p.damage, pierce: p.pierce });
+    const angle = Math.atan2(target.y - py, target.x - px);
+    for (const a of spreadAngles(angle, p.count, p.spreadRad)) {
+      ctx.projectiles.fire(this.def, px, py, {
+        angle: a, speed: p.speed, range: p.range, damage: p.damage, pierce: p.pierce,
+        bounces: x.bounces, bounceDamageMul: x.bounceDamageMul, bounceRange: x.bounceRange, returnDamageMul: x.returnDamageMul,
+      });
     }
     this.timerMs = p.cooldownMs;
   }

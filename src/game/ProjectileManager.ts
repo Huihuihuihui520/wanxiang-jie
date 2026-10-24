@@ -1,7 +1,8 @@
 import Phaser from 'phaser';
+import { findBounceTarget } from '../systems/targeting';
 import type { AttackSource, CombatContext } from './CombatContext';
 import type { Enemy } from './EnemyManager';
-import { TEX } from './textures';
+import { missileTexture, TEX } from './textures';
 
 interface Projectile {
   sprite: Phaser.GameObjects.Image;
@@ -17,6 +18,12 @@ interface Projectile {
   /** 已命中的敌人 id，防止同一投射物重复命中 */
   hit: Set<number>;
   alive: boolean;
+  bouncesLeft: number;
+  bounceMul: number;
+  bounceRange: number;
+  /** 折返（归宗）的回程伤害倍率；0 表示不折返 */
+  returnMul: number;
+  returned: boolean;
 }
 
 export interface FireOptions {
@@ -26,6 +33,12 @@ export interface FireOptions {
   /** 功法本身伤害（未计算属性加成，结算由 CombatContext 负责） */
   damage: number;
   pierce: number;
+  /** 命中数用完后的弹射次数、每次的伤害倍率与搜索半径（连锁、连珠） */
+  bounces?: number;
+  bounceDamageMul?: number;
+  bounceRange?: number;
+  /** 飞到尽头或命中数用完后沿原路飞回，回程伤害倍率（归宗） */
+  returnDamageMul?: number;
 }
 
 const HIT_RADIUS = 10;
@@ -42,7 +55,7 @@ export class ProjectileManager {
       const sprite = scene.add.image(0, 0, TEX.sword).setVisible(false).setActive(false).setDepth(20).setAlpha(0.85);
       this.items.push({
         sprite, x: 0, y: 0, vx: 0, vy: 0, travelled: 0, range: 0, damage: 0, pierceLeft: 0,
-        source: null, hit: new Set(), alive: false,
+        source: null, hit: new Set(), alive: false, bouncesLeft: 0, bounceMul: 1, bounceRange: 0, returnMul: 0, returned: false,
       });
     }
   }
@@ -61,8 +74,14 @@ export class ProjectileManager {
     p.range = o.range;
     p.damage = o.damage;
     p.pierceLeft = o.pierce;
+    p.bouncesLeft = o.bounces ?? 0;
+    p.bounceMul = o.bounceDamageMul ?? 1;
+    p.bounceRange = o.bounceRange ?? 150;
+    p.returnMul = o.returnDamageMul ?? 0;
+    p.returned = false;
     p.hit.clear();
-    p.sprite.setPosition(x, y).setRotation(o.angle).setTint(source.color).setVisible(true).setActive(true);
+    p.sprite.setTexture(missileTexture(source.school)).setPosition(x, y).setRotation(o.angle).setTint(source.color)
+      .setVisible(true).setActive(true);
     return true;
   }
 
@@ -79,7 +98,7 @@ export class ProjectileManager {
       if (p.travelled >= p.range) {
         // 毒囊飞到尽头也会落地爆开
         if (p.source?.landRadius) this.land(p, ctx);
-        this.release(p);
+        if (!this.turnBack(p, ctx)) this.release(p);
         continue;
       }
       p.sprite.setPosition(p.x, p.y);
@@ -105,10 +124,50 @@ export class ProjectileManager {
       ctx.hitEnemy(e, p.damage, p.source!);
       p.pierceLeft -= 1;
       if (p.pierceLeft < 0) {
-        this.release(p);
+        if (!this.bounce(p, ctx) && !this.turnBack(p, ctx)) this.release(p);
         return;
       }
     }
+  }
+
+  /** 命中数用完后折向附近未命中的敌人（每次只再命中 1 个） */
+  private bounce(p: Projectile, ctx: CombatContext): boolean {
+    if (p.bouncesLeft <= 0) return false;
+    ctx.enemies.grid.queryRadius(p.x, p.y, p.bounceRange, this.candidates);
+    const alive = this.candidates.filter((e) => ctx.enemies.isAlive(e));
+    const target = findBounceTarget(p.x, p.y, alive, p.bounceRange, p.hit);
+    if (!target) return false;
+    const speed = Math.hypot(p.vx, p.vy);
+    const angle = Math.atan2(target.y - p.y, target.x - p.x);
+    p.vx = Math.cos(angle) * speed;
+    p.vy = Math.sin(angle) * speed;
+    p.travelled = 0;
+    p.range = p.bounceRange + target.radius;
+    p.damage *= p.bounceMul;
+    p.pierceLeft = 0;
+    p.bouncesLeft -= 1;
+    p.sprite.setRotation(angle);
+    return true;
+  }
+
+  /** 归宗：朝主角当前位置飞回，回程可再次命中路径上的敌人（不限命中数） */
+  private turnBack(p: Projectile, ctx: CombatContext): boolean {
+    if (p.returnMul <= 0 || p.returned) return false;
+    const dx = ctx.player.x - p.x;
+    const dy = ctx.player.y - p.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist < 1) return false;
+    const speed = Math.hypot(p.vx, p.vy);
+    p.vx = (dx / dist) * speed;
+    p.vy = (dy / dist) * speed;
+    p.travelled = 0;
+    p.range = dist;
+    p.damage *= p.returnMul;
+    p.pierceLeft = Infinity;
+    p.returned = true;
+    p.hit.clear();
+    p.sprite.setRotation(Math.atan2(dy, dx));
+    return true;
   }
 
   private land(p: Projectile, ctx: CombatContext): void {

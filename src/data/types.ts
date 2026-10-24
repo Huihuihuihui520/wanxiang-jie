@@ -45,6 +45,10 @@ export interface OrbitParams {
   angularSpeed: number;
   /** 同一敌人被同一环绕物再次命中的间隔（毫秒） */
   hitIntervalMs: number;
+  /** 命中时把普通敌人向外推开的距离（精英减半，首领不推） */
+  knockback?: number;
+  /** 同一敌人被推开的间隔（毫秒） */
+  knockbackIntervalMs?: number;
 }
 
 /** 挥击：周期性向最近敌人方向扇形挥击 */
@@ -56,8 +60,10 @@ export interface SweepParams {
   range: number;
   /** 扇形张角（弧度） */
   arcRad: number;
-  /** 击退距离（像素） */
+  /** 击退距离（像素）；首领不击退，改为短暂减速 */
   knockback: number;
+  /** 被击退的敌人撞到附近敌人时，对后者造成的碰撞伤害（触发） */
+  collide?: { radius: number; damageMul: number };
 }
 
 /** 脉冲：周期性以主角为中心释放圆形冲击 */
@@ -75,7 +81,7 @@ export type School = 'sword' | 'body' | 'poison';
 export const SCHOOLS: readonly School[] = ['sword', 'body', 'poison'];
 
 /** 功法标签：器灵按标签判定兼容（docs/techniques-v4.md 0.1 节） */
-export type TechniqueTag = 'missile' | 'orbit' | 'area' | 'zone' | 'passive';
+export type TechniqueTag = 'missile' | 'orbit' | 'area' | 'zone' | 'aura' | 'shield' | 'passive';
 
 /** 伤害来源：决定吃哪些加成、能否触发副修效果（design.md 7.1 节） */
 export type DamageSource = 'direct' | 'poison' | 'counter' | 'trigger';
@@ -91,23 +97,47 @@ export interface MissileParams extends ProjectileParams {
   landRadius?: number;
 }
 
-/** 地面持续区域（青瘴雾、毒径、阵图） */
+/** 移动时在身后留下的毒径（每移动 spacing 像素生成一段） */
+export interface TrailParams {
+  spacing: number;
+  radius: number;
+  lifetimeMs: number;
+  /** 本功法同时存在的毒径段数上限 */
+  maxActive: number;
+}
+
+/** 地面持续区域（瘴气云、毒沼、剑阵、阵图）；可附带移动毒径 */
 export interface ZoneParams {
   kind: 'zone';
-  /** 区域内每次结算的伤害 */
+  /** 区域内每次结算的伤害（0 表示只叠毒或减益） */
   damage: number;
   cooldownMs: number;
   radius: number;
   /** 区域存在时长 */
   lifetimeMs: number;
-  /** 区域内结算间隔 */
+  /** 区域内结算间隔；同一敌人从本功法受影响的间隔也取这个值 */
   tickMs: number;
-  /** 放置位置：脚下或最近的敌人处 */
-  placement: 'self' | 'nearestEnemy';
+  /** 放置位置：脚下、最近的敌人处、searchRadius 内最密集的敌群处 */
+  placement: 'self' | 'nearestEnemy' | 'densest';
+  /** densest 的搜索半径 */
+  searchRadius?: number;
+  /** 生成瞬间对区域内敌人造成的伤害 */
+  burstDamage?: number;
+  /** 本功法同时存在的区域数上限 */
+  maxActive?: number;
+  trail?: TrailParams;
 }
 
-/** v4 攻击参数：复用 v3 的环绕、挥击、脉冲，投射物带扩展字段，另加地面区域 */
-export type AttackParams = MissileParams | OrbitParams | SweepParams | PulseParams | ZoneParams;
+/** 光环：以主角为圆心、跟随移动，定时结算 */
+export interface AuraParams {
+  kind: 'aura';
+  damage: number;
+  tickMs: number;
+  radius: number;
+}
+
+/** 攻击参数：投射物、环绕、挥击、脉冲、地面区域、光环 */
+export type AttackParams = MissileParams | OrbitParams | SweepParams | PulseParams | ZoneParams | AuraParams;
 export type AttackKind = AttackParams['kind'];
 
 /** 被动属性（每层数值；按层数线性叠加或按表取值见 levels） */
@@ -120,7 +150,24 @@ export type StatKeyV4 =
   | 'contactDps'
   /** 体系攻击功法额外造成“气血上限 × 该比例”的伤害 */
   | 'bodyHpDamagePct'
-  | 'poisonDurationMs';
+  | 'poisonDurationMs'
+  /** 每秒回复气血（计入每秒回复上限） */
+  | 'regenPerSec'
+  /** 每层每秒毒伤（取所有来源的最大值，默认 2） */
+  | 'poisonStackDps';
+
+/** 命中时施加的减益（design.md 7.4 节：同类取最大值，按敌人等级封顶） */
+export interface DebuffApply {
+  slowPct?: number;
+  slowMs?: number;
+  /** 定身：只对普通敌人生效，精英、首领改为减速 */
+  rootMs?: number;
+  vulnPct?: number;
+  vulnMs?: number;
+  /** 降低该敌人的接触伤害 */
+  contactCutPct?: number;
+  contactCutMs?: number;
+}
 
 /** 命中附加的毒（层数）；只对 poison 来源或指定攻击生效 */
 export interface PoisonOnHit {
@@ -136,8 +183,10 @@ export interface TechniqueLevel {
   poison?: PoisonOnHit;
   /** 本功法额外造成“气血上限 × 该比例”的伤害（体修指定技能） */
   hpDamagePct?: number;
-  /** 受击反震（反震伤害，独立间隔） */
-  counter?: { damage: number; radius: number; intervalMs: number };
+  /** 受击反震（反震伤害，独立间隔）；hpPct 为额外的“气血上限 × 比例”伤害 */
+  counter?: { damage: number; radius: number; intervalMs: number; hpPct?: number };
+  /** 命中施加的减益 */
+  debuff?: DebuffApply;
 }
 
 export interface TechniqueDef {
@@ -157,7 +206,7 @@ export interface TechniqueDef {
 
 export const TECHNIQUE_MAX_LEVEL_V4 = 5;
 
-/** 金丹分支（docs/techniques-v4.md 第 4 节）。规则由 src/systems/attackParams.ts（参数部分）与 S3 的运行时规则 分派 */
+/** 金丹分支（docs/techniques-v4.md 1.3、2.3、3.3 节）。参数部分在 attackParams.ts，运行时规则随 S3b 接入 */
 export interface BranchDef {
   id: string;
   name: string;
@@ -167,15 +216,22 @@ export interface BranchDef {
   nascentDesc: string;
 }
 
-/** 器灵规则种类（参数改装在 attackParams.ts，运行时行为在 S3 接入） */
+/** 器灵规则种类（参数改装在 attackParams.ts；运行时规则见 ACTIVE_SPIRIT_IDS 的说明） */
 export type SpiritRule =
   | { kind: 'split'; countAdd: number; damageMul: number }
   | { kind: 'enlarge'; areaMul: number; cooldownMul: number }
   | { kind: 'toZone'; lifetimeMs: number; tickMs: number; damageMul: number }
   | { kind: 'toOrbit'; radius: number; angularSpeed: number; hitIntervalMs: number }
-  | { kind: 'bounce'; bounces: number }
-  | { kind: 'counter'; intervalMs: number }
-  | { kind: 'returning'; maxHitsPerTarget: number }
+  | { kind: 'bounce'; bounces: number; damageMul: number }
+  | { kind: 'counter'; intervalMs: number; cooldownMul: number }
+  | { kind: 'returning'; damageMul: number }
+  | { kind: 'flash'; pierceAdd: number; cooldownMul: number }
+  | { kind: 'stamp'; damageMul: number; rootMs: number }
+  | { kind: 'awe'; stunMs: number; burstDamage: number }
+  | { kind: 'swarm'; speed: number }
+  | { kind: 'dew' }
+  | { kind: 'chain'; damageMul: number }
+  | { kind: 'pull'; distance: number }
   | { kind: 'serpent'; widthMul: number; speedMul: number }
   | { kind: 'mirror'; sideDamageMul: number }
   | { kind: 'pin'; durationMs: number; intervalMs: number }

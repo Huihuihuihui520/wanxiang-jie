@@ -75,9 +75,10 @@ describe('v4 强度锚点（开局杂兵）', () => {
   const hp = ENEMY_DEMON_DISCIPLE.hp;
   const first = (id: string) => TECHNIQUES_V4[id].levels[0];
 
-  it('剑、体核心功法 1 层一击杀死开局杂兵', () => {
+  it('剑、体核心功法 1 层一击杀死开局杂兵（体修含气血系数，按开局气血 100 + 炼气体修路线 20）', () => {
     expect(first(CORE_TECHNIQUE.sword).attack!.damage).toBeGreaterThanOrEqual(hp);
-    expect(first(CORE_TECHNIQUE.body).attack!.damage).toBeGreaterThanOrEqual(hp);
+    const body = first(CORE_TECHNIQUE.body);
+    expect(body.attack!.damage + 120 * (body.hpDamagePct ?? 0)).toBeGreaterThanOrEqual(hp);
   });
 
   it('剑、体其他攻击功法 1 层最多 2 击杀死开局杂兵', () => {
@@ -90,7 +91,8 @@ describe('v4 强度锚点（开局杂兵）', () => {
   it('毒修核心 1 层 3 秒内毒死；其他毒系攻击 1 层命中 2 次后 3 秒内毒死', () => {
     const killTime = (direct: number, stacks: number) => (hp - direct) / (stacks * POISON_V4.dpsPerStack);
     const core = first(CORE_TECHNIQUE.poison);
-    expect(killTime(core.attack!.damage, core.poison!.stacks)).toBeLessThanOrEqual(3);
+    const coreDirect = core.attack!.kind === 'zone' ? core.attack!.burstDamage ?? 0 : core.attack!.damage;
+    expect(killTime(coreDirect, core.poison!.stacks)).toBeLessThanOrEqual(3);
     for (const def of Object.values(TECHNIQUES_V4)) {
       const l = def.levels[0];
       if (def.role === 'core' || def.school !== 'poison' || !l.attack) continue;

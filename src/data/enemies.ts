@@ -18,6 +18,8 @@ export interface EnemyDef {
   color: number;
   /** 死亡时是否掉落精英宝箱 */
   dropsChest?: boolean;
+  /** 敌人等级：决定控制与击退的效果（design.md 7.4 节）；不填为普通敌人 */
+  rank?: 'elite' | 'boss';
 }
 
 export const ENEMY_DEMON_DISCIPLE: EnemyDef = {
@@ -63,6 +65,7 @@ export const ENEMY_ELITE: EnemyDef = {
   xpValue: 30,
   color: 0xd4a017,
   dropsChest: true,
+  rank: 'elite',
 };
 
 /** 心魔：不参与普通刷怪表，不掉落宝箱（S3 心魔侵扰的幻影可复用）。 */
@@ -78,11 +81,11 @@ export const ENEMY_SECT_GUARDIAN: EnemyDef = {
 };
 export const ENEMY_QINGXIAO_MASTER: EnemyDef = {
   id: 'qingxiao_master', name: '青霄掌门', hp: 4000, speed: 70, contactDamage: 20,
-  radius: 40, xpValue: 50, color: 0x1f5fbf,
+  radius: 40, xpValue: 50, color: 0x1f5fbf, rank: 'boss',
 };
 export const ENEMY_DOMAIN_LORD: EnemyDef = {
   id: 'domain_lord', name: '界域主宰', hp: 30000, speed: 80, contactDamage: 30,
-  radius: 56, xpValue: 0, color: 0x3a2a4a,
+  radius: 56, xpValue: 0, color: 0x3a2a4a, rank: 'boss',
 };
 
 /** 精英刷新时间表：首次在第 60 秒出现，此后每 90 秒出现一只。 */

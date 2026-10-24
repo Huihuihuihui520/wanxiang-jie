@@ -1,8 +1,9 @@
 import type Phaser from 'phaser';
 import { POISON_SOURCE_INDEX } from '../data/techniques';
 import type { AttackParams, TechniqueDef } from '../data/types';
-import { effectiveAttack } from '../systems/attackParams';
+import { effectiveAttack, type AttackExtras } from '../systems/attackParams';
 import { spiritsFor, type Build, type BuildCatalog } from '../systems/build';
+import { passCooldown, type Cooldown } from '../systems/rateLimit';
 import { createBehavior, type AttackBehavior } from './behaviors';
 import type { AttackSource, CombatContext } from './CombatContext';
 
@@ -12,6 +13,9 @@ interface Slot {
   kind: AttackParams['kind'];
   source: AttackSource;
   behavior: AttackBehavior;
+  extras: AttackExtras;
+  /** 逆鳞重放的间隔 */
+  counter: Cooldown;
 }
 
 /** 由功法定义与最终参数生成攻击来源 */
@@ -22,6 +26,7 @@ export function sourceOf(def: TechniqueDef, level: number, params: AttackParams)
     hpDamagePct: data?.hpDamagePct ?? 0, poisonStacks: data?.poison?.stacks ?? 0,
     poisonSource: POISON_SOURCE_INDEX[def.id] ?? 0,
     landRadius: params.kind === 'projectile' ? params.landRadius : undefined,
+    debuff: data?.debuff,
   };
 }
 
@@ -47,12 +52,14 @@ export class TechniqueSystem {
       if (slot && slot.kind === attack.params.kind) {
         Object.assign(slot.source, source);
         slot.signature = signature;
-        slot.behavior.configure(attack.params);
+        slot.extras = attack.extras;
+        slot.behavior.configure(attack.params, attack.extras);
         continue;
       }
       slot?.behavior.destroy();
       this.slots.set(def.id, {
-        signature, kind: attack.params.kind, source, behavior: createBehavior(this.scene, source, attack.params),
+        signature, kind: attack.params.kind, source, extras: attack.extras, counter: { readyAtMs: 0 },
+        behavior: createBehavior(this.scene, source, attack.params, attack.extras),
       });
     }
     for (const [id, slot] of this.slots) {
@@ -73,6 +80,14 @@ export class TechniqueSystem {
 
   advance(ms: number): void {
     for (const slot of this.slots.values()) slot.behavior.advance?.(ms);
+  }
+
+  /** 主角受伤：装了逆鳞的攻击立即就绪（各自独立间隔） */
+  onHurt(nowMs: number): void {
+    for (const slot of this.slots.values()) {
+      const interval = slot.extras.counterIntervalMs;
+      if (interval !== null && passCooldown(slot.counter, nowMs, interval)) slot.behavior.advance?.(Infinity);
+    }
   }
 
   destroy(): void {

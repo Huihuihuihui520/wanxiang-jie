@@ -2,30 +2,24 @@ import { BRANCH_PARAMS } from '../data/branches';
 import type { AttackParams, SpiritDefV4, TechniqueDef, TechniqueTag, ZoneParams } from '../data/types';
 
 // 攻击功法的最终参数 = 当前层数据 + 金丹分支（只作用于核心功法）+ 同流派法宝上兼容的器灵
-// 主要形态器灵先结算（可能改变攻击方式与标签），其余器灵按兼容标签依次叠加
+// 主要形态器灵先结算（可能改变攻击方式与标签），其余器灵按兼容标签依次叠加；连珠的“可命中数改为 1”最后结算
 
-/** 参数之外、运行时才生效的效果（S3 接入行为与触发系统） */
+/** 参数之外、运行时才生效的效果（由攻击行为与投射物读取） */
 export interface AttackExtras {
-  /** 命中后弹射次数（同一目标不重复） */
+  /** 命中数用完后的弹射次数（同一目标不重复） */
   bounces: number;
-  /** 每次弹射的伤害比例 */
+  /** 每次弹射的伤害倍率 */
   bounceDamageMul: number;
-  /** 斩杀线（普通敌人气血比例），0 表示无 */
+  /** 弹射的搜索半径 */
+  bounceRange: number;
+  /** 斩杀线（普通敌人气血比例），0 表示无；运行时规则随 S3b 接入 */
   executePct: number;
   /** 逆鳞：受击时重放本攻击的间隔；null 表示无 */
   counterIntervalMs: number | null;
-  /** 回锋：同一目标每次出手最多命中次数；0 表示不折返 */
-  returningMaxHits: number;
-  /** 游龙：蛇形宽度倍率与速度倍率 */
-  serpent: { widthMul: number; speedMul: number } | null;
-  /** 双崩：反方向同时出手，单侧伤害倍率 */
-  mirrorDamageMul: number | null;
-  /** 镇压：定身时长与同一目标间隔 */
-  pin: { durationMs: number; intervalMs: number } | null;
-  /** 蚀云：区域飘移速度 */
-  driftSpeed: number;
-  /** 附骨：飞行物附着并留下毒迹 */
-  cling: boolean;
+  /** 归宗：飞到尽头后折返，回程伤害倍率；0 表示不折返 */
+  returnDamageMul: number;
+  /** 分光作用于挥击：左右各挥一次（夹角 45°） */
+  doubleSwing: boolean;
 }
 
 export interface EffectiveAttack {
@@ -45,8 +39,8 @@ export interface AttackOptions {
 
 function emptyExtras(): AttackExtras {
   return {
-    bounces: 0, bounceDamageMul: 1, executePct: 0, counterIntervalMs: null, returningMaxHits: 0,
-    serpent: null, mirrorDamageMul: null, pin: null, driftSpeed: 0, cling: false,
+    bounces: 0, bounceDamageMul: 1, bounceRange: 150, executePct: 0, counterIntervalMs: null,
+    returnDamageMul: 0, doubleSwing: false,
   };
 }
 
@@ -58,11 +52,8 @@ function footprint(p: AttackParams): number {
     case 'sweep': return p.range * 0.6;
     case 'pulse': return p.radius;
     case 'zone': return p.radius;
+    case 'aura': return p.radius;
   }
-}
-
-function cooldownOf(p: AttackParams): number {
-  return p.kind === 'orbit' ? p.hitIntervalMs : p.cooldownMs;
 }
 
 function applyForm(p: AttackParams, tags: TechniqueTag[], spirit: SpiritDefV4): { p: AttackParams; tags: TechniqueTag[] } {
@@ -73,10 +64,10 @@ function applyForm(p: AttackParams, tags: TechniqueTag[], spirit: SpiritDefV4): 
       tags: [...tags.filter((t) => t !== 'missile'), 'orbit'],
     };
   }
-  if (rule.kind === 'toZone' && p.kind !== 'zone') {
+  if (rule.kind === 'toZone' && (p.kind === 'projectile' || p.kind === 'sweep' || p.kind === 'pulse')) {
     const zone: ZoneParams = {
-      kind: 'zone', damage: p.damage * rule.damageMul, cooldownMs: cooldownOf(p), radius: footprint(p),
-      lifetimeMs: rule.lifetimeMs, tickMs: rule.tickMs, placement: 'nearestEnemy',
+      kind: 'zone', damage: p.damage * rule.damageMul, cooldownMs: p.cooldownMs, radius: footprint(p),
+      lifetimeMs: rule.lifetimeMs, tickMs: rule.tickMs, placement: 'nearestEnemy', searchRadius: p.kind === 'projectile' ? p.range : footprint(p) * 2,
     };
     return { p: zone, tags: ['zone'] };
   }
@@ -88,38 +79,46 @@ function applyModifier(p: AttackParams, x: AttackExtras, spirit: SpiritDefV4): A
   switch (rule.kind) {
     case 'split':
       if (p.kind === 'projectile' || p.kind === 'orbit') return { ...p, count: p.count + rule.countAdd, damage: p.damage * rule.damageMul };
+      if (p.kind === 'sweep') { x.doubleSwing = true; return { ...p, damage: p.damage * rule.damageMul }; }
       return p;
     case 'enlarge':
-      if (p.kind === 'sweep') return { ...p, range: p.range * rule.areaMul, cooldownMs: p.cooldownMs * rule.cooldownMul };
-      if (p.kind === 'pulse' || p.kind === 'zone') return { ...p, radius: p.radius * rule.areaMul, cooldownMs: p.cooldownMs * rule.cooldownMul };
-      if (p.kind === 'projectile' && p.landRadius !== undefined) {
-        return { ...p, landRadius: p.landRadius * rule.areaMul, cooldownMs: p.cooldownMs * rule.cooldownMul };
+      switch (p.kind) {
+        case 'sweep': return { ...p, range: p.range * rule.areaMul, cooldownMs: p.cooldownMs * rule.cooldownMul };
+        case 'pulse':
+        case 'zone': return { ...p, radius: p.radius * rule.areaMul, cooldownMs: p.cooldownMs * rule.cooldownMul };
+        case 'orbit': return { ...p, radius: p.radius * rule.areaMul, angularSpeed: p.angularSpeed / rule.cooldownMul };
+        case 'aura': return { ...p, radius: p.radius * rule.areaMul, tickMs: p.tickMs * rule.cooldownMul };
+        case 'projectile':
+          return p.landRadius === undefined ? p : { ...p, landRadius: p.landRadius * rule.areaMul, cooldownMs: p.cooldownMs * rule.cooldownMul };
       }
       return p;
-    case 'bounce': x.bounces += rule.bounces; return p;
-    case 'counter': x.counterIntervalMs = Math.min(x.counterIntervalMs ?? Infinity, rule.intervalMs); return p;
-    case 'returning': x.returningMaxHits = rule.maxHitsPerTarget; return p;
-    case 'serpent': x.serpent = { widthMul: rule.widthMul, speedMul: rule.speedMul }; return p;
-    case 'mirror': if (p.kind === 'sweep') x.mirrorDamageMul = rule.sideDamageMul; return p;
-    case 'pin': x.pin = { durationMs: rule.durationMs, intervalMs: rule.intervalMs }; return p;
-    case 'drift': if (p.kind === 'zone') x.driftSpeed = rule.speed; return p;
-    case 'cling': x.cling = true; return p;
-    case 'toOrbit':
-    case 'toZone':
+    case 'bounce':
+      x.bounces += rule.bounces;
+      x.bounceDamageMul = Math.min(x.bounceDamageMul, rule.damageMul);
+      return p;
+    case 'counter':
+      x.counterIntervalMs = Math.min(x.counterIntervalMs ?? Infinity, rule.intervalMs);
+      return 'cooldownMs' in p ? { ...p, cooldownMs: p.cooldownMs * rule.cooldownMul } : p;
+    case 'returning':
+      x.returnDamageMul = rule.damageMul;
+      return p;
+    default:
+      // 其余规则（惊鸿、山岳、怒目、噬魂、凝露、锁龙、归元）随内容任务接入；形态转换已在 applyForm 处理
       return p;
   }
 }
 
 function applyBranch(p: AttackParams, x: AttackExtras, branch: string, nascent: boolean): AttackParams {
-  if (branch === 'sword_execute' && p.kind !== 'orbit') {
+  if (branch === 'sword_execute' && 'cooldownMs' in p) {
     const b = BRANCH_PARAMS.sword_execute;
-    x.executePct = nascent ? b.nascentExecutePct : b.executePct;
-    return { ...p, damage: p.damage * b.damageMul, cooldownMs: p.cooldownMs * b.cooldownMul };
+    x.executePct = b.executePct;
+    return { ...p, cooldownMs: p.cooldownMs * b.cooldownMul };
   }
   if (branch === 'sword_chain') {
     const b = BRANCH_PARAMS.sword_chain;
     x.bounces += nascent ? b.nascentBounces : b.bounces;
     x.bounceDamageMul = b.bounceDamageMul;
+    x.bounceRange = Math.max(x.bounceRange, b.range);
   }
   return p;
 }
@@ -136,10 +135,14 @@ export function effectiveAttack(def: TechniqueDef, level: number, opts: AttackOp
   // 主要形态先结算：它决定了后续器灵看到的攻击方式与标签
   const form = opts.spirits.find((s) => s.form && compatible(s));
   if (form) ({ p: params, tags } = applyForm(params, tags, form));
+  let singleHit = false;
   for (const spirit of opts.spirits) {
     if (spirit === form || !compatible(spirit)) continue;
+    if (spirit.rule.kind === 'bounce') singleHit = true;
     params = applyModifier(params, extras, spirit);
   }
   if (form) params = applyModifier(params, extras, form);
+  // 连珠：可命中数改为 1，在所有加成之后结算（docs/techniques-v4.md 0.5 节）
+  if (singleHit && params.kind === 'projectile') params = { ...params, pierce: 0 };
   return { params, tags, extras };
 }

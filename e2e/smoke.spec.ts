@@ -11,7 +11,7 @@ import { clickCard, collectErrors, openGame, readPanel, readState, reportFailure
 
 reportFailures();
 
-test('开局弹出选择主修；选体修后获得崩山拳与镇岳玄尺，并稳定运行 10 秒', async ({ page }) => {
+test('开局弹出选择主修；选体修后获得崩山拳与精铁拳套，并稳定运行 10 秒', async ({ page }) => {
   const errors = collectErrors(page);
   await openGame(page, null);
   await expect.poll(() => readPanel(page)).toContain('选择主修');
@@ -22,7 +22,7 @@ test('开局弹出选择主修；选体修后获得崩山拳与镇岳玄尺，�
   const state = await readState(page);
   expect(state.build.main).toBe('body');
   expect(state.build.techniques).toEqual([{ id: 'bengshan_fist', level: 1 }]);
-  expect(state.build.treasures.main).toEqual({ id: 'zhenyue_ruler', spirits: [] });
+  expect(state.build.treasures.main).toEqual({ id: 'iron_gauntlet', spirits: [] });
   expect(state.attacks).toEqual(['bengshan_fist']);
   await page.waitForTimeout(10_000);
   await page.screenshot({ path: 'test-results/smoke.png' });
@@ -61,7 +61,7 @@ test('修为条满后弹出升级三选一，标题显示境界；点选后继�
   expect(errors).toEqual([]);
 });
 
-test('进入筑基先选道途（不占升级次数）：选副修毒修获得百毒葫与副修附毒，功法槽扩到 4', async ({ page }) => {
+test('进入筑基先选道途（不占升级次数）：选副修毒修获得青木毒葫芦与副修附毒，功法槽扩到 4', async ({ page }) => {
   const errors = collectErrors(page);
   await openGame(page);
   const total = XP_TO_NEXT.slice(0, 10).reduce((a, b) => a + b, 0);
@@ -74,7 +74,7 @@ test('进入筑基先选道途（不占升级次数）：选副修毒修获得�
   const after = await readState(page);
   expect(after.build.second).toBe('poison');
   expect(after.build.realm).toBe('zhuji');
-  expect(after.build.treasures.sub).toEqual({ id: 'baidu_gourd', spirits: [] });
+  expect(after.build.treasures.sub).toEqual({ id: 'qingmu_gourd', spirits: [] });
   expect(after.pending).toBe(10);
   const stats = await page.evaluate(() => (window.__GAME__!.scene.getScene('GameScene') as GameScene).stats.subPoison);
   expect(stats).toEqual({ stacks: 1, perTargetIntervalMs: 1000 });

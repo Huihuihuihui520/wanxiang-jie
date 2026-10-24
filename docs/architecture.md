@@ -23,8 +23,9 @@
 5. **攻击** `TechniqueSystem.sync(build, catalog)` 为每部攻击功法创建行为实例（`src/game/behaviors/`）。参数 = `effectiveAttack`（`src/systems/attackParams.ts`）：层数据 + 金丹分支（只作用于核心）+ 同流派法宝上兼容的器灵。攻击方式变化（如周天把飞剑改为环绕）时重建行为。
 6. **伤害** 行为通过 `CombatContext.hitEnemy(enemy, base, source)` 结算。`source` 是 `AttackSource`（流派、伤害来源、气血系数、叠毒、落地半径）。`Combat` 按 `src/systems/damage.ts` 结算：只乘来源功法所属流派的法宝增幅；没有自动状态联动。
 7. **毒** 每个敌人有 `poison: PoisonState`（`src/systems/poison.ts`），由 `EnemyManager.update` 按时间结算，毒伤加成由场景传入。
-8. **副修附加效果** 毒：`Combat` 在主修直接命中时附毒，用 `rateLimit.ts` 的按目标间隔；间隔表在敌人从对象池生成时清空。体：反震写在 `stats.counters`，由 `CounterSystem` 在受伤时结算（各来源独立间隔，反震伤害 `fromTrigger`，不再触发任何效果）。
-9. **受伤** `GameScene.damagePlayer` 是唯一的扣血入口，之后调用 `onPlayerHurt`。
+8. **减益与回复**：每个敌人有 `debuffs`（`src/systems/debuffs.ts`）：减速、定身、易伤、降低接触伤害，同类取最大值，按敌人等级（`EnemyDef.rank`）封顶。主角的回复统一走 `GameScene.healPlayer`，受“每秒不超过气血上限 4%”约束（`src/systems/recovery.ts`）；回血丹与气血上限提高用 `restoreHp`，不占上限。护盾 `GameScene.shield` 先于气血承伤，总量不超过气血上限 25%。
+9. **副修附加效果** 毒：`Combat` 在主修直接命中时附毒，用 `rateLimit.ts` 的按目标间隔；间隔表在敌人从对象池生成时清空。体：反震写在 `stats.counters`，由 `CounterSystem` 在受伤时结算（各来源独立间隔，反震伤害 `fromTrigger`，不再触发任何效果）。
+10. **受伤** `GameScene.damagePlayer` 是唯一的扣血入口（先扣护盾），之后调用 `onPlayerHurt`：结算反震，并让装了逆鳞的攻击立即就绪。
 
 ## 扩展方式
 
@@ -40,6 +41,18 @@
 1. 在 `src/data/spirits.ts` 新增 `SpiritDefV4`（兼容标签、是否主要形态、`rule`）。
 2. 参数类规则在 `attackParams.ts` 的 `applyForm` / `applyModifier` 中实现；运行时规则（弹射、重放等）写入 `AttackExtras`，再由行为读取。
 3. 规则接入运行时后，把 id 加入 `ACTIVE_SPIRIT_IDS`，否则不会进入卡池。
+
+### 现有攻击方式
+| `kind` | 行为 | 说明 |
+|---|---|---|
+| `projectile` | `ProjectileBehavior` | 投射物；`targeting`、`landRadius`；运行时支持弹射（连锁、连珠）与折返（归宗）；外形按流派区分 |
+| `orbit` | `OrbitBehavior` | 环绕；`knockback` 护身击退，同一敌人有间隔 |
+| `sweep` | `SweepBehavior` | 扇形挥击；`collide` 击退碰撞伤害；首领不击退改为减速；分光时左右各挥一次 |
+| `pulse` | `PulseBehavior` | 以主角为中心的圆形冲击 |
+| `zone` | `ZoneBehavior` | 地面区域：`placement`（脚下、最近的敌人、最密集的敌群）、`burstDamage`、`trail` 移动毒径；全场共用 `ZonePool`（上限 `LIMITS.maxZones`）；同一敌人从本功法受影响的间隔为 `tickMs` |
+| `aura` | `AuraBehavior` | 跟随主角的光环，定时结算 |
+
+命中附带的减益写在功法层数据的 `debuff` 上，由 `Combat.hitEnemy` 施加。
 
 ### 新增一种攻击行为
 1. 在 `src/data/types.ts` 定义参数接口并加入 `AttackParams`。
