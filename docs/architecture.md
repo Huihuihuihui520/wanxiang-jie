@@ -99,3 +99,18 @@
 - `src/game/ResultOverlay.ts`：身死、通关、清算三种结算，悟道点按 `SETTLEMENT` 计算。
 - 击杀回调 `GameScene.onEnemyKilled` 同步通知宗门与终局系统。宗门奖励、宝箱池满时的宝箱奖励会先进入 `InsightFlow` 的队列，由场景在本帧战斗结束后统一发放，因为进化会替换法宝行为。
 
+
+## v4 骨架（S1：规则与数据，尚未接入场景）
+方案见 `docs/skeleton-v4.md`。S1 的新代码与 v3 并存，S2 切换场景后合并目录、删除 v3 模块。
+
+| 位置 | 内容 |
+|---|---|
+| `src/data/v4/` | 功法（样板）、金丹分支、器灵、斗法法宝与品阶、40 级修为表、路线属性、丹药、雷劫、地图目标、通用属性卡 |
+| `src/systems/v4/build.ts` | 构筑：主修、副修或专精、功法槽与副修上限、金丹分支、法宝换装与器灵迁移、储备与自动补孔 |
+| `src/systems/v4/progression.ts` | 修为入账、境界突破事件、金丹圆满暂存、渡劫入账、40 级封顶 |
+| `src/systems/v4/attackParams.ts` | 攻击功法最终参数：层数据 + 分支（仅核心）+ 同流派法宝上兼容的器灵；主要形态先结算 |
+| `src/systems/v4/stats.ts`、`damage.ts` | 属性（减伤收益递减并封顶）、伤害（只乘本系法宝增幅，无自动联动） |
+| `src/systems/v4/poison.ts`、`rateLimit.ts` | 毒层与来源位掩码、引爆；按目标间隔、每秒预算、全局间隔 |
+| `src/systems/v4/choices.ts` | 三选一卡池与加权 |
+| `src/systems/v4/pills.ts`、`tribulation.ts`、`mapObjectives.ts` | 自动服药、元婴雷劫与终局时序、灵脉、聚灵阵、护宝阵 |
+| `tests/unit/v4/` | 上述模块的单元测试与强度锚点、升级节奏估算 |

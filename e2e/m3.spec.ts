@@ -46,7 +46,8 @@ test('破阵 20 秒后掌门现身，预警圈扣血，击杀后宗门覆灭并�
     const hpBefore = scene.hp;
     scene.sects.update(3000, scene.elapsedMs + 3000);
     const warnings = scene.children.list.filter((c) => c.name.startsWith('sect-telegraph-') && (c as Phaser.GameObjects.Graphics).visible).length;
-    scene.sects.update(1000, scene.elapsedMs + 4000);
+    // 与预警到期时刻 (now + 3000) + 1000 按同样顺序相加：elapsedMs 带小数时 now + 4000 可能差 1 个浮点精度而晚一帧结算
+    scene.sects.update(1000, scene.elapsedMs + 3000 + 1000);
     const lost = hpBefore - scene.hp;
     const pendingBefore = scene.pendingInsights;
     const { x, y, def } = master;
