@@ -1,50 +1,45 @@
-// 伤害结算：暴击与三条状态联动（见 docs/design.md 6.2 节）
-
-import type { StatusParams } from '../data/statuses';
-import type { DamageTag } from '../data/types';
+import type { DamageSource, School } from '../data/types';
 import type { Rng } from './rng';
-import { isArmorBroken, isParalyzed, type StatusState } from './status';
+import type { PlayerStatsV4 } from './stats';
 
-export interface HitInput {
-  /** 法宝本身的伤害 */
+// v4 伤害结算（design.md 7.1 节）：没有自动状态联动
+// 直接伤害 = 基础 ×（1 + 法宝本系增幅）×（1 + 主修直接增幅，仅主修流派的直接攻击）× 暴击
+// 同一段伤害只乘来源功法所属流派的一件法宝倍率
+
+export interface HitInputV4 {
   base: number;
-  tags: readonly DamageTag[];
-  damageMul: number;
-  critChance: number;
-  critMultiplier: number;
+  school: School;
+  source: DamageSource;
+  /** 主修流派：决定 directDamagePct 是否生效 */
+  main: School;
+  /** 目标是否处于破甲 */
+  armorBroken: boolean;
 }
 
-export interface HitResult {
+export interface HitResultV4 {
   damage: number;
   crit: boolean;
-  /** 是否引爆了毒层（引爆后毒层清零） */
-  detonated: boolean;
 }
 
-/** 结算一次命中。若引爆毒层，会把目标的毒层清零 */
-export function resolveHit(input: HitInput, s: StatusState, p: StatusParams, rng: Rng): HitResult {
-  let damage = input.base * input.damageMul;
+export const ARMOR_BREAK_TAKEN_PCT = 0.25;
 
-  // 联动 3：对麻痹目标的剑气伤害提高
-  if (input.tags.includes('sword') && isParalyzed(s)) {
-    damage *= 1 + p.links.paralyzeSwordBonusPct;
+/** 攻击功法的基础伤害：参数伤害 + 气血系数（功法自身 + 体系被动） */
+export function attackBase(damage: number, school: School, ownHpPct: number, stats: Readonly<PlayerStatsV4>): number {
+  const hpPct = ownHpPct + (school === 'body' ? stats.bodyHpDamagePct : 0);
+  return damage + stats.maxHp * hpPct;
+}
+
+export function resolveHitV4(input: HitInputV4, stats: Readonly<PlayerStatsV4>, rng: Rng): HitResultV4 {
+  let damage = input.base * (1 + stats.schoolAmp[input.school]);
+  let crit = false;
+  if (input.source === 'direct') {
+    if (input.school === input.main) damage *= 1 + stats.directDamagePct;
+    // 暴击只对直接伤害生效（design.md 7.1 节）
+    crit = rng() < stats.critChance;
+    if (crit) damage *= stats.critMultiplier;
+  } else if (input.source === 'poison') {
+    damage *= 1 + stats.poisonDpsPct;
   }
-
-  // 联动 2：对破甲目标的暴击率提高
-  const critChance = input.critChance + (isArmorBroken(s) ? p.links.armorBreakCritBonus : 0);
-  const crit = rng() < critChance;
-  if (crit) damage *= input.critMultiplier;
-
-  if (isArmorBroken(s)) damage *= 1 + p.armorBreak.damageTakenPct;
-
-  // 联动 1：雷系伤害命中中毒目标时，立即引爆毒层
-  let detonated = false;
-  if (input.tags.includes('thunder') && s.poisonStacks > 0) {
-    damage += s.poisonStacks * p.poison.dpsPerStack * p.links.detonateSeconds;
-    s.poisonStacks = 0;
-    s.poisonMs = 0;
-    detonated = true;
-  }
-
-  return { damage, crit, detonated };
+  if (input.armorBroken) damage *= 1 + ARMOR_BREAK_TAKEN_PCT;
+  return { damage, crit };
 }

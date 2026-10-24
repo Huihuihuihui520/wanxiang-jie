@@ -12,19 +12,18 @@ const INPUT_DELAY_MS = 350;
 export interface InsightCard {
   title: string;
   desc: string;
-  /** 右上角标签，例如“新法宝”“功法 2→3” */
+  /** 右上角标签，例如“新功法”“第 2→3 层” */
   badge: string;
   actions?: { label: string; name: string }[];
 }
 
-/** 面板可选项：自定义标题（如“先天词条”）、重新顿悟按钮 */
+/** 面板可选项：返回按钮、重新抽取按钮 */
 export interface InsightPanelOptions {
-  title?: string;
   back?: () => void;
   reroll?: { rerollsLeft: number; onReroll: () => void };
 }
 
-// 顿悟三选一面板
+// 三选一面板（升级、宝箱、路线选择共用）
 export class InsightPanel {
   private container: Phaser.GameObjects.Container | null = null;
 
@@ -35,15 +34,15 @@ export class InsightPanel {
   }
 
   /** onPick 收到所选卡片的下标 */
-  open(level: number, cards: readonly InsightCard[], onPick: (index: number, actionName: string) => void, options: InsightPanelOptions = {}): void {
-    const { title: panelTitle, reroll, back } = options;
+  open(panelTitle: string, cards: readonly InsightCard[], onPick: (index: number, actionName: string) => void, options: InsightPanelOptions = {}): void {
+    const { reroll, back } = options;
     this.close();
     const s = this.scene;
     const c = s.add.container(0, 0).setScrollFactor(0).setDepth(2000).setName('insight-panel');
     c.add(s.add.rectangle(0, 0, GAME_WIDTH, GAME_HEIGHT, 0x000000, 0.65).setOrigin(0, 0).setInteractive());
     c.add(
       s.add
-        .text(GAME_WIDTH / 2, 260, panelTitle ?? `顿悟 · 第 ${level} 周天`, { fontSize: '44px', color: '#f4e4b0', fontFamily: FONT })
+        .text(GAME_WIDTH / 2, 260, panelTitle, { fontSize: '44px', color: '#f4e4b0', fontFamily: FONT })
         .setOrigin(0.5),
     );
 
@@ -67,11 +66,11 @@ export class InsightPanel {
         .setOrigin(1, 0);
       rect.on('pointerup', () => {
         this.close();
-        onPick(index, card.actions?.find(action => action.name !== 'furnace')?.name ?? '');
+        onPick(index, card.actions?.[0]?.name ?? '');
       });
       hitAreas.push(rect);
       c.add([rect, title, desc, badge]);
-      const actions = (card.actions ?? []).filter(action => action.name !== 'furnace');
+      const actions = card.actions ?? [];
       const width = (CARD_W - 32 - Math.max(0, actions.length - 1) * 12) / Math.max(1, actions.length);
       actions.forEach((action, actionIndex) => {
         const x = GAME_WIDTH / 2 - CARD_W / 2 + 16 + width / 2 + actionIndex * (width + 12);
@@ -82,15 +81,6 @@ export class InsightPanel {
         hitAreas.push(button);
         c.add([button, label]);
       });
-      const furnace = card.actions?.find(action => action.name === 'furnace');
-      if (furnace) {
-        const x = GAME_WIDTH / 2 + CARD_W / 2 + 34;
-        const button = s.add.rectangle(x, y, 48, 70, 0x6a4932).setStrokeStyle(2, 0xffcc77)
-          .setName(`insight-action-${index}-furnace`);
-        const label = s.add.text(x, y, furnace.label, { fontSize: '28px', color: '#ffe699', fontFamily: FONT }).setOrigin(0.5);
-        button.on('pointerup', () => { this.close(); onPick(index, 'furnace'); });
-        hitAreas.push(button); c.add([button, label]);
-      }
       y += CARD_H + CARD_GAP;
     });
     if (back) {
@@ -103,7 +93,7 @@ export class InsightPanel {
       const buttonY = GAME_HEIGHT / 2 + totalH / 2 + 110;
       const button = s.add.rectangle(GAME_WIDTH / 2, buttonY, CARD_W, 60, 0x254c52)
         .setStrokeStyle(2, 0x7ee0a0).setName('insight-reroll');
-      const label = s.add.text(GAME_WIDTH / 2, buttonY, `重新顿悟（剩 ${reroll.rerollsLeft} 次）`, {
+      const label = s.add.text(GAME_WIDTH / 2, buttonY, `重新抽取（剩 ${reroll.rerollsLeft} 次）`, {
         fontSize: '28px', color: '#ffffff', fontFamily: FONT,
       }).setOrigin(0.5);
       button.on('pointerup', () => { this.close(); reroll.onReroll(); });

@@ -1,15 +1,15 @@
 import type Phaser from 'phaser';
-import type { ArtifactDef, BehaviorParams, SweepParams } from '../../data/artifacts/types';
+import type { AttackParams, SweepParams } from '../../data/types';
 import { inSector } from '../../systems/geometry';
 import { findNearest } from '../../systems/targeting';
-import type { CombatContext } from '../CombatContext';
+import type { AttackSource, CombatContext } from '../CombatContext';
 import type { Enemy } from '../EnemyManager';
-import type { ArtifactBehavior } from './ArtifactBehavior';
+import type { AttackBehavior } from './AttackBehavior';
 
 const RETARGET_MS = 100;
 const FADE_MS = 200;
 
-export class SweepBehavior implements ArtifactBehavior {
+export class SweepBehavior implements AttackBehavior {
   private params!: SweepParams;
   private timerMs = 0;
   private fadeMs = 0;
@@ -17,12 +17,12 @@ export class SweepBehavior implements ArtifactBehavior {
   // 每个行为仅持有一个 Graphics，释放时清空并重画。
   private readonly graphics: Phaser.GameObjects.Graphics;
 
-  constructor(scene: Phaser.Scene, private readonly def: ArtifactDef, params: BehaviorParams) {
+  constructor(scene: Phaser.Scene, private readonly def: AttackSource, params: AttackParams) {
     this.configure(params);
     this.graphics = scene.add.graphics().setDepth(20).setVisible(false);
   }
 
-  configure(params: BehaviorParams): void {
+  configure(params: AttackParams): void {
     if (params.kind !== 'sweep') throw new Error(`参数类型不匹配: ${params.kind}`);
     this.params = params;
   }
@@ -38,7 +38,7 @@ export class SweepBehavior implements ArtifactBehavior {
     if (this.timerMs > 0) return;
     const p = this.params;
     const { x, y } = ctx.player;
-    const range = p.range * ctx.stats.areaMul;
+    const range = p.range;
     const padding = ctx.enemies.active.reduce((max, enemy) => Math.max(max, enemy.radius), 0);
     ctx.enemies.grid.queryRadius(x, y, range + padding, this.nearby);
     const target = findNearest(x, y, this.nearby.filter((enemy) => ctx.enemies.isAlive(enemy)), range);
@@ -61,7 +61,7 @@ export class SweepBehavior implements ArtifactBehavior {
     this.graphics.arc(0, 0, range, angle - p.arcRad / 2, angle + p.arcRad / 2);
     this.graphics.closePath().fillPath();
     this.fadeMs = FADE_MS;
-    this.timerMs = p.cooldownMs * ctx.stats.cooldownMul;
+    this.timerMs = p.cooldownMs;
   }
 
   destroy(): void {

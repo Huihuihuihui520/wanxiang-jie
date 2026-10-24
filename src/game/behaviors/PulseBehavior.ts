@@ -1,13 +1,13 @@
 import type Phaser from 'phaser';
-import type { ArtifactDef, BehaviorParams, PulseParams } from '../../data/artifacts/types';
+import type { AttackParams, PulseParams } from '../../data/types';
 import { inCircle } from '../../systems/geometry';
-import type { CombatContext } from '../CombatContext';
+import type { AttackSource, CombatContext } from '../CombatContext';
 import type { Enemy } from '../EnemyManager';
-import type { ArtifactBehavior } from './ArtifactBehavior';
+import type { AttackBehavior } from './AttackBehavior';
 
 const FADE_MS = 250;
 
-export class PulseBehavior implements ArtifactBehavior {
+export class PulseBehavior implements AttackBehavior {
   private params!: PulseParams;
   private timerMs = 0;
   private fadeMs = 0;
@@ -15,12 +15,12 @@ export class PulseBehavior implements ArtifactBehavior {
   // 圆环仅分配一次；缩放和透明度由行为更新时间驱动，不累积 tween。
   private readonly graphics: Phaser.GameObjects.Graphics;
 
-  constructor(scene: Phaser.Scene, private readonly def: ArtifactDef, params: BehaviorParams) {
+  constructor(scene: Phaser.Scene, private readonly def: AttackSource, params: AttackParams) {
     this.configure(params);
     this.graphics = scene.add.graphics().setDepth(20).setVisible(false);
   }
 
-  configure(params: BehaviorParams): void {
+  configure(params: AttackParams): void {
     if (params.kind !== 'pulse') throw new Error(`参数类型不匹配: ${params.kind}`);
     this.params = params;
   }
@@ -37,7 +37,7 @@ export class PulseBehavior implements ArtifactBehavior {
     if (this.timerMs > 0) return;
     const p = this.params;
     const { x, y } = ctx.player;
-    const radius = p.radius * ctx.stats.areaMul;
+    const radius = p.radius;
     const padding = ctx.enemies.active.reduce((max, enemy) => Math.max(max, enemy.radius), 0);
     ctx.enemies.grid.queryRadius(x, y, radius + padding, this.nearby);
     for (const enemy of this.nearby) {
@@ -48,7 +48,7 @@ export class PulseBehavior implements ArtifactBehavior {
     this.graphics.clear().setPosition(x, y).setScale(0.3).setAlpha(1).setVisible(true);
     this.graphics.lineStyle(3, this.def.color).strokeCircle(0, 0, radius);
     this.fadeMs = FADE_MS;
-    this.timerMs = p.cooldownMs * ctx.stats.cooldownMul;
+    this.timerMs = p.cooldownMs;
   }
 
   destroy(): void {

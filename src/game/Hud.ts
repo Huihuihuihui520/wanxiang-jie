@@ -5,7 +5,7 @@ const BAR_X = 24;
 const BAR_W = GAME_WIDTH - 48;
 const FONT = 'sans-serif';
 
-// 顶部 HUD：气血条、周天进度、计时
+// 顶部 HUD：气血条、修为条与境界、计时
 export class Hud {
   private readonly hpFill: Phaser.GameObjects.Rectangle;
   private readonly hpText: Phaser.GameObjects.Text;
@@ -13,7 +13,6 @@ export class Hud {
   private readonly levelText: Phaser.GameObjects.Text;
   private readonly timeText: Phaser.GameObjects.Text;
   private readonly killText: Phaser.GameObjects.Text;
-  private readonly tribulationText: Phaser.GameObjects.Text;
 
   constructor(scene: Phaser.Scene) {
     const objs: Array<Phaser.GameObjects.Rectangle | Phaser.GameObjects.Text> = [];
@@ -28,26 +27,17 @@ export class Hud {
       .text(GAME_WIDTH - BAR_X, 76, '', { fontSize: '24px', color: '#c8d0e8', fontFamily: FONT })
       .setOrigin(1, 0);
     objs.push(this.hpFill, this.hpText, this.xpFill, this.levelText, this.timeText, this.killText);
-    this.tribulationText = scene.add.text(GAME_WIDTH / 2, 108, '', { fontSize: '18px', color: '#ff8888', fontFamily: FONT })
-      .setOrigin(0.5, 0).setVisible(false).setName('tribulation-countdown');
-    objs.push(this.tribulationText);
     for (const o of objs) o.setScrollFactor(0).setDepth(900);
   }
 
-  update(hp: number, maxHp: number, level: number, xpRatio: number, elapsedMs: number, kills: number): void {
+  update(hp: number, maxHp: number, label: string, xpRatio: number, elapsedMs: number, kills: number): void {
     const hpRatio = Math.max(0, hp / maxHp);
     this.hpFill.width = BAR_W * hpRatio;
     this.hpText.setText(`气血 ${Math.ceil(Math.max(0, hp))}/${maxHp}`);
     this.xpFill.width = BAR_W * Math.min(1, xpRatio);
-    this.levelText.setText(`第 ${level} 周天`);
+    this.levelText.setText(label);
     this.timeText.setText(formatTime(elapsedMs));
     this.killText.setText(`斩 ${kills}`);
-  }
-
-  /** 心魔劫期间显示剩余秒数，平时及词条选择期间隐藏。 */
-  updateTribulation(remainingMs: number | null): void {
-    this.tribulationText.setVisible(remainingMs !== null);
-    if (remainingMs !== null) this.tribulationText.setText(`心魔劫 · 剩 ${Math.ceil(remainingMs / 1000)} 秒`);
   }
 }
 

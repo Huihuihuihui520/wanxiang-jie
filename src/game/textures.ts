@@ -7,7 +7,6 @@ import { PLAYER_BASE } from '../data/player';
 export const TEX = {
   player: 'tex-player',
   sword: 'tex-sword',
-  orb: 'tex-orb',
   ground: 'tex-ground',
 } as const;
 
@@ -35,11 +34,6 @@ export function createPlaceholderTextures(scene: Phaser.Scene): void {
   g.fillStyle(0xbff7c8).fillRect(0, 3, 26, 4);
   g.fillStyle(0x7ee0a0).fillTriangle(26, 0, 34, 5, 26, 10);
   g.generateTexture(TEX.sword, 34, 10);
-  g.clear();
-
-  g.fillStyle(0x7fe7ff).fillCircle(7, 7, 7);
-  g.fillStyle(0xffffff).fillCircle(5, 5, 2);
-  g.generateTexture(TEX.orb, 14, 14);
   g.clear();
 
   // 地面网格，便于看出移动

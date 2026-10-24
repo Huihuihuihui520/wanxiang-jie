@@ -50,7 +50,7 @@ export function computeSettlement(input: SettlementInput, cfg: SettlementConfig 
   const lines = [
     { label: '存活', value: Math.floor(nonnegative(input.survivedMs) / 60000) * cfg.perMinute },
     { label: '宗门', value: nonnegative(input.sectsCleared) * cfg.perSect },
-    { label: '心魔劫', value: nonnegative(input.tribulationsPassed) * cfg.perTribulation },
+    { label: '元婴雷劫', value: nonnegative(input.tribulationsPassed) * cfg.perTribulation },
     { label: '通关', value: input.cleared ? cfg.clearBonus : 0 },
   ];
   return { total: lines.reduce((sum, line) => sum + line.value, 0), lines };

@@ -1,6 +1,7 @@
-// 大道经脉图（简化版），每条经脉可逐级点亮，单位为悟道点，初值待确认
+// 大道经脉图（简化版，局外道行，M5 接入），每条经脉可逐级点亮，单位为悟道点，初值待确认
 
-import type { StatKey } from './techniques/types';
+/** 经脉可提供的属性：气血上限、移速比例、修为获取比例 */
+export type MeridianStat = 'maxHp' | 'moveSpeedPct' | 'xpGainPct';
 
 export interface MeridianDef {
   id: string;
@@ -8,9 +9,9 @@ export interface MeridianDef {
   name: string;
   /** 显示说明 */
   desc: string;
-  /** 每级提供的属性（只能用 StatKey 中已有的属性） */
-  perLevel: Readonly<Partial<Record<StatKey, number>>>;
-  /** 每级额外增加的“重新顿悟”次数 */
+  /** 每级提供的属性 */
+  perLevel: Readonly<Partial<Record<MeridianStat, number>>>;
+  /** 每级额外增加的“重新抽取”次数 */
   rerollsPerLevel?: number;
   /** 第 1 级到最高级的消耗，数组长度即最高级 */
   costs: readonly number[];
@@ -32,23 +33,16 @@ export const MERIDIANS: readonly MeridianDef[] = [
     costs: [10, 20, 35, 55, 80],
   },
   {
-    id: 'shoutaiyin',
-    name: '手太阴',
-    desc: '每级拾取范围 +10%',
-    perLevel: { pickupPct: 0.1 },
-    costs: [10, 20, 35, 55, 80],
-  },
-  {
     id: 'renmai',
     name: '任脉',
-    desc: '每级灵气获取 +5%',
+    desc: '每级修为获取 +5%',
     perLevel: { xpGainPct: 0.05 },
     costs: [10, 20, 35, 55, 80],
   },
   {
     id: 'dumai',
     name: '督脉',
-    desc: '每级重新顿悟次数 +1',
+    desc: '每级重新抽取次数 +1',
     perLevel: {},
     rerollsPerLevel: 1,
     costs: [40, 90],

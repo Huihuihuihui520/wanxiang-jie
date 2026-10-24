@@ -35,12 +35,12 @@ describe('终局时序', () => {
 });
 
 describe('悟道点结算', () => {
-  it('十五分五十九秒、一宗门、三心魔劫且通关合计 109', () => {
+  it('十五分五十九秒、一宗门、三次雷劫且通关合计 109', () => {
     expect(SETTLEMENT).toEqual({ perMinute: 2, perSect: 15, perTribulation: 8, clearBonus: 40 });
     expect(computeSettlement({ survivedMs: 959000, sectsCleared: 1, tribulationsPassed: 3, cleared: true })).toEqual({
       total: 109, lines: [
         { label: '存活', value: 30 }, { label: '宗门', value: 15 },
-        { label: '心魔劫', value: 24 }, { label: '通关', value: 40 },
+        { label: '元婴雷劫', value: 24 }, { label: '通关', value: 40 },
       ],
     });
   });
