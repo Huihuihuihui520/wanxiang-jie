@@ -12,7 +12,7 @@ export interface EnemyDef {
   contactDamage: number;
   /** 碰撞半径（像素） */
   radius: number;
-  /** 死亡掉落的灵气珠数值 */
+  /** 击杀获得的修为值（再乘随时间增长的倍率，见 progression.ts） */
   xpValue: number;
   /** 占位颜色 */
   color: number;
@@ -65,7 +65,7 @@ export const ENEMY_ELITE: EnemyDef = {
   dropsChest: true,
 };
 
-/** 心魔劫专用敌人：不参与普通刷怪表，不掉落宝箱。 */
+/** 心魔：不参与普通刷怪表，不掉落宝箱（S3 心魔侵扰的幻影可复用）。 */
 export const ENEMY_HEART_DEMON: EnemyDef = {
   id: 'heart_demon', name: '心魔', hp: 120, speed: 110, contactDamage: 12,
   radius: 22, xpValue: 5, color: 0x9b30ff,

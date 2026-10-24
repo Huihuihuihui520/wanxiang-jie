@@ -6,7 +6,7 @@ import { PLAYER_BASE } from '../data/player';
 import { SECTS, SECTS_PER_RUN, SECT_SLOTS, type SectDef } from '../data/sects';
 import { inCircle } from '../systems/geometry';
 import { createMasterState, stepMaster, type MasterCast, type MasterState } from '../systems/masterSkills';
-import type { PlayerStats } from '../systems/playerStats';
+import type { PlayerStatsV4 } from '../systems/stats';
 import type { Rng } from '../systems/rng';
 import { breachProgress, createSectState, onMasterKilled, pickSectSlots, stepSect, type SectState } from '../systems/sect';
 import { enemyHpMultiplier } from '../systems/spawn';
@@ -16,7 +16,7 @@ import type { Enemy, EnemyManager } from './EnemyManager';
 
 export interface SectHost {
   getPlayer(): Readonly<Vec2>;
-  getStats(): Readonly<PlayerStats>;
+  getStats(): Readonly<PlayerStatsV4>;
   isAlive(): boolean;
   takeDamage(amount: number): void;
   onSectCleared(sect: SectDef): void;
@@ -174,7 +174,7 @@ export class SectSystem {
       if (!cast || this.nowMs < entry.dueAt) continue;
       const player = this.host.getPlayer();
       if (this.host.isAlive() && inCircle(cast.x, cast.y, cast.radius, player.x, player.y, PLAYER_BASE.radius)) {
-        this.host.takeDamage(cast.damage * this.host.getStats().damageTakenMul);
+        this.host.takeDamage(cast.damage * (1 - this.host.getStats().damageReduction));
       }
       entry.cast = null;
       entry.graphic.setVisible(false).setActive(false);

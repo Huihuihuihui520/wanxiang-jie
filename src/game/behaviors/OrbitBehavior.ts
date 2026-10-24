@@ -1,15 +1,15 @@
 import type Phaser from 'phaser';
-import type { ArtifactDef, BehaviorParams, OrbitParams } from '../../data/artifacts/types';
+import type { AttackParams, OrbitParams } from '../../data/types';
 import { inCircle, orbitPositions } from '../../systems/geometry';
-import type { CombatContext } from '../CombatContext';
+import type { AttackSource, CombatContext } from '../CombatContext';
 import type { Enemy } from '../EnemyManager';
 import { TEX } from '../textures';
-import type { ArtifactBehavior } from './ArtifactBehavior';
+import type { AttackBehavior } from './AttackBehavior';
 
 const HIT_RADIUS = 12;
 const CLEANUP_MS = 1000;
 
-export class OrbitBehavior implements ArtifactBehavior {
+export class OrbitBehavior implements AttackBehavior {
   private params!: OrbitParams;
   private phase = 0;
   private elapsedMs = 0;
@@ -19,11 +19,11 @@ export class OrbitBehavior implements ArtifactBehavior {
   private readonly nextHitAt: Map<number, number>[] = [];
   private readonly nearby: Enemy[] = [];
 
-  constructor(private readonly scene: Phaser.Scene, private readonly def: ArtifactDef, params: BehaviorParams) {
+  constructor(private readonly scene: Phaser.Scene, private readonly def: AttackSource, params: AttackParams) {
     this.configure(params);
   }
 
-  configure(params: BehaviorParams): void {
+  configure(params: AttackParams): void {
     if (params.kind !== 'orbit') throw new Error(`参数类型不匹配: ${params.kind}`);
     this.params = params;
   }
@@ -32,7 +32,7 @@ export class OrbitBehavior implements ArtifactBehavior {
     this.elapsedMs += dtMs;
     const p = this.params;
     this.phase = (this.phase + (p.angularSpeed * dtMs) / 1000) % (Math.PI * 2);
-    const count = Math.max(0, Math.floor(p.count + ctx.stats.extraProjectiles));
+    const count = Math.max(0, Math.floor(p.count));
     while (this.images.length > count) {
       this.images.pop()!.destroy();
       this.nextHitAt.pop();
@@ -48,7 +48,7 @@ export class OrbitBehavior implements ArtifactBehavior {
       this.cleanupAt = this.elapsedMs + CLEANUP_MS;
     }
     const { x, y } = ctx.player;
-    const positions = orbitPositions(x, y, count, p.radius * ctx.stats.areaMul, this.phase);
+    const positions = orbitPositions(x, y, count, p.radius, this.phase);
     // 网格只按圆心存储，查询需包含敌人半径，避免漏掉跨格相交的目标。
     const padding = ctx.enemies.active.reduce((max, enemy) => Math.max(max, enemy.radius), 0);
     positions.forEach((point, i) => {

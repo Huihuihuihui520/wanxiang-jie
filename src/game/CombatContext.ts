@@ -1,29 +1,49 @@
 import type Phaser from 'phaser';
-import type { ArtifactDef } from '../data/artifacts/types';
-import type { PlayerStats } from '../systems/playerStats';
+import type { DamageSource, School, StatusApply } from '../data/types';
 import type { Rng } from '../systems/rng';
+import type { PlayerStatsV4 } from '../systems/stats';
 import type { Vec2 } from '../systems/vec';
 import type { Enemy, EnemyManager } from './EnemyManager';
 import type { ProjectileManager } from './ProjectileManager';
 
+/** 一次攻击的来源：由功法（或反震等效果）生成，决定伤害吃哪些加成 */
+export interface AttackSource {
+  id: string;
+  school: School;
+  source: DamageSource;
+  /** 占位颜色 */
+  color: number;
+  /** 本功法额外的“气血上限 × 比例”伤害 */
+  hpDamagePct: number;
+  /** 命中叠毒层数 */
+  poisonStacks: number;
+  /** 毒来源编号（0~7，百毒交汇用） */
+  poisonSource: number;
+  /** 投射物命中或飞到尽头时，对半径内敌人结算一次（毒囊） */
+  landRadius?: number;
+  /** 命中时概率施加的状态 */
+  onHit?: readonly StatusApply[];
+  /** 由触发效果产生：不再触发副修附加效果，也不再吃气血系数 */
+  fromTrigger?: boolean;
+}
+
 /**
- * 法宝行为可访问的战斗环境。行为只通过这个接口与场景交互，
- * 新增法宝行为时不需要修改 GameScene。
+ * 攻击行为可访问的战斗环境。行为只通过这个接口与场景交互，
+ * 新增攻击行为时不需要修改 GameScene。
  */
 export interface CombatContext {
   readonly scene: Phaser.Scene;
   /** 主角当前位置（只读，勿修改） */
   readonly player: Readonly<Vec2>;
-  readonly stats: Readonly<PlayerStats>;
+  readonly stats: Readonly<PlayerStatsV4>;
   readonly enemies: EnemyManager;
   readonly projectiles: ProjectileManager;
   readonly rng: Rng;
   /**
-   * 对敌人造成一次命中：按属性与状态联动结算伤害、按 source.onHit 施加状态、处理死亡掉落。
-   * base 为法宝本身伤害，不要预先乘以 stats.damageMul。
-   * 返回实际扣除的气血（不含过量伤害）；目标已死亡时返回 0。
+   * 对敌人造成一次命中：按属性与法宝增幅结算伤害、施加状态与毒、处理死亡。
+   * base 为功法本身伤害，不要预先乘任何加成。返回实际扣除的气血；目标已死亡时返回 0。
    */
-  hitEnemy(enemy: Enemy, base: number, source: ArtifactDef): number;
+  hitEnemy(enemy: Enemy, base: number, source: AttackSource): number;
   /** 回复主角气血，不能超过当前气血上限。 */
   healPlayer(amount: number): void;
 }

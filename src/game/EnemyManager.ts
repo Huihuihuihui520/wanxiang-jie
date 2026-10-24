@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import type { EnemyDef } from '../data/enemies';
 import { STATUS_COLORS, type StatusParams } from '../data/statuses';
+import { createPoison, resetPoisonState, tickPoison, POISON_V4, type PoisonState } from '../systems/poison';
 import { SpatialGrid } from '../systems/spatialGrid';
 import { createStatusState, isParalyzed, resetStatus, tickStatus, type StatusState } from '../systems/status';
 import { statusTint } from '../systems/statusVisual';
@@ -15,6 +16,8 @@ export interface Enemy {
   hp: number;
   radius: number;
   status: StatusState;
+  /** 毒层（design.md 7.3 节） */
+  poison: PoisonState;
   sprite: Phaser.GameObjects.Image;
   /** 在 active 数组中的下标，用于 O(1) 移除 */
   index: number;
@@ -26,6 +29,8 @@ export class EnemyManager {
   readonly grid: SpatialGrid<Enemy>;
   private readonly free: Enemy[] = [];
   private readonly neighbors: Enemy[] = [];
+  /** 敌人从对象池生成时调用（清空按目标的触发间隔等） */
+  onSpawn: ((enemy: Enemy) => void) | null = null;
 
   constructor(
     scene: Phaser.Scene,
@@ -36,7 +41,7 @@ export class EnemyManager {
     this.grid = new SpatialGrid<Enemy>(cellSize);
     for (let i = 0; i < capacity; i++) {
       const sprite = scene.add.image(0, 0, enemyTextureKey(defaultDef)).setVisible(false).setActive(false).setDepth(10);
-      this.free.push({ id: i, def: defaultDef, x: 0, y: 0, hp: 0, radius: defaultDef.radius, status: createStatusState(), sprite, index: -1 });
+      this.free.push({ id: i, def: defaultDef, x: 0, y: 0, hp: 0, radius: defaultDef.radius, status: createStatusState(), poison: createPoison(), sprite, index: -1 });
     }
   }
 
@@ -58,10 +63,12 @@ export class EnemyManager {
     enemy.radius = def.radius;
     enemy.hp = def.hp * hpMul;
     resetStatus(enemy.status);
+    resetPoisonState(enemy.poison);
     enemy.index = this.active.length;
     enemy.sprite.setTexture(enemyTextureKey(def));
     enemy.sprite.setPosition(x, y).setVisible(true).setActive(true).clearTint();
     this.active.push(enemy);
+    this.onSpawn?.(enemy);
     return true;
   }
 
@@ -89,13 +96,15 @@ export class EnemyManager {
     enemy.y += (dirY / len) * distance;
   }
 
-  /** 结算持续伤害、追踪目标、互相推开、重建网格。onKill 在持续伤害致死时调用 */
-  update(dtMs: number, target: Vec2, statusParams: StatusParams, onKill: (x: number, y: number, def: EnemyDef) => void): void {
+  /** 结算持续伤害、追踪目标、互相推开、重建网格。poisonMul 为毒伤加成倍率；onKill 在持续伤害致死时调用 */
+  update(
+    dtMs: number, target: Vec2, statusParams: StatusParams, poisonMul: number, onKill: (x: number, y: number, def: EnemyDef) => void,
+  ): void {
     const dtSec = dtMs / 1000;
     // 倒序遍历：release 会把末尾元素换到当前位置
     for (let i = this.active.length - 1; i >= 0; i--) {
       const e = this.active[i];
-      const dot = tickStatus(e.status, dtMs, statusParams);
+      const dot = tickStatus(e.status, dtMs, statusParams) + tickPoison(e.poison, dtMs, POISON_V4) * poisonMul;
       if (dot > 0 && this.damage(e, dot, false)) onKill(e.x, e.y, e.def);
     }
     for (const e of this.active) {
@@ -114,7 +123,8 @@ export class EnemyManager {
     this.separate();
     for (const e of this.active) {
       e.sprite.setPosition(e.x, e.y);
-      const tint = statusTint(e.status, STATUS_COLORS);
+      // 麻痹优先于中毒，其余按 statusTint 的顺序
+      const tint = e.status.paralyzeMs <= 0 && e.poison.stacks > 0 ? STATUS_COLORS.poison : statusTint(e.status, STATUS_COLORS);
       if (tint !== null) {
         e.sprite.setTint(tint);
       } else if (e.sprite.isTinted) {

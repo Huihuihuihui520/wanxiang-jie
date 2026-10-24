@@ -1,7 +1,7 @@
 import type Phaser from 'phaser';
 import type { EnemyDef } from '../data/enemies';
 import { PLAYER_BASE } from '../data/player';
-import type { PlayerStats } from '../systems/playerStats';
+import type { PlayerStatsV4 } from '../systems/stats';
 import type { Enemy, EnemyManager } from './EnemyManager';
 
 // 身体接触：敌人碰到主角造成伤害（共用受击无敌时间）；体修的接触伤害反过来伤敌
@@ -14,11 +14,11 @@ export class ContactSystem {
     private readonly enemies: EnemyManager,
   ) {}
 
-  /** 返回主角本帧受到的伤害（已乘受伤倍率），0 表示未受伤 */
+  /** 返回主角本帧受到的伤害（已扣减伤），0 表示未受伤 */
   update(
     dt: number,
     player: Phaser.GameObjects.Image,
-    stats: Readonly<PlayerStats>,
+    stats: Readonly<PlayerStatsV4>,
     onKill: (x: number, y: number, def: EnemyDef) => void,
   ): number {
     const queryRange = PLAYER_BASE.radius + this.enemies.maxRadius;
@@ -35,7 +35,7 @@ export class ContactSystem {
       if (stats.contactDps > 0) {
         const x = e.x;
         const y = e.y;
-        if (this.enemies.damage(e, stats.contactDps * stats.damageMul * dt, false)) onKill(x, y, e.def);
+        if (this.enemies.damage(e, stats.contactDps * (1 + stats.schoolAmp.body) * dt, false)) onKill(x, y, e.def);
       }
     }
     const now = this.scene.time.now;
@@ -43,6 +43,6 @@ export class ContactSystem {
     this.invulnerableUntil = now + PLAYER_BASE.invulnerableMs;
     player.setTint(0xff6666);
     this.scene.time.delayedCall(PLAYER_BASE.invulnerableMs, () => player.clearTint());
-    return contactDamage * stats.damageTakenMul;
+    return contactDamage * (1 - stats.damageReduction);
   }
 }

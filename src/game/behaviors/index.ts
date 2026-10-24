@@ -1,29 +1,26 @@
 import type Phaser from 'phaser';
-import type { ArtifactDef, BehaviorParams } from '../../data/artifacts/types';
-import type { ArtifactBehavior } from './ArtifactBehavior';
-import { ProjectileBehavior } from './ProjectileBehavior';
+import type { AttackParams } from '../../data/types';
+import type { AttackSource } from '../CombatContext';
+import type { AttackBehavior } from './AttackBehavior';
 import { OrbitBehavior } from './OrbitBehavior';
-import { SweepBehavior } from './SweepBehavior';
+import { ProjectileBehavior } from './ProjectileBehavior';
 import { PulseBehavior } from './PulseBehavior';
-import { SwordArrayBehavior } from './SwordArrayBehavior';
-import { QuakeBehavior } from './QuakeBehavior';
+import { SweepBehavior } from './SweepBehavior';
 
-export type { ArtifactBehavior } from './ArtifactBehavior';
+export type { AttackBehavior } from './AttackBehavior';
 
-/** 按参数类型创建法宝行为。新增行为类型时在这里加一个分支 */
-export function createBehavior(scene: Phaser.Scene, def: ArtifactDef, params: BehaviorParams): ArtifactBehavior {
+/** 按参数类型创建攻击行为。新增行为类型时在这里加一个分支；地面区域（zone）在 S3 接入 */
+export function createBehavior(scene: Phaser.Scene, source: AttackSource, params: AttackParams): AttackBehavior {
   switch (params.kind) {
     case 'projectile':
-      return new ProjectileBehavior(def, params);
+      return new ProjectileBehavior(source, params);
     case 'orbit':
-      return new OrbitBehavior(scene, def, params);
+      return new OrbitBehavior(scene, source, params);
     case 'sweep':
-      return new SweepBehavior(scene, def, params);
+      return new SweepBehavior(scene, source, params);
     case 'pulse':
-      return new PulseBehavior(scene, def, params);
-    case 'swordArray':
-      return new SwordArrayBehavior(scene, def, params);
-    case 'quake':
-      return new QuakeBehavior(scene, def, params);
+      return new PulseBehavior(scene, source, params);
+    case 'zone':
+      throw new Error('地面区域行为尚未接入');
   }
 }
