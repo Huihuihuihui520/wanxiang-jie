@@ -32,7 +32,11 @@ describe('数据完整性', () => {
     }
   });
 
-  it('普通法宝 8 级、本命仙器 1 级，且各等级行为类型一致', () => {
+  it('普通法宝 5 级且都有 5 级器灵、本命仙器 1 级且没有器灵，各等级行为类型一致', () => {
+    for (const a of ALL_ARTIFACTS) {
+      if (a.evolved) expect(a.spirit, a.id).toBeUndefined();
+      else expect(a.spirit?.levels.length, a.id).toBe(ARTIFACT_MAX_LEVEL);
+    }
     for (const a of ALL_ARTIFACTS) {
       expect(a.levels.length, a.id).toBe(a.evolved ? 1 : ARTIFACT_MAX_LEVEL);
       expect(new Set(a.levels.map((l) => l.kind)).size, a.id).toBe(1);

@@ -16,6 +16,10 @@ export const ZHENYUE_RULER: ArtifactDef = {
     { kind: 'sweep', damage: 50, cooldownMs: 900, range: 200, arcRad: 2.4, knockback: 80 },
     { arcRad: 2 },
   ),
+  spirit: {
+    name: '重压', desc: '主法宝每次命中附加气血上限比例的伤害',
+    levels: [0.02, 0.03, 0.04, 0.05, 0.06].map((maxHpDamagePct) => ({ maxHpDamagePct })),
+  },
 };
 
 export const XIANGMO_PESTLE: ArtifactDef = {
@@ -30,6 +34,7 @@ export const XIANGMO_PESTLE: ArtifactDef = {
     { kind: 'pulse', damage: 10, cooldownMs: 2000, radius: 130 },
     { kind: 'pulse', damage: 30, cooldownMs: 1300, radius: 210 },
   ),
+  spirit: { name: '广域', desc: '主法宝攻击范围扩大', levels: [0.15, 0.2, 0.25, 0.3, 0.4].map((areaPct) => ({ areaPct })) },
 };
 
 export const HUTONG_RING: ArtifactDef = {
@@ -44,6 +49,10 @@ export const HUTONG_RING: ArtifactDef = {
     { kind: 'orbit', damage: 40, count: 3, radius: 75, angularSpeed: 2.6, hitIntervalMs: 450 },
     { angularSpeed: 2 },
   ),
+  spirit: {
+    name: '反击', desc: '主角受伤时立刻触发一次主法宝',
+    levels: [1500, 1300, 1100, 900, 700].map((counterCooldownMs) => ({ counterCooldownMs })),
+  },
 };
 
 export const HANDI_HAMMER: ArtifactDef = {
@@ -58,6 +67,11 @@ export const HANDI_HAMMER: ArtifactDef = {
     { kind: 'pulse', damage: 26, cooldownMs: 3200, radius: 180 },
     { kind: 'pulse', damage: 70, cooldownMs: 2400, radius: 280 },
   ),
+  spirit: {
+    name: '重炮', desc: '主法宝冷却变长，伤害与范围大幅提高',
+    levels: [[0.6, 0.3], [0.75, 0.4], [0.9, 0.5], [1.05, 0.6], [1.2, 0.8]]
+      .map(([damagePct, areaPct]) => ({ cooldownPct: 0.4, damagePct, areaPct })),
+  },
 };
 
 export const BODY_ARTIFACTS: readonly ArtifactDef[] = [

@@ -20,7 +20,7 @@ export const T1: TechniqueDef = { id: 't1', name: 't1', school: 'general', desc:
 export const T2: TechniqueDef = { id: 't2', name: 't2', school: 'general', desc: '', perLevel: { maxHp: 10 } };
 export const KEY: TechniqueDef = { id: 'key', name: 'key', school: 'sword', desc: '', perLevel: { critChance: 0.05 } };
 
-export const EVOLUTION: EvolutionDef = { base: 'a1', key: 'key', result: 'evo' };
+export const EVOLUTION: EvolutionDef = { base: 'a1', spirit: 'a2', key: 'key', result: 'evo' };
 
 export const CATALOG: ChoiceCatalog = {
   artifacts: { a1: A1, a2: A2, a3: A3, evo: EVO },

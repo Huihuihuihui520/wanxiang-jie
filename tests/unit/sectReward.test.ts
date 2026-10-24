@@ -5,7 +5,7 @@ import { EVOLUTION } from './fixtures';
 
 const reward = Object.freeze({ insights: 2, focusBonus: 6 });
 const ready: Loadout = {
-  artifacts: [{ id: 'a1', level: 8 }], techniques: [{ id: 'key', level: 1 }],
+  artifacts: [{ id: 'a1', level: 8 }, { id: 'a2', level: 1, host: 'a1' }], techniques: [{ id: 'key', level: 1 }],
   artifactSlots: 4, techniqueSlots: 4,
 };
 

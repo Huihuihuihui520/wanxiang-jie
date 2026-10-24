@@ -106,7 +106,7 @@ export class GameScene extends Phaser.Scene {
     this.techniqueDefs = { ...TECHNIQUES, ...Object.fromEntries(INNATE_BLESSINGS.map((b) => [b.id, b])) };
     // 固定按炼气境界的槽位；接入局外境界后改为读取存档
     const slots = getSlotCount('lianqi');
-    this.loadout = createLoadout(slots.artifacts, slots.techniques, STARTING_ARTIFACT_ID);
+    this.loadout = createLoadout(slots.artifacts, slots.techniques, STARTING_ARTIFACT_ID, slots.sockets);
     this.refreshStats();
     this.hp = this.stats.maxHp;
 

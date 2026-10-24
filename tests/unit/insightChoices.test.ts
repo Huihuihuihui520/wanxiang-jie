@@ -63,7 +63,7 @@ describe('顿悟三选一', () => {
 
   it('卡片文字标明新增或等级变化', () => {
     const l = createLoadout(4, 4, 'a1');
-    expect(describeChoice({ type: 'new', kind: 'artifact', id: 'a2' }, l, CATALOG, 30).badge).toBe('新法宝');
+    expect(describeChoice({ type: 'new', kind: 'artifact', id: 'a2' }, l, CATALOG, 30).badge).toBe('新法宝 · 主位');
     expect(describeChoice({ type: 'upgrade', kind: 'artifact', id: 'a1' }, l, CATALOG, 30).badge).toBe('法宝 1→2');
     expect(describeChoice({ type: 'heal' }, l, CATALOG, 30).desc).toBe('回复 30 气血');
   });
@@ -153,3 +153,31 @@ describe('宗门定向顿悟', () => {
       .toEqual(rollChoices(loadout, CATALOG, createRng(13), 3, INSIGHT_WEIGHTS, { school: 'sword', bonus: 0 }));
   });
 });
+
+describe('主辅镶嵌的顿悟', () => {
+  it('主位满但有空辅孔时仍出现新法宝，默认镶入第一个有空辅孔的主法宝', () => {
+    const l: Loadout = { artifacts: [{ id: 'a1', level: 1 }], techniques: [], artifactSlots: 1, techniqueSlots: 0, socketsPerMain: 1 };
+    const keys = listChoices(l, CATALOG).map(key);
+    expect(keys).toContain('new:artifact:a2');
+    const next = applyChoice(l, { type: 'new', kind: 'artifact', id: 'a2' }, CATALOG);
+    expect(next.artifacts).toContainEqual({ id: 'a2', level: 1, host: 'a1' });
+    expect(describeChoice({ type: 'new', kind: 'artifact', id: 'a2' }, l, CATALOG, 30).badge).toBe('新法宝 · 镶入a1');
+  });
+
+  it('主位与辅孔都满时不再出现新法宝；辅孔里的法宝仍可升级', () => {
+    const l: Loadout = {
+      artifacts: [{ id: 'a1', level: 8 }, { id: 'a2', level: 1, host: 'a1' }], techniques: [],
+      artifactSlots: 1, techniqueSlots: 0, socketsPerMain: 1,
+    };
+    expect(listChoices(l, CATALOG).map(key)).toEqual(['upgrade:artifact:a2']);
+    expect(describeChoice({ type: 'upgrade', kind: 'artifact', id: 'a2' }, l, CATALOG, 30).badge).toBe('器灵 1→2');
+  });
+
+  it('有空主位时可指定镶入辅孔', () => {
+    const l = createLoadout(2, 2, 'a1', 1);
+    const next = applyChoice(l, { type: 'new', kind: 'artifact', id: 'a2' }, CATALOG, { host: 'a1' });
+    expect(next.artifacts).toContainEqual({ id: 'a2', level: 1, host: 'a1' });
+    expect(applyChoice(l, { type: 'new', kind: 'artifact', id: 'a2' }, CATALOG).artifacts).toContainEqual({ id: 'a2', level: 1 });
+  });
+});
+
