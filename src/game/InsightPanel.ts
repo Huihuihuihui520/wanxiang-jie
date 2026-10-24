@@ -14,11 +14,13 @@ export interface InsightCard {
   desc: string;
   /** 右上角标签，例如“新法宝”“功法 2→3” */
   badge: string;
+  actions?: { label: string; name: string }[];
 }
 
 /** 面板可选项：自定义标题（如“先天词条”）、重新顿悟按钮 */
 export interface InsightPanelOptions {
   title?: string;
+  back?: () => void;
   reroll?: { rerollsLeft: number; onReroll: () => void };
 }
 
@@ -33,8 +35,8 @@ export class InsightPanel {
   }
 
   /** onPick 收到所选卡片的下标 */
-  open(level: number, cards: readonly InsightCard[], onPick: (index: number) => void, options: InsightPanelOptions = {}): void {
-    const { title: panelTitle, reroll } = options;
+  open(level: number, cards: readonly InsightCard[], onPick: (index: number, actionName: string) => void, options: InsightPanelOptions = {}): void {
+    const { title: panelTitle, reroll, back } = options;
     this.close();
     const s = this.scene;
     const c = s.add.container(0, 0).setScrollFactor(0).setDepth(2000).setName('insight-panel');
@@ -51,10 +53,10 @@ export class InsightPanel {
     cards.forEach((card, index) => {
       const rect = s.add.rectangle(GAME_WIDTH / 2, y, CARD_W, CARD_H, 0x1d2436).setStrokeStyle(3, 0x7ee0a0);
       const title = s.add
-        .text(GAME_WIDTH / 2, y - 30, card.title, { fontSize: '36px', color: '#ffffff', fontFamily: FONT })
+        .text(GAME_WIDTH / 2, y - (card.desc.includes('\n') ? 55 : 30), card.title, { fontSize: card.desc.includes('\n') ? '30px' : '36px', color: '#ffffff', fontFamily: FONT })
         .setOrigin(0.5);
       const desc = s.add
-        .text(GAME_WIDTH / 2, y + 30, card.desc, { fontSize: '26px', color: '#c8d0e8', fontFamily: FONT })
+        .text(GAME_WIDTH / 2, y + (card.desc.includes('\n') ? -2 : 30), card.desc, { fontSize: card.desc.includes('\n') ? '20px' : '26px', color: '#c8d0e8', fontFamily: FONT, align: 'center', wordWrap: { width: CARD_W - 28 } })
         .setOrigin(0.5);
       const badge = s.add
         .text(GAME_WIDTH / 2 + CARD_W / 2 - 14, y - CARD_H / 2 + 10, card.badge, {
@@ -65,12 +67,29 @@ export class InsightPanel {
         .setOrigin(1, 0);
       rect.on('pointerup', () => {
         this.close();
-        onPick(index);
+        onPick(index, card.actions?.[0]?.name ?? '');
       });
       hitAreas.push(rect);
       c.add([rect, title, desc, badge]);
+      const actions = card.actions ?? [];
+      const width = (CARD_W - 32 - Math.max(0, actions.length - 1) * 12) / Math.max(1, actions.length);
+      actions.forEach((action, actionIndex) => {
+        const x = GAME_WIDTH / 2 - CARD_W / 2 + 16 + width / 2 + actionIndex * (width + 12);
+        const button = s.add.rectangle(x, y + 59, width, 36, 0x254c52)
+          .setName(`insight-action-${index}-${action.name}`).setStrokeStyle(1, 0x7ee0a0);
+        const label = s.add.text(x, y + 59, action.label, { fontSize: '22px', color: '#ffffff', fontFamily: FONT }).setOrigin(0.5);
+        button.on('pointerup', () => { this.close(); onPick(index, action.name); });
+        hitAreas.push(button);
+        c.add([button, label]);
+      });
       y += CARD_H + CARD_GAP;
     });
+    if (back) {
+      const button = s.add.rectangle(GAME_WIDTH / 2, 1035, CARD_W, 60, 0x254c52).setName('insight-back');
+      const label = s.add.text(GAME_WIDTH / 2, 1035, '返回', { fontSize: '28px', color: '#ffffff', fontFamily: FONT }).setOrigin(0.5);
+      button.on('pointerup', () => { this.close(); back(); });
+      hitAreas.push(button); c.add([button, label]);
+    }
     if (reroll && reroll.rerollsLeft > 0) {
       const buttonY = GAME_HEIGHT / 2 + totalH / 2 + 110;
       const button = s.add.rectangle(GAME_WIDTH / 2, buttonY, CARD_W, 60, 0x254c52)

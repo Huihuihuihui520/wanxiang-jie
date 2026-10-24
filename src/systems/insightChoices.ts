@@ -93,6 +93,11 @@ export function rollChoices(
   return picked.length > 0 ? picked : [{ type: 'heal' }];
 }
 
+/** 新法宝可选择的主位与辅孔宿主，不修改配装。 */
+export function placementOptions(loadout: Loadout): { main: boolean; hosts: string[] } {
+  return { main: hasFreeSlot(loadout, 'artifact'), hosts: freeSocketHosts(loadout) };
+}
+
 /** 新法宝的默认去处：主位有空放主位，否则镶入第一个有空辅孔的主法宝 */
 export function defaultPlacement(loadout: Loadout): { host?: string } {
   return hasFreeSlot(loadout, 'artifact') ? {} : { host: freeSocketHosts(loadout)[0] };
@@ -131,11 +136,10 @@ export function describeChoice(
     return { title: name, desc, badge: `功法 ${lv}→${lv + 1}` };
   }
   const artifact = catalog.artifacts[choice.id];
-  const spirit = artifact?.spirit ? `器灵【${artifact.spirit.name}】${artifact.spirit.desc}` : '';
+  const spirit = `器灵【${artifact?.spirit?.name ?? '无'}】：${artifact?.spirit?.desc ?? '无器灵效果'}`;
   const owned = loadout.artifacts.find((a) => a.id === choice.id);
   const socketed = choice.type === 'new' ? defaultPlacement(loadout).host !== undefined : owned?.host !== undefined;
-  // 在主位时主要看攻击方式，在辅孔里时主要看器灵效果
-  const desc = socketed ? spirit || (artifact?.desc ?? '') : (artifact?.desc ?? '');
+  const desc = `主位：${artifact?.desc ?? ''}\n${spirit}`;
   if (choice.type === 'new') {
     const host = defaultPlacement(loadout).host;
     return { title: name, desc, badge: host ? `新法宝 · 镶入${catalog.artifacts[host]?.name ?? host}` : '新法宝 · 主位' };
