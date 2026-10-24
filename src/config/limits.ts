@@ -1,6 +1,8 @@
 // 性能上限集中定义（见 docs/design.md 第 12 节），初值需在中端安卓机实测后调整
 
 export const LIMITS = {
+  /** 地图目标与目标罗盘箭头的同时存在上限 */
+  maxMapObjectives: 4,
   /** 掌门预警圈固定容量，超出时丢弃新预警 */
   maxSectTelegraphs: 16,
   /** 雷劫预警与落雷显示的固定对象池容量（S3 元婴雷劫使用） */

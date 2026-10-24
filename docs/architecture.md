@@ -75,6 +75,9 @@
 - 面板只有 2 张卡片时，卡片纵坐标是 580、780，不是 `CARD_Y`（3 张卡片）。
 
 ## 局内终局与宗门
+- `src/game/MapObjectiveSystem.ts`：地图目标的生成、区域显示、计时和奖励接线；规则复用 `src/systems/mapObjectives.ts`，参数在 `MAP_OBJECTIVES`，硬上限为 `LIMITS.maxMapObjectives`。满容量时保留到期条目，腾出位置后继续生成；随机位置距玩家 600～900 像素，在世界内且不与已有区域重叠。
+- 灵脉直接调用 `gainXp`，耗尽后淡出；聚灵阵第 15 杀开启，从下一杀起按击杀时玩家位置增加修为；护宝阵第 20 杀移除并调用一次 `flow.openChest()`，器灵保底留给 S3b。`GameScene` 只接线，局结束与 SHUTDOWN 都清理目标。
+- `src/game/ObjectiveCompass.ts`：独立于宗门罗盘，预建固定数量箭头，复用 `compassArrow`；目标进入完整视野后隐藏箭头，屏幕外箭头避开顶部 HUD。`debugSpawnObjective` 可指定类型和坐标，`debugState().objectives` 返回状态快照。
 - `src/game/RunEnd.ts`：界域主宰（第 15 分钟）、天道清算（第 20 分钟）及横幅预告；规则在 `src/systems/runEnd.ts`。
 - `src/game/ResultOverlay.ts`：身死、通关、清算三种结算，悟道点按 `SETTLEMENT` 计算。
 - `src/game/SectSystem.ts`：宗门战，**冻结**（`GameScene` 中 `SECTS_ENABLED = false`），代码与单元测试保留。
