@@ -25,4 +25,4 @@ M3：心魔劫、宗门战、界域主宰、结算
 
 ## 下一个任务
 M3 后续：宗门战、界域主宰、天道清算、结算（见 GitHub Issues 标签 m3）。
-GameScene 已拆分（#35）：调试入口在 src/game/GameDebug.ts，顿悟与宝箱流程在 src/game/InsightFlow.ts。M3 画面组件（#39）由架构师接入。
+M3 已接入：宗门战（SectSystem）、寻龙罗盘（Compass）、界域主宰与天道清算（RunEnd）、结算界面（ResultOverlay）。下一步 M4：局外境界、经脉图、存档。

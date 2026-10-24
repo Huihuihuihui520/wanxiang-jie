@@ -1,12 +1,14 @@
 import { ARTIFACT_MAX_LEVEL, ARTIFACTS } from '../data/artifacts';
 import { EVOLUTIONS } from '../data/evolutions';
-import { REROLLS_PER_RUN } from '../data/insight';
+import { INSIGHT_WEIGHTS, REROLLS_PER_RUN } from '../data/insight';
 import { FALLBACK_HEAL } from '../data/player';
+import type { SectDef } from '../data/sects';
 import { TECHNIQUE_MAX_LEVEL, TECHNIQUES } from '../data/techniques';
 import { chestReward } from '../systems/chest';
 import { applyEvolution } from '../systems/evolution';
 import { applyChoice, describeChoice, rollChoices, type ChoiceCatalog, type InsightChoice } from '../systems/insightChoices';
 import type { Loadout } from '../systems/loadout';
+import { sectReward } from '../systems/sectReward';
 import type { Rng } from '../systems/rng';
 import type { Banner } from './Banner';
 import type { InsightPanel } from './InsightPanel';
@@ -33,16 +35,23 @@ interface Host {
   setChoosing(value: boolean): void;
 }
 
-/** 顿悟与宝箱奖励流程：待处理的顿悟分为“周天升级”和“宝箱”两种来源，周天优先。 */
+type Source = 'level' | 'chest' | 'sect';
+
+/** 顿悟与奖励流程：待处理的顿悟分为周天升级、宝箱、宗门三种来源，按此顺序处理。 */
 export class InsightFlow {
   private levelInsights = 0;
   private chestInsights = 0;
+  private sectInsights = 0;
+  /** 宗门顿悟偏向该宗门的流派（MVP 只有一个宗门，记录最近一次即可） */
+  private sectFocus: { school: SectDef['school']; bonus: number } | undefined;
   private rerolls = REROLLS_PER_RUN;
+  /** 战斗结算中途产生的奖励（宝箱池满、宗门覆灭）先排队，由场景在本帧战斗之后统一发放 */
+  private readonly queued: Array<SectDef | 'chest'> = [];
 
   constructor(private readonly host: Host) {}
 
   get pending(): number {
-    return this.levelInsights + this.chestInsights;
+    return this.levelInsights + this.chestInsights + this.sectInsights;
   }
 
   get rerollsLeft(): number {
@@ -65,19 +74,48 @@ export class InsightFlow {
     }
   }
 
+  /** 排队一次奖励；进化会替换法宝行为，不能在法宝攻击结算途中执行 */
+  queueReward(reward: SectDef | 'chest'): void {
+    this.queued.push(reward);
+  }
+
+  flushRewards(): void {
+    while (this.queued.length > 0) {
+      const reward = this.queued.shift()!;
+      if (reward === 'chest') this.openChest();
+      else this.openSectReward(reward);
+    }
+  }
+
+  /** 宗门覆灭的奖励：满足条件时进化，否则获得数次偏向该宗门流派的顿悟 */
+  private openSectReward(sect: SectDef): void {
+    const loadout = this.host.loadout;
+    const reward = sectReward(loadout, EVOLUTIONS, ARTIFACT_MAX_LEVEL, sect.reward);
+    if (reward.type === 'evolve') {
+      this.host.changeLoadout(applyEvolution(loadout, reward.evo));
+      this.host.banner.show(`${sect.name}覆灭 · 本命仙器：${ARTIFACTS[reward.evo.result].name}`);
+    } else {
+      this.sectInsights += reward.count;
+      this.sectFocus = { school: sect.school, bonus: reward.focusBonus };
+      this.host.banner.show(`${sect.name}覆灭 · 顿悟 ${reward.count} 次`);
+    }
+  }
+
   /** 打开下一次顿悟面板 */
   open(): void {
     const { host } = this;
     host.setChoosing(true);
-    const fromLevel = this.levelInsights > 0;
+    const source: Source = this.levelInsights > 0 ? 'level' : this.chestInsights > 0 ? 'chest' : 'sect';
+    const fromLevel = source === 'level';
     const loadout = host.loadout;
-    const choices = rollChoices(loadout, CATALOG, host.rng, 3);
+    const focus = source === 'sect' ? this.sectFocus : undefined;
+    const choices = rollChoices(loadout, CATALOG, host.rng, 3, INSIGHT_WEIGHTS, focus);
     const cards = choices.map((c) => describeChoice(c, loadout, CATALOG, FALLBACK_HEAL));
     const level = Math.max(1, host.cultivation.level - this.levelInsights + 1);
     // 只剩吐纳兜底时，重新顿悟结果不会变化，不显示按钮
     const onlyHeal = choices.every((c) => c.type === 'heal');
-    host.insightPanel.open(level, cards, (index) => this.pick(choices[index], fromLevel), {
-      title: fromLevel ? undefined : '宝箱 · 顿悟',
+    host.insightPanel.open(level, cards, (index) => this.pick(choices[index], source), {
+      title: fromLevel ? undefined : source === 'chest' ? '宝箱 · 顿悟' : '宗门 · 顿悟',
       reroll: onlyHeal ? undefined : {
         rerollsLeft: this.rerolls,
         onReroll: () => {
@@ -89,9 +127,10 @@ export class InsightFlow {
     });
   }
 
-  private pick(choice: InsightChoice, fromLevel: boolean): void {
-    if (fromLevel) this.levelInsights -= 1;
-    else this.chestInsights -= 1;
+  private pick(choice: InsightChoice, source: Source): void {
+    if (source === 'level') this.levelInsights -= 1;
+    else if (source === 'chest') this.chestInsights -= 1;
+    else this.sectInsights -= 1;
     if (choice.type === 'heal') this.host.healPlayer(FALLBACK_HEAL);
     else this.host.changeLoadout(applyChoice(this.host.loadout, choice, CATALOG));
     this.host.setChoosing(false);

@@ -87,3 +87,10 @@
 - 规则函数不得读取全局状态或调用 `Math.random`，随机数通过 `Rng` 参数传入。
 - 对象池：投射物共用 `ProjectileManager`；新的持续性显示对象自行建池，容量写入 `limits.ts`。
 - 显示对象只用代码绘制的占位图形（`src/game/textures.ts`）。
+
+## 局内终局与宗门（M3）
+- `src/game/SectSystem.ts`：宗门破阵、护法、掌门与预警圈；规则在 `src/systems/sect.ts`、`src/systems/masterSkills.ts`。
+- `src/game/RunEnd.ts`：界域主宰（第 15 分钟）、天道清算（第 20 分钟）及横幅预告；规则在 `src/systems/runEnd.ts`。
+- `src/game/ResultOverlay.ts`：身死、通关、清算三种结算，悟道点按 `SETTLEMENT` 计算。
+- 击杀回调 `GameScene.onEnemyKilled` 同步通知宗门与终局系统。宗门奖励、宝箱池满时的宝箱奖励会先进入 `InsightFlow` 的队列，由场景在本帧战斗结束后统一发放，因为进化会替换法宝行为。
+

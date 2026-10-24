@@ -61,6 +61,9 @@ export class TribulationSystem {
 
   get owned(): readonly OwnedItem[] { return this.ownedItems; }
 
+  /** 已撑过的心魔劫次数（结算用） */
+  get passed(): number { return this.completed.size; }
+
   get state(): { index: number; remainingMs: number } | null {
     return this.current ? { ...this.current } : null;
   }

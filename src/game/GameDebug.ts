@@ -12,9 +12,12 @@ import type { ArtifactSystem } from './ArtifactSystem';
 import type { ChestManager } from './ChestManager';
 import type { EnemyManager } from './EnemyManager';
 import type { InsightFlow } from './InsightFlow';
+import type { RunEnd } from './RunEnd';
+import type { SectSystem, SectView } from './SectSystem';
 import type { TribulationSystem } from './TribulationSystem';
 
-export type Mode = 'play' | 'insight' | 'dead';
+/** ended：斩灭界域主宰或天道清算后结束 */
+export type Mode = 'play' | 'insight' | 'dead' | 'ended';
 
 export interface DebugState {
   x: number;
@@ -29,6 +32,9 @@ export interface DebugState {
   rerolls: number;
   loadout: Loadout;
   tribulation: { index: number; remainingMs: number } | null;
+  sects: SectView[];
+  sectsCleared: number;
+  runEnd: { lordSpawned: boolean; lordKilled: boolean };
 }
 
 /** 调试入口需要读写的场景成员 */
@@ -39,6 +45,9 @@ interface Host {
   readonly artifacts: ArtifactSystem;
   readonly flow: InsightFlow;
   readonly tribulation?: TribulationSystem;
+  readonly sects: SectSystem;
+  readonly runEnd: RunEnd;
+  readonly sectsCleared: number;
   readonly techniqueDefs: Record<string, TechniqueDef>;
   readonly cultivation: CultivationState;
   readonly elapsedMs: number;
@@ -71,6 +80,9 @@ export class GameDebug {
       rerolls: s.flow.rerollsLeft,
       loadout: s.loadout,
       tribulation: s.tribulation?.state ?? null,
+      sects: s.sects.state,
+      sectsCleared: s.sectsCleared,
+      runEnd: s.runEnd.state,
     };
   }
 
@@ -103,6 +115,8 @@ export class GameDebug {
       const { x, y, def } = enemy;
       if (s.enemies.damage(enemy, enemy.hp)) s.onEnemyKilled(x, y, def, null);
     }
+    // 不在法宝结算途中，可以立即发放排队的奖励（场景暂停时也生效）
+    s.flow.flushRewards();
   }
 
   openChests(): void {
