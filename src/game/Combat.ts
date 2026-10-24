@@ -4,6 +4,7 @@ import { STATUS_PARAMS } from '../data/statuses';
 import { SUB_POISON_SOURCE } from '../data/techniques';
 import type { School } from '../data/types';
 import { attackBase, resolveHitV4 } from '../systems/damage';
+import { executeBonus, shouldExecute } from '../systems/branchRules';
 import { applyDebuff, damageTakenMultiplier, rankOf } from '../systems/debuffs';
 import { applyPoison, POISON_V4 } from '../systems/poison';
 import { createTargetGates, passTargetGate, type TargetGates } from '../systems/rateLimit';
@@ -26,10 +27,13 @@ export interface CombatHooks {
   healPlayer(amount: number): void;
   /** 敌人死亡：修为、掉落等处理 */
   onKill(x: number, y: number, def: EnemyDef): void;
+  onCrit?(): void;
+  onTechniqueKill?(source: AttackSource): void;
 }
 
 // CombatContext 的实现：统一的伤害结算入口（design.md 7.1、7.2 节）
 export class Combat implements CombatContext {
+  readonly movement = { x: 0, y: 0 };
   /** 按目标的触发间隔；敌人从对象池重新生成时清空（见 GameScene） */
   readonly gates: TargetGates = createTargetGates();
 
@@ -67,10 +71,14 @@ export class Combat implements CombatContext {
     const main = this.hooks.getMain();
     const raw = source.fromTrigger ? base : attackBase(base, source.school, source.hpDamagePct, stats);
     const hit = resolveHitV4(
-      { base: raw, school: source.school, source: source.source, main, armorBroken: isArmorBroken(enemy.status) }, stats, this.rng,
+      { base: raw, school: source.school, source: source.fromTrigger ? 'trigger' : source.source, main, armorBroken: isArmorBroken(enemy.status) }, stats, this.rng,
     );
-    const damage = hit.damage * damageTakenMultiplier(enemy.debuffs);
-    if (source.debuff) applyDebuff(enemy.debuffs, source.debuff, rankOf(enemy.def));
+    const rank = rankOf(enemy.def);
+    let damage = hit.damage * damageTakenMultiplier(enemy.debuffs);
+    // 金丹·斩首：对精英、首领的额外伤害（普通敌人的处决在扣血之后判定）
+    const execute = source.fromTrigger ? undefined : source.execute;
+    if (execute) damage += executeBonus(rank, enemy.hp, enemy.maxHp, damage, execute);
+    if (source.debuff) applyDebuff(enemy.debuffs, source.debuff, rank);
     // 先施加状态与毒再扣血：本次命中施加的破甲从下一次命中开始生效
     for (const apply of source.onHit ?? []) {
       if (this.rng() < apply.chance) applyStatus(enemy.status, apply, STATUS_PARAMS);
@@ -84,9 +92,16 @@ export class Combat implements CombatContext {
       && passTargetGate(this.gates, enemy.id, 'sub_poison', this.hooks.now(), sub.perTargetIntervalMs)) {
       applyPoison(enemy.poison, sub.stacks, SUB_POISON_SOURCE, POISON_V4, stats.poisonDurationBonusMs);
     }
-    const actual = Math.min(Math.max(0, enemy.hp), damage);
+    const before = Math.max(0, enemy.hp);
     const { x, y, def } = enemy;
-    if (this.enemies.damage(enemy, damage)) this.hooks.onKill(x, y, def);
+    const killed = this.enemies.damage(enemy, damage)
+      || (!!execute && shouldExecute(rank, enemy.hp, enemy.maxHp, execute) && this.enemies.damage(enemy, enemy.hp));
+    const actual = killed ? before : Math.min(before, damage);
+    if (actual > 0 && !source.fromTrigger && source.source === 'direct') {
+      if (hit.crit) this.hooks.onCrit?.();
+      if (killed) this.hooks.onTechniqueKill?.(source);
+    }
+    if (killed) this.hooks.onKill(x, y, def);
     return actual;
   }
 }

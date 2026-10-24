@@ -1,4 +1,5 @@
 import type Phaser from 'phaser';
+import type { ExecuteParams } from '../systems/branchRules';
 import type { DamageSource, DebuffApply, School, StatusApply } from '../data/types';
 import type { Rng } from '../systems/rng';
 import type { PlayerStatsV4 } from '../systems/stats';
@@ -25,6 +26,8 @@ export interface AttackSource {
   onHit?: readonly StatusApply[];
   /** 命中时施加的减益 */
   debuff?: DebuffApply;
+  /** 金丹·斩首：处决普通敌人、对精英与首领额外伤害 */
+  execute?: ExecuteParams;
   /** 由触发效果产生：不再触发副修附加效果，也不再吃气血系数 */
   fromTrigger?: boolean;
 }
@@ -37,6 +40,8 @@ export interface CombatContext {
   readonly scene: Phaser.Scene;
   /** 主角当前位置（只读，勿修改） */
   readonly player: Readonly<Vec2>;
+  /** 本帧实际位移（碰到边界时为 0），不用摇杆意图代替 */
+  readonly movement: Readonly<Vec2>;
   readonly stats: Readonly<PlayerStatsV4>;
   readonly enemies: EnemyManager;
   readonly projectiles: ProjectileManager;

@@ -74,6 +74,12 @@ export const ENEMY_HEART_DEMON: EnemyDef = {
   radius: 22, xpValue: 5, color: 0x9b30ff,
 };
 
+/** 心魔幻影：元婴雷劫期间补充，不给修为、不掉落（design.md 6.2 节）；气血按生成时的刷怪倍率 */
+export const ENEMY_DEMON_PHANTOM: EnemyDef = {
+  id: 'demon_phantom', name: '心魔幻影', hp: 20, speed: 115, contactDamage: 9,
+  radius: 18, xpValue: 0, color: 0x9b30ff,
+};
+
 /** 宗门战专用敌人：不进普通刷怪表，不掉宝箱。掌门与主宰生成倍率固定为 1。 */
 export const ENEMY_SECT_GUARDIAN: EnemyDef = {
   id: 'sect_guardian', name: '青霄护法', hp: 40, speed: 120, contactDamage: 10,
@@ -120,6 +126,7 @@ export const ALL_ENEMIES: readonly EnemyDef[] = [
   ENEMY_ARMORED,
   ENEMY_ELITE,
   ENEMY_HEART_DEMON,
+  ENEMY_DEMON_PHANTOM,
   ENEMY_SECT_GUARDIAN,
   ENEMY_QINGXIAO_MASTER,
   ENEMY_DOMAIN_LORD,

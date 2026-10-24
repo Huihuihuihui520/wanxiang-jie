@@ -31,14 +31,14 @@ export class RunEnd {
     return { lordSpawned: this.lordSpawned, lordKilled: this.lordKilled };
   }
 
-  /** 每帧调用；返回本局结束方式，未结束时返回 null。 */
-  update(elapsedMs: number, player: Readonly<Vec2>): RunOutcome | null {
+  /** 每帧调用；返回本局结束方式，未结束时返回 null。渡劫中到达计划时间时，界域主宰等雷劫结束再出现 */
+  update(elapsedMs: number, player: Readonly<Vec2>, tribulationActive = false): RunOutcome | null {
     const warning = upcomingWarning(this.prevMs, elapsedMs);
     this.prevMs = elapsedMs;
     if (warning === 'domainLord') this.banner.show(`界域主宰将在 ${DOMAIN_LORD.warnBeforeMs / 1000} 秒后降临`);
     if (warning === 'reckoning') this.banner.show(`天道清算将在 ${RECKONING.warnBeforeMs / 1000} 秒后降临`);
     // 敌人池满时不标记已生成，下一帧重试
-    if (domainLordDue(elapsedMs, this.lordSpawned) && this.spawnLord(player)) {
+    if (!tribulationActive && domainLordDue(elapsedMs, this.lordSpawned) && this.spawnLord(player)) {
       this.lordSpawned = true;
       this.banner.show('界域主宰降临！击杀即可通关');
     }

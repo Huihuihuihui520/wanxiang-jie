@@ -1,6 +1,12 @@
 import type Phaser from 'phaser';
+import { LIMITS } from '../../config/limits';
+import { BRANCH_PARAMS } from '../../data/branches';
 import type { AttackParams, ZoneParams } from '../../data/types';
+import type { AttackExtras } from '../../systems/attackParams';
+import { contagionTargets } from '../../systems/branchRules';
 import { densestPoint, inCircle } from '../../systems/geometry';
+import { applyPoison, POISON_V4 } from '../../systems/poison';
+import { consumeBudget, createBudget } from '../../systems/rateLimit';
 import { findNearest } from '../../systems/targeting';
 import { advanceTrail, type TrailState } from '../../systems/trail';
 import type { AttackSource, CombatContext } from '../CombatContext';
@@ -10,6 +16,7 @@ import type { AttackBehavior } from './AttackBehavior';
 
 const RETARGET_MS = 100;
 const DEFAULT_SEARCH = 400;
+const CONTAGION = BRANCH_PARAMS.poison_contagion;
 
 // 地面区域行为：定时在指定位置生成区域，区域内按间隔结算；可附带移动毒径。
 // 同一敌人从本功法受影响的间隔为 tickMs（多块区域重叠不叠加）
@@ -23,15 +30,24 @@ export class ZoneBehavior implements AttackBehavior {
   private lastX = NaN;
   private lastY = NaN;
   private readonly nearby: Enemy[] = [];
+  private readonly neighbors: Enemy[] = [];
+  /** 金丹·传染：null 表示没有该分支 */
+  private contagion: AttackExtras['contagion'] = null;
+  private readonly spreadBudget = createBudget();
+  private readonly ringBudget = createBudget();
+  /** 满层毒环：触发伤害，不再叠毒 */
+  private ring!: AttackSource;
 
-  constructor(scene: Phaser.Scene, private readonly def: AttackSource, params: AttackParams) {
+  constructor(scene: Phaser.Scene, private readonly def: AttackSource, params: AttackParams, extras?: AttackExtras) {
     this.pool = zonePoolOf(scene);
-    this.configure(params);
+    this.configure(params, extras);
   }
 
-  configure(params: AttackParams): void {
+  configure(params: AttackParams, extras?: AttackExtras): void {
     if (params.kind !== 'zone') throw new Error(`参数类型不匹配: ${params.kind}`);
     this.params = params;
+    this.contagion = extras?.contagion ?? null;
+    this.ring = { ...this.def, id: `${this.def.id}:ring`, fromTrigger: true, poisonStacks: 0, debuff: undefined };
   }
 
   advance(ms: number): void {
@@ -51,6 +67,7 @@ export class ZoneBehavior implements AttackBehavior {
     if (this.timerMs <= 0) this.timerMs = this.spawnCloud(ctx, now) ? p.cooldownMs : RETARGET_MS;
     this.tickAll(this.clouds, ctx, now, true);
     this.tickAll(this.trail, ctx, now, false);
+    if (this.contagion) this.emitRings(ctx);
   }
 
   private updateTrail(ctx: CombatContext, now: number): void {
@@ -116,8 +133,42 @@ export class ZoneBehavior implements AttackBehavior {
     ctx.enemies.grid.queryRadius(zone.x, zone.y, zone.radius + ctx.enemies.maxRadius, this.nearby);
     for (const enemy of this.nearby) {
       if (!ctx.enemies.isAlive(enemy) || !inCircle(zone.x, zone.y, zone.radius, enemy.x, enemy.y, enemy.radius)) continue;
+      if (this.contagion) this.spread(enemy, ctx);
       if (!ctx.passGate(enemy.id, this.def.id, this.params.tickMs)) continue;
       ctx.hitEnemy(enemy, damage, this.def);
+    }
+  }
+
+  /** 传染：区域内的染毒敌人把毒层传给附近毒层更少的敌人（同一传染源有间隔，全场每秒有上限） */
+  private spread(source: Enemy, ctx: CombatContext): void {
+    if (source.poison.stacks <= 0 || !ctx.passGate(source.id, 'contagion', CONTAGION.intervalMs)) return;
+    const range = this.contagion!.nascent ? CONTAGION.nascentRange : CONTAGION.range;
+    const stacks = this.contagion!.nascent ? CONTAGION.nascentStacks : CONTAGION.stacks;
+    ctx.enemies.grid.queryRadius(source.x, source.y, range, this.neighbors);
+    const candidates = this.neighbors.filter((e) => e !== source && ctx.enemies.isAlive(e))
+      .map((e) => ({ id: e.id, stacks: e.poison.stacks, dist: Math.hypot(e.x - source.x, e.y - source.y), enemy: e }));
+    const ids = contagionTargets(source.poison.stacks, candidates, range, CONTAGION.maxTargets);
+    for (const id of ids) {
+      if (!consumeBudget(this.spreadBudget, ctx.nowMs, LIMITS.maxContagionPerSec)) return;
+      const target = candidates.find((c) => c.id === id)!.enemy;
+      applyPoison(target.poison, stacks, this.def.poisonSource, POISON_V4, ctx.stats.poisonDurationBonusMs);
+    }
+  }
+
+  /** 满层敌人定时向周围散发毒环（触发伤害；全场每秒有上限） */
+  private emitRings(ctx: CombatContext): void {
+    const interval = this.contagion!.nascent ? CONTAGION.nascentRingIntervalMs : CONTAGION.ringIntervalMs;
+    // 先取出满层敌人：结算伤害会回收死亡的敌人并改动 active 数组
+    const full = ctx.enemies.active.filter((e) => e.poison.stacks >= POISON_V4.maxStacks);
+    for (const source of full) {
+      if (!ctx.enemies.isAlive(source) || !ctx.passGate(source.id, 'contagion_ring', interval)) continue;
+      if (!consumeBudget(this.ringBudget, ctx.nowMs, CONTAGION.ringPerSec)) return;
+      const { x, y } = source;
+      ctx.enemies.grid.queryRadius(x, y, CONTAGION.ringRadius + ctx.enemies.maxRadius, this.neighbors);
+      for (const enemy of [...this.neighbors]) {
+        if (enemy === source || !ctx.enemies.isAlive(enemy) || !inCircle(x, y, CONTAGION.ringRadius, enemy.x, enemy.y, enemy.radius)) continue;
+        ctx.hitEnemy(enemy, CONTAGION.ringDamage, this.ring);
+      }
     }
   }
 

@@ -1,4 +1,5 @@
 import type Phaser from 'phaser';
+import { BRANCH_PARAMS } from '../../data/branches';
 import type { AttackParams, SweepParams } from '../../data/types';
 import { attackBase } from '../../systems/damage';
 import { applyDebuff, rankOf } from '../../systems/debuffs';
@@ -7,12 +8,31 @@ import { findNearest } from '../../systems/targeting';
 import type { AttackExtras } from '../../systems/attackParams';
 import type { AttackSource, CombatContext } from '../CombatContext';
 import type { Enemy } from '../EnemyManager';
+import { zonePoolOf, type Zone, type ZonePool } from '../ZonePool';
 import type { AttackBehavior } from './AttackBehavior';
 
 const RETARGET_MS = 100;
 const DOUBLE_SWING_RAD = Math.PI / 4;
 const BOSS_KNOCKBACK_SLOW = { slowPct: 0.2, slowMs: 500 } as const;
 const FADE_MS = 200;
+const AFTERSHOCK = BRANCH_PARAMS.body_aftershock;
+/** 裂地减速带的结算间隔与每次施加的减速时长 */
+const BELT_TICK_MS = 250;
+const BELT_SLOW = { slowPct: AFTERSHOCK.slowPct, slowMs: 400 } as const;
+
+/** 一次挥击的扇形范围（余震按原扇形再判定） */
+interface Strike {
+  x: number;
+  y: number;
+  angles: number[];
+  range: number;
+  arcRad: number;
+  atMs: number;
+}
+
+interface Belt extends Strike {
+  zone: Zone;
+}
 
 export class SweepBehavior implements AttackBehavior {
   private params!: SweepParams;
@@ -25,12 +45,17 @@ export class SweepBehavior implements AttackBehavior {
   private readonly bumped = new Set<number>();
   /** 碰撞伤害的来源：触发伤害，不吃气血系数、不再触发其他效果 */
   private collision!: AttackSource;
+  /** 金丹·余震：待结算的余震与已留下的裂地减速带（各自不超过 AFTERSHOCK.maxActive） */
+  private readonly shocks: Strike[] = [];
+  private readonly belts: Belt[] = [];
+  private readonly pool: ZonePool;
   // 每个行为仅持有一个 Graphics，释放时清空并重画。
   private readonly graphics: Phaser.GameObjects.Graphics;
 
   constructor(scene: Phaser.Scene, private readonly def: AttackSource, params: AttackParams, extras: AttackExtras) {
     this.configure(params, extras);
     this.graphics = scene.add.graphics().setDepth(20).setVisible(false);
+    this.pool = zonePoolOf(scene);
   }
 
   configure(params: AttackParams, extras: AttackExtras): void {
@@ -47,6 +72,7 @@ export class SweepBehavior implements AttackBehavior {
   update(dtMs: number, ctx: CombatContext): void {
     this.fadeMs = Math.max(0, this.fadeMs - dtMs);
     this.graphics.setAlpha(0.35 * this.fadeMs / FADE_MS).setVisible(this.fadeMs > 0);
+    this.updateAftershocks(ctx);
     this.timerMs -= dtMs;
     if (this.timerMs > 0) return;
     const p = this.params;
@@ -91,6 +117,54 @@ export class SweepBehavior implements AttackBehavior {
     }
     this.fadeMs = FADE_MS;
     this.timerMs = p.cooldownMs;
+    if (this.extras.aftershock && this.shocks.length < AFTERSHOCK.maxActive) {
+      this.shocks.push({ x, y, angles, range, arcRad: p.arcRad, atMs: ctx.nowMs + AFTERSHOCK.delayMs });
+    }
+  }
+
+  /** 余震：到时在原扇形内再结算一次（不击退），并留下裂地减速带 */
+  private updateAftershocks(ctx: CombatContext): void {
+    const now = ctx.nowMs;
+    while (this.shocks.length > 0 && this.shocks[0].atMs <= now) {
+      const shock = this.shocks.shift()!;
+      // 余震按拳罡完整伤害（含气血系数）的比例结算
+      const source = { ...this.def, hpDamagePct: this.def.hpDamagePct * AFTERSHOCK.damageMul };
+      this.forEachInside(shock, ctx, (enemy) => ctx.hitEnemy(enemy, this.params.damage * AFTERSHOCK.damageMul, source));
+      if (this.belts.length >= AFTERSHOCK.maxActive) this.pool.release(this.belts.shift()!.zone);
+      const zone = this.pool.acquire();
+      if (!zone) continue;
+      Object.assign(zone, { x: shock.x, y: shock.y, radius: shock.range, expiresAt: now + AFTERSHOCK.slowZoneMs, nextTickAt: now });
+      const g = zone.graphics.clear().setPosition(shock.x, shock.y).setVisible(true).setScale(1);
+      for (const angle of shock.angles) {
+        g.fillStyle(0x8d6e63, 0.3).beginPath().moveTo(0, 0);
+        g.arc(0, 0, shock.range, angle - shock.arcRad / 2, angle + shock.arcRad / 2).closePath().fillPath();
+      }
+      this.belts.push({ ...shock, zone });
+    }
+    for (let i = this.belts.length - 1; i >= 0; i--) {
+      const belt = this.belts[i];
+      if (now >= belt.zone.expiresAt) {
+        this.pool.release(belt.zone);
+        this.belts.splice(i, 1);
+      } else if (now >= belt.zone.nextTickAt) {
+        belt.zone.nextTickAt = now + BELT_TICK_MS;
+        this.forEachInside(belt, ctx, (enemy) => applyDebuff(enemy.debuffs, BELT_SLOW, rankOf(enemy.def)));
+      }
+    }
+  }
+
+  private forEachInside(strike: Strike, ctx: CombatContext, fn: (enemy: Enemy) => void): void {
+    ctx.enemies.grid.queryRadius(strike.x, strike.y, strike.range + ctx.enemies.maxRadius, this.contacts);
+    for (const enemy of this.contacts) {
+      if (!ctx.enemies.isAlive(enemy)) continue;
+      const inside = strike.angles.some((a) => inSector(strike.x, strike.y, a, strike.arcRad, strike.range, enemy.x, enemy.y, enemy.radius));
+      if (inside) fn(enemy);
+    }
+  }
+
+  /** 余震与减速带数量（e2e 读取） */
+  get aftershockCounts(): { pending: number; belts: number } {
+    return { pending: this.shocks.length, belts: this.belts.length };
   }
 
   /** 被击退的敌人撞到附近的敌人：对后者造成碰撞伤害（触发），每个敌人每次出手最多吃一次，不连锁 */
@@ -105,6 +179,9 @@ export class SweepBehavior implements AttackBehavior {
   }
 
   destroy(): void {
+    for (const belt of this.belts) this.pool.release(belt.zone);
+    this.belts.length = 0;
+    this.shocks.length = 0;
     this.graphics.destroy();
     this.nearby.length = 0;
   }

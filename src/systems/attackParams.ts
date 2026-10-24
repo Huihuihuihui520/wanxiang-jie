@@ -12,7 +12,7 @@ export interface AttackExtras {
   bounceDamageMul: number;
   /** 弹射的搜索半径 */
   bounceRange: number;
-  /** 斩杀线（普通敌人气血比例），0 表示无；运行时规则随 S3b 接入 */
+  /** 斩首的处决线（普通敌人气血比例），0 表示无；额外伤害参数见 BRANCH_PARAMS.sword_execute */
   executePct: number;
   /** 逆鳞：受击时重放本攻击的间隔；null 表示无 */
   counterIntervalMs: number | null;
@@ -20,6 +20,10 @@ export interface AttackExtras {
   returnDamageMul: number;
   /** 分光作用于挥击：左右各挥一次（夹角 45°） */
   doubleSwing: boolean;
+  /** 金丹·余震：挥击后原地再爆一次并留下减速带 */
+  aftershock: boolean;
+  /** 金丹·传染：区域内的染毒敌人传毒；null 表示无，nascent 为元婴强化 */
+  contagion: { nascent: boolean } | null;
 }
 
 export interface EffectiveAttack {
@@ -40,7 +44,7 @@ export interface AttackOptions {
 function emptyExtras(): AttackExtras {
   return {
     bounces: 0, bounceDamageMul: 1, bounceRange: 150, executePct: 0, counterIntervalMs: null,
-    returnDamageMul: 0, doubleSwing: false,
+    returnDamageMul: 0, doubleSwing: false, aftershock: false, contagion: null,
   };
 }
 
@@ -114,6 +118,8 @@ function applyBranch(p: AttackParams, x: AttackExtras, branch: string, nascent: 
     x.executePct = b.executePct;
     return { ...p, cooldownMs: p.cooldownMs * b.cooldownMul };
   }
+  if (branch === 'body_aftershock' && p.kind === 'sweep') x.aftershock = true;
+  if (branch === 'poison_contagion' && p.kind === 'zone') x.contagion = { nascent };
   if (branch === 'sword_chain') {
     const b = BRANCH_PARAMS.sword_chain;
     x.bounces += nascent ? b.nascentBounces : b.bounces;

@@ -42,7 +42,7 @@ export const SP_COUNTER = spirit('counter', { compat: ['missile', 'area'], rule:
 export const SP_RETURN = spirit('return', { rule: { kind: 'returning', damageMul: 0.6 } });
 
 function treasure(id: string, school: TreasureDef['school'], tier: TreasureDef['tier']): TreasureDef {
-  return { id, name: id, school, tier, desc: '' };
+  return { id, name: id, school, tier, desc: '', innate: { name: 'test', desc: '' } };
 }
 
 export const TR_SWORD_FAN = treasure('sword_fan', 'sword', 'fan');

@@ -13,6 +13,8 @@ export class Hud {
   private readonly levelText: Phaser.GameObjects.Text;
   private readonly timeText: Phaser.GameObjects.Text;
   private readonly killText: Phaser.GameObjects.Text;
+  /** 构筑栏下方右侧：回血丹余量、渡劫剩余时间 */
+  private readonly statusText: Phaser.GameObjects.Text;
 
   constructor(scene: Phaser.Scene) {
     const objs: Array<Phaser.GameObjects.Rectangle | Phaser.GameObjects.Text> = [];
@@ -26,7 +28,10 @@ export class Hud {
     this.killText = scene.add
       .text(GAME_WIDTH - BAR_X, 76, '', { fontSize: '24px', color: '#c8d0e8', fontFamily: FONT })
       .setOrigin(1, 0);
-    objs.push(this.hpFill, this.hpText, this.xpFill, this.levelText, this.timeText, this.killText);
+    this.statusText = scene.add
+      .text(GAME_WIDTH - BAR_X, 236, '', { fontSize: '22px', color: '#e1d5ff', fontFamily: FONT, align: 'right' })
+      .setOrigin(1, 0).setName('hud-status');
+    objs.push(this.hpFill, this.hpText, this.xpFill, this.levelText, this.timeText, this.killText, this.statusText);
     for (const o of objs) o.setScrollFactor(0).setDepth(900);
   }
 
@@ -38,6 +43,10 @@ export class Hud {
     this.levelText.setText(label);
     this.timeText.setText(formatTime(elapsedMs));
     this.killText.setText(`斩 ${kills}`);
+  }
+
+  setStatus(text: string): void {
+    if (this.statusText.text !== text) this.statusText.setText(text);
   }
 }
 

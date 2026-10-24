@@ -34,7 +34,7 @@ export class ContactSystem {
       // 多只敌人同时接触时，以最高接触伤害结算一次，继续共用受击无敌时间。
       // 减益与毒修路线（染毒敌人）降低该敌人的接触伤害
       const cut = e.poison.stacks > 0 ? stats.poisonedContactCutPct : 0;
-      contactDamage = Math.max(contactDamage, e.def.contactDamage * contactMultiplier(e.debuffs, cut));
+      contactDamage = Math.max(contactDamage, e.def.contactDamage * e.contactMul * contactMultiplier(e.debuffs, cut));
       if (stats.contactDps > 0) {
         const x = e.x;
         const y = e.y;

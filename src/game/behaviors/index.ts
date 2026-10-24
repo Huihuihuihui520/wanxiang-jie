@@ -24,7 +24,7 @@ export function createBehavior(scene: Phaser.Scene, source: AttackSource, params
     case 'pulse':
       return new PulseBehavior(scene, source, params);
     case 'zone':
-      return new ZoneBehavior(scene, source, params);
+      return new ZoneBehavior(scene, source, params, extras);
     case 'aura':
       return new AuraBehavior(scene, source, params);
   }
