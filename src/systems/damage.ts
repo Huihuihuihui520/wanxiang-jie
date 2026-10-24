@@ -3,7 +3,7 @@ import type { Rng } from './rng';
 import type { PlayerStatsV4 } from './stats';
 
 // v4 伤害结算（design.md 7.1 节）：没有自动状态联动
-// 直接伤害 = 基础 ×（1 + 法宝本系增幅）×（1 + 主修直接增幅，仅主修流派的直接攻击）× 暴击
+// 直接伤害 = 基础 ×（1 + 法宝本系增幅）× 境界伤害 ×（1 + 主修直接增幅，仅主修流派的直接攻击）× 暴击
 // 同一段伤害只乘来源功法所属流派的一件法宝倍率
 
 export interface HitInputV4 {
@@ -30,7 +30,7 @@ export function attackBase(damage: number, school: School, ownHpPct: number, sta
 }
 
 export function resolveHitV4(input: HitInputV4, stats: Readonly<PlayerStatsV4>, rng: Rng): HitResultV4 {
-  let damage = input.base * (1 + stats.schoolAmp[input.school]);
+  let damage = input.base * (1 + stats.schoolAmp[input.school]) * stats.levelDamageMul;
   let crit = false;
   if (input.source === 'direct') {
     if (input.school === input.main) damage *= 1 + stats.directDamagePct;

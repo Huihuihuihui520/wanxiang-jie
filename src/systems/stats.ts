@@ -1,3 +1,4 @@
+import { LEVEL_DAMAGE_PCT } from '../data/player';
 import type { RealmV4 } from '../data/progression';
 import { BASE_REGEN_PER_SEC, MAIN_ROUTE_STATS, realmIndex, SUB_EFFECTS, SUB_ROUTE_RATIO, type RouteStat } from '../data/routes';
 import { TIER_PARAMS } from '../data/treasures';
@@ -56,6 +57,8 @@ export interface PlayerStatsV4 {
   regenPerSec: number;
   /** 染毒敌人对主角的接触伤害降低比例（毒修路线） */
   poisonedContactCutPct: number;
+  /** 境界伤害倍率：按总等级，作用于主角造成的全部伤害 */
+  levelDamageMul: number;
   /** 各流派法宝增幅：只作用于该流派功法的伤害 */
   schoolAmp: Readonly<Record<School, number>>;
   /** 受击反震来源 */
@@ -85,7 +88,8 @@ export function routeStat(build: Build, realm: RealmV4, stat: RouteStat): number
   return total;
 }
 
-export function computeStatsV4(base: BaseStatsV4, build: Build, catalog: StatsCatalog, caps: StatCapsV4): PlayerStatsV4 {
+/** level：总等级 1~40，决定境界伤害倍率 */
+export function computeStatsV4(base: BaseStatsV4, build: Build, catalog: StatsCatalog, caps: StatCapsV4, level = 1): PlayerStatsV4 {
   const sum: Partial<Record<StatKeyV4, number>> = {};
   /** 取最大值而不相加的属性 */
   const maxStat: Partial<Record<StatKeyV4, number>> = {};
@@ -136,6 +140,7 @@ export function computeStatsV4(base: BaseStatsV4, build: Build, catalog: StatsCa
     poisonStackDps: Math.max(DEFAULT_POISON_STACK_DPS, maxStat.poisonStackDps ?? 0),
     regenPerSec: BASE_REGEN_PER_SEC + routeStat(build, build.realm, 'regenPerSec') + (sum.regenPerSec ?? 0),
     poisonedContactCutPct: routeStat(build, build.realm, 'poisonedContactCutPct'),
+    levelDamageMul: 1 + LEVEL_DAMAGE_PCT * (Math.max(1, level) - 1),
     schoolAmp,
     counters,
     subPoison: sub === 'poison' ? { stacks: SUB_EFFECTS.poison.poisonStacks, perTargetIntervalMs: SUB_EFFECTS.poison.perTargetIntervalMs } : null,

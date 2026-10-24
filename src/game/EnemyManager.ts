@@ -26,6 +26,8 @@ export interface Enemy {
   /** 心魔强化（元婴雷劫期间）：移速与接触伤害倍率，1 表示未强化 */
   speedMul: number;
   contactMul: number;
+  /** 最近一次被剑修功法直接命中的局内时间（剑罡护体按“剑修打过、1 秒内死亡”计击杀） */
+  swordHitMs: number;
   sprite: Phaser.GameObjects.Image;
   /** 在 active 数组中的下标，用于 O(1) 移除 */
   index: number;
@@ -40,6 +42,8 @@ export class EnemyManager {
   readonly grid: SpatialGrid<Enemy>;
   private readonly free: Enemy[] = [];
   private readonly neighbors: Enemy[] = [];
+  /** 最近一只死亡回收的敌人：死亡回调里读取（回调在回收后同步调用，下一次生成前字段不变） */
+  lastReleased: Enemy | null = null;
   /** 敌人从对象池生成时调用（清空按目标的触发间隔等） */
   onSpawn: ((enemy: Enemy) => void) | null = null;
 
@@ -52,7 +56,7 @@ export class EnemyManager {
     this.grid = new SpatialGrid<Enemy>(cellSize);
     for (let i = 0; i < capacity; i++) {
       const sprite = scene.add.image(0, 0, enemyTextureKey(defaultDef)).setVisible(false).setActive(false).setDepth(10);
-      this.free.push({ id: i, def: defaultDef, x: 0, y: 0, hp: 0, maxHp: 0, radius: defaultDef.radius, status: createStatusState(), poison: createPoison(), debuffs: createDebuffs(), speedMul: 1, contactMul: 1, sprite, index: -1 });
+      this.free.push({ id: i, def: defaultDef, x: 0, y: 0, hp: 0, maxHp: 0, radius: defaultDef.radius, status: createStatusState(), poison: createPoison(), debuffs: createDebuffs(), speedMul: 1, contactMul: 1, swordHitMs: -Infinity, sprite, index: -1 });
     }
   }
 
@@ -76,6 +80,7 @@ export class EnemyManager {
     enemy.maxHp = enemy.hp;
     enemy.speedMul = 1;
     enemy.contactMul = 1;
+    enemy.swordHitMs = -Infinity;
     resetStatus(enemy.status);
     resetPoisonState(enemy.poison);
     resetDebuffs(enemy.debuffs);
@@ -196,6 +201,7 @@ export class EnemyManager {
       last.index = enemy.index;
     }
     enemy.index = -1;
+    this.lastReleased = enemy;
     enemy.sprite.setVisible(false).setActive(false);
     this.free.push(enemy);
   }

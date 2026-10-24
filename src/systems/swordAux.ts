@@ -36,6 +36,13 @@ export function fitGuard(layers: number, maxLayers: number, contactDamage: numbe
   return Math.max(0, Math.min(layers, maxLayers, Math.floor(space / contactDamage)));
 }
 
+/** 剑罡护体的击杀判定：被剑修功法直接命中后这么久内死亡（含毒伤、反震等补刀）都算剑修击杀 */
+export const SWORD_KILL_ASSIST_MS = 1000;
+
+export function isSwordKill(nowMs: number, swordHitMs: number): boolean {
+  return nowMs - swordHitMs <= SWORD_KILL_ASSIST_MS;
+}
+
 export function countSwordKill(kills: number, threshold: number): { kills: number; gained: boolean } {
   const next = kills + 1;
   return { kills: next % threshold, gained: next >= threshold };

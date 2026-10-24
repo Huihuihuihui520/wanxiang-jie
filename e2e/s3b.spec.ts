@@ -237,7 +237,11 @@ test('宝箱给器灵：选中后镶到法宝上；渡劫以外立即弹出', as
   await expect.poll(async () => (await readState(page)).mode).toBe('insight');
   const panel = await readPanel(page);
   expect(panel?.[0]).toBe('宝箱 · 法宝或器灵');
-  await clickCard(page, 0);
+  // 筑基剑修只有 2 件法宝候选，3 张卡里至少有 1 张器灵；点第一张器灵卡
+  const titles = panel!.slice(1).filter((_, i) => i % 3 === 0).slice(0, 3);
+  const spiritIndex = titles.findIndex((t) => t.startsWith('器灵'));
+  expect(spiritIndex).toBeGreaterThanOrEqual(0);
+  await clickCard(page, spiritIndex);
   const state = await readState(page);
   expect(state.build.treasures.main.spirits.length + state.build.reserve.length).toBe(1);
   expect(errors).toEqual([]);
@@ -340,5 +344,33 @@ test('传染：瘴气云里的染毒敌人把 3 层毒传给附近毒层更少�
   expect(result.ring1).toBeGreaterThan(0);
   // 同一满层敌人每秒最多散发一次
   expect(result.ring2).toBeCloseTo(result.ring1);
+  expect(errors).toEqual([]);
+});
+
+test('剑罡护体：被剑修功法打过、1 秒内被毒伤等其他来源打死，也计入击杀', async ({ page }) => {
+  const errors = collectErrors(page);
+  await openGame(page);
+  await install(page);
+  const result = await page.evaluate(() => {
+    const { scene } = window.__s3b__!();
+    scene.debugLearn(scene.techniqueDefs.jiangang_guard, 5);
+    const source = scene.techniques['slots'].get('taibai_sword_art')!.source;
+    const def = scene.enemies.defaultDef;
+    /** 先用剑修功法打一下（不致死），过 delayMs 后用持续伤害打死 */
+    const assist = (delayMs: number) => {
+      scene.enemies.spawn(def, scene.player.x + 200, scene.player.y, 1000);
+      const e = scene.enemies.active[scene.enemies.active.length - 1];
+      scene.combat.hitEnemy(e, 1, source);
+      scene.elapsedMs += delayMs;
+      const { x, y } = e;
+      if (scene.enemies.damage(e, e.hp, false)) scene.onEnemyKilled(x, y, def);
+    };
+    for (let i = 0; i < 6; i++) assist(500);
+    const counted = scene.swordAux.layers;
+    for (let i = 0; i < 6; i++) assist(1100);
+    return { counted, late: scene.swordAux.layers };
+  });
+  expect(result.counted).toBe(1);
+  expect(result.late).toBe(1);
   expect(errors).toEqual([]);
 });

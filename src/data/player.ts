@@ -15,6 +15,9 @@ export const PLAYER_BASE = {
   critMultiplier: 1.5,
 } as const;
 
+/** 境界伤害：每提升 1 级，主角造成的全部伤害 +2%（40 级共 +78%）。功法满层后升级仍然变强 */
+export const LEVEL_DAMAGE_PCT = 0.02;
+
 /** 属性上限，防止叠满后数值失控 */
 export const STAT_CAPS = {
   /** 受到伤害最多降低比例 */

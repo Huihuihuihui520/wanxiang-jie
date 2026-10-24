@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DUANSHUI_FLOW, JIANGANG_GUARD, LIEKONG_SWORD_QI, MINGJING_SWORD_HEART } from '../../src/data/techniques/sword';
 import { TECHNIQUES_V4 } from '../../src/data/techniques';
-import { admitVolleyHit, countSwordKill, fitGuard, reverseShotAngle, stepDistanceShot } from '../../src/systems/swordAux';
+import { admitVolleyHit, countSwordKill, fitGuard, isSwordKill, reverseShotAngle, stepDistanceShot } from '../../src/systems/swordAux';
 import { passCooldown } from '../../src/systems/rateLimit';
 import { resolveHitV4 } from '../../src/systems/damage';
 import { computeStatsV4 } from '../../src/systems/stats';
@@ -113,5 +113,13 @@ describe('剑罡护体', () => {
     expect(fitGuard(5, 5, 26, 0, 100)).toBe(0);
     expect(fitGuard(5, 5, 8, 25, 100)).toBe(0);
     expect(fitGuard(5, 5, 0, 0, 100)).toBe(0);
+  });
+});
+
+describe('剑罡护体的击杀判定', () => {
+  it('被剑修功法直接命中后 1 秒内死亡算剑修击杀，超过 1 秒或从未被剑修命中不算', () => {
+    expect(isSwordKill(5000, 4000)).toBe(true);
+    expect(isSwordKill(5000, 3999)).toBe(false);
+    expect(isSwordKill(5000, -Infinity)).toBe(false);
   });
 });
