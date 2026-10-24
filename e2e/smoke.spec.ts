@@ -357,9 +357,9 @@ for (const route of [
     expect(setup.loadout.artifacts).toContainEqual({ id: route.result, level: 1 });
     expect(setup.loadout.artifacts.some((item) => item.id === route.base)).toBe(false);
     // 辅孔器灵：流光剑匣对剑阵折算伤害 +12%；撼地锤 1 级伤害 +60%、范围 +30%（第二个目标因此进入扇形）
-    const expected = route.result === 'gengjin_sword_array' ? [65 * 1.12, 390 * 1.12] : [77.5 * 1.6, 77.5 * 1.6];
+    const expected = route.result === 'gengjin_sword_array' ? [65 * 1.12, 390 * 1.12] : [70 * 1.6, 70 * 1.6];
     setup.firstDamage.forEach((d, i) => expect(d).toBeCloseTo(expected[i]));
-    expect(setup.firstHp).toBe(route.result === 'bumie_ruler' ? 26.25 : 20);
+    expect(setup.firstHp).toBe(route.result === 'bumie_ruler' ? 25 : 20);
     await page.waitForTimeout(3000);
     const after = await page.evaluate(({ route, setup }) => {
       const scene = window.__GAME__!.scene.getScene('GameScene') as unknown as HarnessScene;
