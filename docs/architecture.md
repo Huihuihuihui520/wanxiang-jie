@@ -87,6 +87,14 @@
   - 回复走 `host.healPlayer`、护盾走 `host.gainShield`，都受全局上限约束；持续对象的上限写进 `src/config/limits.ts`。
 - `ProgressFlow`（`src/game/ProgressFlow.ts`）：修为入账、进入新境界、金丹圆满、渡劫成功，从 GameScene 拆出。
 
+### 本命神通接入边界（#84，待补齐）
+
+- `Combat.hitEnemy` 先调用 `resolveHitV4` 判定暴击，再执行 `addDamageModifier`；后者只能返回伤害数值，不能改变 `hit.crit`、暴击回调或事件标记。因此不能靠伤害倍率等价实现刑天破军斧的“每第 4 拳必暴击”，需要结算前的暴击覆盖接口。
+- `RunEvents` 目前没有击退事件，`EnemyManager.push` 也不接收攻击来源；`SweepBehavior` 在命中事件结束后才执行击退。赤铜镇山印需要按体修来源修正真实击退距离并对被击退者施加减速，需要击退修正或事件接口。
+- `EffectHost.stats` 是只读的计算结果，没有可注册、可到期、可在换装时撤销的限时属性入口。流云飞剑的疾风需要正式的限时移速修正接口，避免直接改写属性或替换运行时方法。
+- 当前体修功法只有崩山拳、撼地践踏、荆棘铁衣，没有可调整的护盾刷新冷却接口；`gainShield` 只增加护盾数值。玄武镇海甲的“护盾刷新冷却 −1 秒”需要先明确对应的护盾生成机制及冷却修正接口。
+- #84 不允许修改 `Combat.ts`、`CombatContext.ts`、`RunEvents.ts`、攻击行为或 `GameScene.ts`，且仅允许为厚皮、冥火引修改 `EnemyManager.ts`。在补齐前置接口或调整任务允许范围前，停止该任务的功能实现；此处只记录阻塞，不表示 17 件本命神通已经接入。
+
 ## 平衡护栏
 - 能力估算模型 `src/systems/balance.ts`：按参考进度（`src/data/balance.ts`：各时刻的等级、核心层数、法宝品阶）算纯主修核心功法打死普通怪、铁甲魔卫要几击（毒修按瘴气云内的击杀秒数）。不计暴击与辅助功法，是保守的下限估计。
 - 护栏测试 `tests/unit/balance.test.ts`：改怪物曲线（`SPAWN_CURVE`）、核心功法、法宝增幅或境界伤害（`LEVEL_DAMAGE_PCT`）后，CI 会指出哪个时间点、哪一系失衡。
