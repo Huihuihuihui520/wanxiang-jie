@@ -71,6 +71,20 @@ export const ENEMY_HEART_DEMON: EnemyDef = {
   radius: 22, xpValue: 5, color: 0x9b30ff,
 };
 
+/** 宗门战专用敌人：不进普通刷怪表，不掉宝箱。掌门与主宰生成倍率固定为 1。 */
+export const ENEMY_SECT_GUARDIAN: EnemyDef = {
+  id: 'sect_guardian', name: '青霄护法', hp: 40, speed: 120, contactDamage: 10,
+  radius: 20, xpValue: 2, color: 0x4a90d9,
+};
+export const ENEMY_QINGXIAO_MASTER: EnemyDef = {
+  id: 'qingxiao_master', name: '青霄掌门', hp: 4000, speed: 70, contactDamage: 20,
+  radius: 40, xpValue: 50, color: 0x1f5fbf,
+};
+export const ENEMY_DOMAIN_LORD: EnemyDef = {
+  id: 'domain_lord', name: '界域主宰', hp: 30000, speed: 80, contactDamage: 30,
+  radius: 56, xpValue: 0, color: 0x3a2a4a,
+};
+
 /** 精英刷新时间表：首次在第 60 秒出现，此后每 90 秒出现一只。 */
 export const ELITE_SCHEDULE = { firstAtMs: 60_000, intervalMs: 90_000 } as const;
 
@@ -103,6 +117,9 @@ export const ALL_ENEMIES: readonly EnemyDef[] = [
   ENEMY_ARMORED,
   ENEMY_ELITE,
   ENEMY_HEART_DEMON,
+  ENEMY_SECT_GUARDIAN,
+  ENEMY_QINGXIAO_MASTER,
+  ENEMY_DOMAIN_LORD,
 ];
 
 /** 普通刷怪表：每次刷怪从“已解锁”的条目中按权重随机选一种（精英另按 ELITE_SCHEDULE 刷新） */
