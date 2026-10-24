@@ -42,3 +42,8 @@ export function addXp(
 export function progressRatio(state: CultivationState, curve: CultivationCurve): number {
   return state.xp / xpToNext(state.level, curve);
 }
+
+/** 第 elapsedMs 毫秒掉落灵气珠的价值倍率（分钟按连续值计算） */
+export function orbValueMultiplier(elapsedMs: number, perMin: number): number {
+  return 1 + perMin * Math.max(0, elapsedMs) / 60_000;
+}

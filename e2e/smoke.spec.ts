@@ -8,6 +8,7 @@ import type { GameScene } from '../src/scenes/GameScene';
 import type { PlayerStats } from '../src/systems/playerStats';
 import { ENEMY_DEMON_DISCIPLE, ENEMY_ELITE, SPAWN_CURVE } from '../src/data/enemies';
 import { enemyHpMultiplier } from '../src/systems/spawn';
+import { ORB_VALUE_GROWTH } from '../src/data/cultivation';
 
 interface DebugState {
   x: number;
@@ -240,7 +241,7 @@ test('法宝、持续伤害与接触反伤击杀精英均掉落对应灵气和�
   expect(result.elite.hp).toBeCloseTo(ENEMY_ELITE.hp * enemyHpMultiplier(result.elapsedAtSpawn, SPAWN_CURVE));
   expect([result.afterHit, result.afterDot, result.afterContact]).toEqual([1, 2, 3]);
   expect(result.damageTaken).toBe(15);
-  expect(result.xp).toBe(30);
+  expect(result.xp).toBeCloseTo(3 * ENEMY_ELITE.xpValue * (1 + ORB_VALUE_GROWTH.perMin * result.elapsedAtSpawn / 60_000), 1);
   expect(result.reused).toBe(true);
   expect(result.normal).toEqual({
     hp: ENEMY_DEMON_DISCIPLE.hp, radius: ENEMY_DEMON_DISCIPLE.radius, texture: `tex-enemy-${ENEMY_DEMON_DISCIPLE.id}`, burnMs: 0,
@@ -354,7 +355,7 @@ for (const route of [
     expect(setup.before.techniques).toContainEqual({ id: route.key, level: 1 });
     expect(setup.loadout.artifacts).toContainEqual({ id: route.result, level: 1 });
     expect(setup.loadout.artifacts.some((item) => item.id === route.base)).toBe(false);
-    expect(setup.firstDamage).toEqual(route.result === 'gengjin_sword_array' ? [13, 156] : [77.5, 38.75]);
+    expect(setup.firstDamage).toEqual(route.result === 'gengjin_sword_array' ? [65, 390] : [77.5, 38.75]);
     expect(setup.firstHp).toBe(route.result === 'bumie_ruler' ? 26.25 : 20);
     await page.waitForTimeout(3000);
     const after = await page.evaluate(({ route, setup }) => {

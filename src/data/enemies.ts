@@ -60,7 +60,7 @@ export const ENEMY_ELITE: EnemyDef = {
   speed: 80,
   contactDamage: 15,
   radius: 30,
-  xpValue: 10,
+  xpValue: 30,
   color: 0xd4a017,
   dropsChest: true,
 };

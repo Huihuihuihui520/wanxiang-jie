@@ -1,7 +1,7 @@
 // 数值估算（纯函数）：在统一的“密集怪群”假设下比较各法宝的清怪能力。
 // 只用于横向比较与护栏测试，不追求还原真实战斗。
 
-import type { BehaviorParams } from '../data/artifacts/types';
+import type { BehaviorParams, QuakeParams, SwordArrayParams } from '../data/artifacts/types';
 
 export interface BalanceAssumptions {
   /** 怪群密度（只/平方像素），模拟被包围时主角附近的怪群 */
@@ -12,6 +12,8 @@ export interface BalanceAssumptions {
   projectileRadius: number;
   /** 环绕物碰撞半径 */
   orbitRadius: number;
+  /** 主角气血上限 */
+  playerMaxHp: number;
 }
 
 export interface Perf {
@@ -29,10 +31,11 @@ export interface Perf {
 
 /**
  * 估算一件法宝在给定等级参数下的表现。damageMul 为主角伤害倍率。
- * 尚无估算模型的行为类型（如本命仙器的专属行为）返回 null。
+ * 尚无估算模型的行为类型返回 null。
  */
 export function estimatePerf(p: BehaviorParams, enemyHp: number, damageMul: number, a: BalanceAssumptions): Perf | null {
-  // 没有统一 damage 字段的专属行为（如庚金剑阵）不参与估算
+  if (p.kind === 'swordArray') return swordArrayPerf(p, enemyHp, damageMul, a);
+  if (p.kind === 'quake') return quakePerf(p, enemyHp, damageMul, a);
   if (!('damage' in p)) return null;
   const hitDamage = p.damage * damageMul;
   const hitsToKill = Math.max(1, Math.ceil(enemyHp / hitDamage));
@@ -74,6 +77,43 @@ export function estimatePerf(p: BehaviorParams, enemyHp: number, damageMul: numb
       return null;
   }
   return { hitDamage, hitsToKill, singleDps, targetHitsPerSec, killsPerSec: targetHitsPerSec / hitsToKill };
+}
+
+/** 庚金剑阵：圆盘内所有敌人按限频受剑光切割，另有周期性单体斩击（斩击按可击杀比例计入清怪） */
+function swordArrayPerf(p: SwordArrayParams, enemyHp: number, damageMul: number, a: BalanceAssumptions): Perf {
+  const hitDamage = p.orbitDamage * damageMul;
+  const hitsToKill = Math.max(1, Math.ceil(enemyHp / hitDamage));
+  const reach = p.radius + 12 + a.enemyRadius;
+  const inside = Math.PI * reach * reach * a.crowdDensity;
+  const orbitHitsPerSec = (inside * 1000) / p.hitIntervalMs;
+  const strikesPerSec = 1000 / p.strikeCooldownMs;
+  const strikeDamage = p.strikeDamage * damageMul;
+  return {
+    hitDamage,
+    hitsToKill,
+    singleDps: (hitDamage * 1000) / p.hitIntervalMs + strikeDamage * strikesPerSec,
+    targetHitsPerSec: orbitHitsPerSec + strikesPerSec,
+    killsPerSec: orbitHitsPerSec / hitsToKill + strikesPerSec * Math.min(1, strikeDamage / enemyHp),
+  };
+}
+
+/** 不灭崩山尺：扇形内全额伤害，扇形外的震荡波范围半额伤害 */
+function quakePerf(p: QuakeParams, enemyHp: number, damageMul: number, a: BalanceAssumptions): Perf {
+  const sec = p.cooldownMs / 1000;
+  const hitDamage = (p.damage + a.playerMaxHp * p.maxHpRatio) * damageMul;
+  const hitsToKill = Math.max(1, Math.ceil(enemyHp / hitDamage));
+  const waveHits = Math.max(1, Math.ceil(enemyHp / (hitDamage / 2)));
+  const sectorArea = (p.arcRad / 2) * p.range * p.range;
+  const waveArea = Math.max(0, Math.PI * p.waveRadius * p.waveRadius - sectorArea);
+  const inSector = Math.max(1, sectorArea * a.crowdDensity);
+  const inWave = waveArea * a.crowdDensity;
+  return {
+    hitDamage,
+    hitsToKill,
+    singleDps: hitDamage / sec,
+    targetHitsPerSec: (inSector + inWave) / sec,
+    killsPerSec: (inSector / hitsToKill + inWave / waveHits) / sec,
+  };
 }
 
 /** 第 minute 分钟时杂兵的血量（与 enemyHpMultiplier 同一公式） */

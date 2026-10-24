@@ -39,6 +39,16 @@ export function buildBalanceReport(o: ReportOptions): string {
       });
       lines.push(`| ${SCHOOL_LABEL[a.school] ?? a.school} | ${a.name} | ${cells.join(' | ')} |`);
     }
+    const evolved = o.artifacts.filter((a) => a.evolved);
+    if (evolved.length === 0) continue;
+    lines.push('');
+    lines.push('| 流派 | 本命仙器 | 击 | 单体秒伤 | 清怪/秒 |');
+    lines.push('|---|---|---|---|---|');
+    for (const a of evolved) {
+      const perf = estimatePerf(a.levels[0], hp, 1, o.assumptions);
+      const cells = perf ? [String(perf.hitsToKill), perf.singleDps.toFixed(1), perf.killsPerSec.toFixed(2)] : ['—', '—', '—'];
+      lines.push(`| ${SCHOOL_LABEL[a.school] ?? a.school} | ${a.name} | ${cells.join(' | ')} |`);
+    }
   }
   return lines.join('\n') + '\n';
 }

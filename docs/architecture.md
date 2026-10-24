@@ -81,6 +81,7 @@
 ### 新增一条进化
 1. 在 `src/data/artifacts/evolved.ts` 新增本命仙器（`evolved: true`，`levels` 只有 1 项）。
 2. 在 `src/data/evolutions.ts` 新增 `{ base, key, result }`。
+3. 本命仙器必须通过平衡护栏 5：第 10 分钟清怪/秒不低于对应基础法宝 8 级的 1.5 倍（`tests/unit/balance.test.ts`）。新的行为类型要在 `src/systems/balance.ts` 中补估算模型，否则护栏会报“无估算模型”。
 
 ## 约定
 - 规则函数不得读取全局状态或调用 `Math.random`，随机数通过 `Rng` 参数传入。

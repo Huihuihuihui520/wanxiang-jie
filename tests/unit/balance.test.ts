@@ -1,7 +1,8 @@
 import { appendFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { ALL_ARTIFACTS, ARTIFACTS, STARTING_ARTIFACT_ID } from '../../src/data/artifacts';
-import { BALANCE_ASSUMPTIONS as A, BALANCE_LEVELS, BALANCE_MINUTES } from '../../src/data/balance';
+import { BALANCE_ASSUMPTIONS as A, BALANCE_LEVELS, BALANCE_MINUTES, EVOLVED_CHECK_MINUTE, EVOLVED_MIN_RATIO } from '../../src/data/balance';
+import { EVOLUTIONS } from '../../src/data/evolutions';
 import { ENEMY_DEMON_DISCIPLE, SPAWN_CURVE } from '../../src/data/enemies';
 import { enemyHpAt, estimatePerf, type Perf } from '../../src/systems/balance';
 import { buildBalanceReport } from '../../src/systems/balanceReport';
@@ -38,6 +39,26 @@ describe('数值估算模型', () => {
     expect(estimatePerf(p, 5, 1, A)!.targetHitsPerSec).toBeCloseTo(4);
   });
 
+  it('剑阵：贴身圆盘内的目标都被切割，斩击按可击杀比例计入清怪', () => {
+    const p = { kind: 'swordArray', orbitCount: 1, radius: 100, angularSpeed: 1, orbitDamage: 10, hitIntervalMs: 1000,
+      strikeCooldownMs: 1000, strikeDamage: 5, strikeRange: 500 } as const;
+    const perf = estimatePerf(p, 10, 1, A)!;
+    const inside = Math.PI * (100 + 12 + A.enemyRadius) ** 2 * A.crowdDensity;
+    expect(perf.hitsToKill).toBe(1);
+    expect(perf.killsPerSec).toBeCloseTo(inside + 0.5);
+  });
+
+  it('崩山尺：气血上限计入伤害，震荡波只造成一半伤害', () => {
+    const p = { kind: 'quake', damage: 10, maxHpRatio: 0.1, cooldownMs: 1000, range: 100, arcRad: Math.PI,
+      knockback: 0, waveRadius: 200, lifestealPct: 0, lifestealCapPct: 0 } as const;
+    const perf = estimatePerf(p, 20, 1, A)!;
+    expect(perf.hitDamage).toBe(10 + A.playerMaxHp * 0.1);
+    expect(perf.hitsToKill).toBe(1);
+    const sector = (Math.PI / 2) * 100 * 100 * A.crowdDensity;
+    const wave = (Math.PI * 200 * 200 - (Math.PI / 2) * 100 * 100) * A.crowdDensity;
+    expect(perf.killsPerSec).toBeCloseTo(sector + wave / 2);
+  });
+
   it('范围越大，命中目标越多', () => {
     const small = estimatePerf({ kind: 'pulse', damage: 10, cooldownMs: 1000, radius: 100 }, 5, 1, A)!;
     const big = estimatePerf({ kind: 'pulse', damage: 10, cooldownMs: 1000, radius: 200 }, 5, 1, A)!;
@@ -66,6 +87,16 @@ describe('平衡护栏', () => {
       const kills = NORMAL.filter((a) => a.school === school).map((a) => perfAt(a.id, 8, 5).killsPerSec);
       if (kills.length < 2) continue;
       expect(Math.max(...kills) / Math.min(...kills), school).toBeLessThanOrEqual(4);
+    }
+  });
+
+  it('护栏 5：本命仙器第 10 分钟的清怪/秒不低于对应基础法宝 8 级的 1.5 倍', () => {
+    const hp = enemyHpAt(BASE_HP, GROWTH, EVOLVED_CHECK_MINUTE, QUAD);
+    for (const evo of EVOLUTIONS) {
+      const evolved = estimatePerf(ARTIFACTS[evo.result].levels[0], hp, 1, A);
+      if (!evolved) throw new Error(`无估算模型: ${evo.result}`);
+      const base = perfAt(evo.base, 8, EVOLVED_CHECK_MINUTE);
+      expect(evolved.killsPerSec / base.killsPerSec, evo.result).toBeGreaterThanOrEqual(EVOLVED_MIN_RATIO);
     }
   });
 });
