@@ -12,9 +12,10 @@ import type { Rng } from '../systems/rng';
 import type { PlayerStatsV4 } from '../systems/stats';
 import { applyStatus, isArmorBroken } from '../systems/status';
 import type { Vec2 } from '../systems/vec';
-import type { AttackSource, CombatContext } from './CombatContext';
+import type { AttackSource, CombatContext, DamageModifier } from './CombatContext';
 import type { Enemy, EnemyManager } from './EnemyManager';
 import type { ProjectileManager } from './ProjectileManager';
+import { RunEvents } from './RunEvents';
 
 /** Combat 依赖的场景回调 */
 export interface CombatHooks {
@@ -35,6 +36,8 @@ export class Combat implements CombatContext {
   readonly movement = { x: 0, y: 0 };
   /** 按目标的触发间隔；敌人从对象池重新生成时清空（见 GameScene） */
   readonly gates: TargetGates = createTargetGates();
+  readonly events = new RunEvents();
+  private readonly modifiers: DamageModifier[] = [];
 
   constructor(
     readonly scene: Phaser.Scene,
@@ -54,6 +57,14 @@ export class Combat implements CombatContext {
 
   get nowMs(): number {
     return this.hooks.now();
+  }
+
+  addDamageModifier(modifier: DamageModifier): () => void {
+    this.modifiers.push(modifier);
+    return () => {
+      const i = this.modifiers.indexOf(modifier);
+      if (i >= 0) this.modifiers.splice(i, 1);
+    };
   }
 
   passGate(enemyId: number, key: string, intervalMs: number): boolean {
@@ -77,6 +88,7 @@ export class Combat implements CombatContext {
     // 金丹·斩首：对精英、首领的额外伤害（普通敌人的处决在扣血之后判定）
     const execute = source.fromTrigger ? undefined : source.execute;
     if (execute) damage += executeBonus(rank, enemy.hp, enemy.maxHp, damage, execute);
+    for (const modify of this.modifiers) damage = modify(enemy, source, damage);
     if (source.debuff) applyDebuff(enemy.debuffs, source.debuff, rank);
     // 先施加状态与毒再扣血：本次命中施加的破甲从下一次命中开始生效
     for (const apply of source.onHit ?? []) {
@@ -101,6 +113,7 @@ export class Combat implements CombatContext {
       if (source.school === 'sword') enemy.swordHitMs = this.hooks.now();
     }
     if (killed) this.hooks.onKill(x, y, def);
+    this.events.emit('hit', { enemy, source, damage: actual, crit: hit.crit, killed });
     return actual;
   }
 }

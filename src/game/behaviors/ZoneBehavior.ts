@@ -94,6 +94,7 @@ export class ZoneBehavior implements AttackBehavior {
     }
     const zone = this.place(this.clouds, p.maxActive ?? 8, at.x, at.y, p.radius, p.lifetimeMs, now, true);
     if (zone && p.burstDamage) this.hitInside(zone, p.burstDamage, ctx);
+    if (zone) ctx.events.emit('cast', { source: this.def, x: at.x, y: at.y, angle: 0 });
     return true;
   }
 

@@ -65,6 +65,7 @@ export class ProjectileBehavior implements AttackBehavior {
       });
     }
     this.timerMs = p.cooldownMs;
+    ctx.events.emit('cast', { source: this.def, x: px, y: py, angle });
   }
 
   destroy(): void {}

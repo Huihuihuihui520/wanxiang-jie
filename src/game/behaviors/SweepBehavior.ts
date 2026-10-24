@@ -117,6 +117,7 @@ export class SweepBehavior implements AttackBehavior {
     }
     this.fadeMs = FADE_MS;
     this.timerMs = p.cooldownMs;
+    ctx.events.emit('cast', { source: this.def, x, y, angle: base });
     if (this.extras.aftershock && this.shocks.length < AFTERSHOCK.maxActive) {
       this.shocks.push({ x, y, angles, range, arcRad: p.arcRad, atMs: ctx.nowMs + AFTERSHOCK.delayMs });
     }
