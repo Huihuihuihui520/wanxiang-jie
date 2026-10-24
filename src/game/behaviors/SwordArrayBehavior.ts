@@ -1,6 +1,6 @@
 import type Phaser from 'phaser';
 import type { ArtifactDef, BehaviorParams, SwordArrayParams } from '../../data/artifacts/types';
-import { findHighestHp, inOrbitBand } from '../../systems/evolvedRules';
+import { findHighestHp, inSwordArray } from '../../systems/evolvedRules';
 import type { CombatContext } from '../CombatContext';
 import type { Enemy } from '../EnemyManager';
 import type { ArtifactBehavior } from './ArtifactBehavior';
@@ -50,7 +50,7 @@ export class SwordArrayBehavior implements ArtifactBehavior {
     ctx.enemies.grid.queryRadius(x, y, Math.max(radius + 12, strikeRange) + ctx.enemies.maxRadius, this.nearby);
     for (const enemy of this.nearby) {
       if (!ctx.enemies.isAlive(enemy) || (this.nextHitAt.get(enemy.id) ?? 0) > this.elapsedMs) continue;
-      if (!inOrbitBand(x, y, radius, enemy.x, enemy.y, enemy.radius)) continue;
+      if (!inSwordArray(x, y, radius, enemy.x, enemy.y, enemy.radius)) continue;
       ctx.hitEnemy(enemy, p.orbitDamage, this.def);
       this.nextHitAt.set(enemy.id, this.elapsedMs + p.hitIntervalMs);
     }

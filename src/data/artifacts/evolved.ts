@@ -6,13 +6,13 @@ export const GENGJIN_SWORD_ARRAY: ArtifactDef = {
   id: 'gengjin_sword_array',
   name: '庚金剑阵',
   school: 'sword',
-  desc: '七十二道剑光环绕，周期性斩击范围内气血最高的敌人',
+  desc: '七十二道剑光环绕周身，切割阵内所有敌人，并周期性斩击范围内气血最高的敌人',
   tags: ['sword'],
   color: 0xffe38a,
   evolved: true,
   levels: [{
-    kind: 'swordArray', orbitCount: 72, radius: 110, angularSpeed: 2.5,
-    orbitDamage: 10, hitIntervalMs: 500, strikeCooldownMs: 1500, strikeDamage: 120, strikeRange: 600,
+    kind: 'swordArray', orbitCount: 72, radius: 130, angularSpeed: 2.5,
+    orbitDamage: 50, hitIntervalMs: 500, strikeCooldownMs: 1000, strikeDamage: 300, strikeRange: 600,
   }],
 };
 

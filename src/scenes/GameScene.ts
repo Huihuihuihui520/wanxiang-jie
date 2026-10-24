@@ -4,7 +4,7 @@ import { LIMITS } from '../config/limits';
 import { WORLD_HEIGHT, WORLD_WIDTH } from '../config/world';
 import { ARTIFACTS, STARTING_ARTIFACT_ID } from '../data/artifacts';
 import type { ArtifactDef } from '../data/artifacts/types';
-import { CULTIVATION_CURVE } from '../data/cultivation';
+import { CULTIVATION_CURVE, ORB_VALUE_GROWTH } from '../data/cultivation';
 import { ENEMY_DEMON_DISCIPLE, type EnemyDef } from '../data/enemies';
 import { PLAYER_BASE, STAT_CAPS } from '../data/player';
 import { STATUS_PARAMS } from '../data/statuses';
@@ -30,7 +30,7 @@ import { Spawner } from '../game/Spawner';
 import { TEX } from '../game/textures';
 import { TribulationSystem } from '../game/TribulationSystem';
 import { TriggerSystem } from '../game/TriggerSystem';
-import { addXp, progressRatio, type CultivationState } from '../systems/cultivation';
+import { addXp, orbValueMultiplier, progressRatio, type CultivationState } from '../systems/cultivation';
 import { createLoadout, type Loadout } from '../systems/loadout';
 import { computeStats, type PlayerStats } from '../systems/playerStats';
 import { getSlotCount } from '../systems/realm';
@@ -247,7 +247,7 @@ export class GameScene extends Phaser.Scene {
   /** event 为 null 表示非 Combat 来源的击杀（持续伤害、身体接触），按“无标签击杀”处理 */
   onEnemyKilled(x: number, y: number, def: EnemyDef, event: CombatEvent | null): void {
     this.kills += 1;
-    this.orbs.drop(x, y, def.xpValue);
+    this.orbs.drop(x, y, def.xpValue * orbValueMultiplier(this.elapsedMs, ORB_VALUE_GROWTH.perMin));
     // 宝箱池满时不丢弃奖励，改为立即开启
     if (def.dropsChest && !this.chests.drop(x, y)) this.flow.openChest();
     const e = event ?? this.plainKill;

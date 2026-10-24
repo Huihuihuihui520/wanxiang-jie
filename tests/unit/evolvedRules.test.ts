@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { actualHitDamage, findHighestHp, inOrbitBand, lifestealAmount, quakeBaseDamage } from '../../src/systems/evolvedRules';
+import { actualHitDamage, findHighestHp, inSwordArray, lifestealAmount, quakeBaseDamage } from '../../src/systems/evolvedRules';
 import { GENGJIN_SWORD_ARRAY, BUMIE_RULER } from '../../src/data/artifacts/evolved';
 import { EVOLUTIONS } from '../../src/data/evolutions';
 
@@ -24,18 +24,17 @@ describe('本命仙器索敌', () => {
   });
 });
 
-describe('剑阵圆环碰撞', () => {
-  it('包含圆环内外边界，排除中央空区和外部目标', () => {
-    expect(inOrbitBand(0, 0, 110, 88, 0, 10)).toBe(true);
-    expect(inOrbitBand(0, 0, 110, 132, 0, 10)).toBe(true);
-    expect(inOrbitBand(0, 0, 110, 87, 0, 10)).toBe(false);
-    expect(inOrbitBand(0, 0, 110, 133, 0, 10)).toBe(false);
-    expect(inOrbitBand(0, 0, 110, 0, 0, 10)).toBe(false);
+describe('剑阵圆盘碰撞', () => {
+  it('覆盖圆心到外边界（含剑光宽度与敌人半径），排除外部目标', () => {
+    expect(inSwordArray(0, 0, 110, 0, 0, 10)).toBe(true);
+    expect(inSwordArray(0, 0, 110, 60, 0, 10)).toBe(true);
+    expect(inSwordArray(0, 0, 110, 132, 0, 10)).toBe(true);
+    expect(inSwordArray(0, 0, 110, 133, 0, 10)).toBe(false);
   });
 
   it('使用主角中心、范围倍率后的半径与敌人自身半径', () => {
-    expect(inOrbitBand(10, 20, 220, 10, 260, 30)).toBe(true);
-    expect(inOrbitBand(10, 20, 220, 10, 200, 0)).toBe(false);
+    expect(inSwordArray(10, 20, 220, 10, 282, 30)).toBe(true);
+    expect(inSwordArray(10, 20, 220, 10, 283, 30)).toBe(false);
   });
 });
 
@@ -78,7 +77,7 @@ describe('正式本命仙器数据', () => {
     expect(BUMIE_RULER.evolved).toBe(true);
     expect(GENGJIN_SWORD_ARRAY.levels).toHaveLength(1);
     expect(BUMIE_RULER.levels).toHaveLength(1);
-    expect(GENGJIN_SWORD_ARRAY.levels[0]).toMatchObject({ kind: 'swordArray', orbitCount: 72, strikeDamage: 120 });
+    expect(GENGJIN_SWORD_ARRAY.levels[0]).toMatchObject({ kind: 'swordArray', orbitCount: 72, strikeDamage: 300 });
     expect(BUMIE_RULER.levels[0]).toMatchObject({ kind: 'quake', maxHpRatio: 0.3, lifestealPct: 0.05 });
     expect(EVOLUTIONS).toContainEqual({ base: 'qinggang_sword', key: 'qingxiao_sword_art', result: 'gengjin_sword_array' });
     expect(EVOLUTIONS).toContainEqual({ base: 'zhenyue_ruler', key: 'jiuzhuan_body_art', result: 'bumie_ruler' });

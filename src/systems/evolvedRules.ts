@@ -18,11 +18,11 @@ export function findHighestHp<T extends Vec2 & { hp: number }>(
   return best;
 }
 
-/** 圆环区域与目标圆相交，不逐个遍历显示剑光。 */
-export function inOrbitBand(
+/** 剑阵覆盖剑光所在圆周及其内部（含 12 像素剑光宽度），贴身敌人同样受切割；不逐个遍历显示剑光。 */
+export function inSwordArray(
   cx: number, cy: number, radius: number, tx: number, ty: number, targetRadius: number,
 ): boolean {
-  return Math.abs(Math.hypot(tx - cx, ty - cy) - radius) <= targetRadius + 12;
+  return Math.hypot(tx - cx, ty - cy) <= radius + targetRadius + 12;
 }
 
 /** 结算后的有效伤害最多为敌人剩余气血，不能用过量伤害吸血。 */
