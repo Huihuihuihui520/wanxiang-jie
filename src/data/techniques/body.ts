@@ -36,4 +36,30 @@ export const JINGJI_ARMOR: TechniqueDef = {
   })),
 };
 
-export const BODY_TECHNIQUES: readonly TechniqueDef[] = [BENGSHAN_FIST, HANDI_STOMP, JINGJI_ARMOR];
+export const XUANFENG_HAMMER: TechniqueDef = {
+  id: 'xuanfeng_hammer', name: '《旋风铁锤》', school: 'body', role: 'aux', tags: ['orbit'], source: 'direct',
+  desc: '沉重气血锤绕身缓慢旋转，命中时击退敌人', color: 0xffb300,
+  levels: layers((i) => ({
+    attack: {
+      kind: 'orbit', damage: at([14, 20, 28, 38, 50], i), count: at([2, 2, 3, 3, 4], i),
+      radius: 95, angularSpeed: 110 * DEG, hitIntervalMs: 600,
+      knockback: 30, knockbackIntervalMs: 600,
+    },
+  })),
+};
+
+export const HONGLU_BLOOD_AURA: TechniqueDef = {
+  id: 'honglu_blood_aura', name: '《烘炉血气》', school: 'body', role: 'aux', tags: ['aura'], source: 'direct',
+  desc: '脚下常驻灼热气场，每 0.5 秒炙烤场内敌人（带气血系数）', color: 0xd84315,
+  levels: layers((i) => ({
+    attack: {
+      kind: 'aura', damage: at([6, 9, 13, 18, 24], i), tickMs: 500,
+      radius: at([90, 100, 110, 120, 135], i),
+    },
+    hpDamagePct: 0.03,
+  })),
+};
+
+export const BODY_TECHNIQUES: readonly TechniqueDef[] = [
+  BENGSHAN_FIST, HANDI_STOMP, JINGJI_ARMOR, XUANFENG_HAMMER, HONGLU_BLOOD_AURA,
+];
