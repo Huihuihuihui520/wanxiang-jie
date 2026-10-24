@@ -262,6 +262,8 @@ export interface TreasureDef {
   school: School;
   tier: Tier;
   desc: string;
+  /** 本命神通（docs/techniques-v4.md 1.5、2.5、3.5 节）；运行时效果随后续任务接入 */
+  innate: { name: string; desc: string };
 }
 
 /** 通用属性卡（三选一兜底） */
