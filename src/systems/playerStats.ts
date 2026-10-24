@@ -1,5 +1,6 @@
 // 由初始属性与功法层数计算主角当前属性
 
+import { PROJECTILE_SPLIT } from '../data/techniques/sword';
 import type { StatKey, TechniqueDef } from '../data/techniques/types';
 import type { Loadout, OwnedItem } from './loadout';
 
@@ -21,6 +22,8 @@ export interface PlayerStats {
   maxHp: number;
   moveSpeed: number;
   pickupRadius: number;
+  movingCooldownPct: number;
+  splitDamagePct: number;
   /** 伤害倍率 */
   damageMul: number;
   /** 冷却倍率（越小越快） */
@@ -60,6 +63,8 @@ export function sumTechniqueStats(
     contactDps: 0,
     xpGainPct: 0,
     hpToDamagePct: 0,
+    movingCooldownPct: 0,
+    splitDamagePct: 0,
   };
   for (const item of loadout.techniques) {
     const def = techniques[item.id];
@@ -82,6 +87,8 @@ export function computeStats(
   const maxHp = base.maxHp + s.maxHp;
   return {
     maxHp,
+    movingCooldownPct: s.movingCooldownPct,
+    splitDamagePct: s.splitDamagePct > 0 ? PROJECTILE_SPLIT.baseDamagePct + s.splitDamagePct : 0,
     moveSpeed: base.moveSpeed * (1 + s.moveSpeedPct),
     pickupRadius: base.pickupRadius * (1 + s.pickupPct),
     // 气血转攻击：每 100 点气血上限提高 hpToDamagePct 的伤害

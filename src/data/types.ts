@@ -10,7 +10,7 @@ export type School = 'sword' | 'body' | 'poison' | 'array' | 'general';
 export type DamageTag = 'sword' | 'blunt' | 'thunder' | 'poison' | 'fire';
 
 /** 四种状态，见 docs/design.md 6.2 节 */
-export type StatusKind = 'burn' | 'poison' | 'paralyze' | 'armorBreak';
+export type StatusKind = 'burn' | 'poison' | 'paralyze' | 'armorBreak' | 'swordMark';
 
 /**
  * 命中时施加状态。value 的含义随状态不同：

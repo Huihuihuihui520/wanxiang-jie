@@ -4,6 +4,8 @@ import type { StatusParams } from '../data/statuses';
 import type { StatusApply, StatusKind } from '../data/types';
 
 export interface StatusState {
+  swordMarkMs: number;
+  swordMarkStacks: number;
   burnMs: number;
   burnDps: number;
   poisonMs: number;
@@ -13,11 +15,13 @@ export interface StatusState {
 }
 
 export function createStatusState(): StatusState {
-  return { burnMs: 0, burnDps: 0, poisonMs: 0, poisonStacks: 0, paralyzeMs: 0, armorBreakMs: 0 };
+  return { swordMarkMs: 0, swordMarkStacks: 0, burnMs: 0, burnDps: 0, poisonMs: 0, poisonStacks: 0, paralyzeMs: 0, armorBreakMs: 0 };
 }
 
 /** 重置为无状态（对象池复用时调用） */
 export function resetStatus(s: StatusState): void {
+  s.swordMarkMs = 0;
+  s.swordMarkStacks = 0;
   s.burnMs = 0;
   s.burnDps = 0;
   s.poisonMs = 0;
@@ -29,6 +33,10 @@ export function resetStatus(s: StatusState): void {
 /** 施加一次状态（原地修改，避免每帧分配对象） */
 export function applyStatus(s: StatusState, apply: StatusApply, p: StatusParams): void {
   switch (apply.status) {
+    case 'swordMark':
+      s.swordMarkStacks = Math.min(p.swordMark.maxStacks, s.swordMarkStacks + apply.value);
+      s.swordMarkMs = p.swordMark.durationMs;
+      break;
     case 'burn':
       // 不叠层，刷新持续时间，取较高的每秒伤害
       s.burnMs = p.burn.durationMs;
@@ -67,6 +75,8 @@ export function tickStatus(s: StatusState, dtMs: number, p: StatusParams): numbe
       s.poisonStacks = 0;
     }
   }
+  s.swordMarkMs = Math.max(0, s.swordMarkMs - dtMs);
+  if (s.swordMarkMs === 0) s.swordMarkStacks = 0;
   s.paralyzeMs = Math.max(0, s.paralyzeMs - dtMs);
   s.armorBreakMs = Math.max(0, s.armorBreakMs - dtMs);
   return damage;
@@ -83,6 +93,8 @@ export function isArmorBroken(s: StatusState): boolean {
 /** 是否处于某种状态 */
 export function hasStatus(s: Readonly<StatusState>, kind: StatusKind): boolean {
   switch (kind) {
+    case 'swordMark':
+      return s.swordMarkMs > 0 && s.swordMarkStacks > 0;
     case 'burn':
       return s.burnMs > 0;
     case 'poison':
@@ -96,6 +108,8 @@ export function hasStatus(s: Readonly<StatusState>, kind: StatusKind): boolean {
 
 /** 把 from 复制到 to（复用对象，避免每次命中分配） */
 export function copyStatus(from: Readonly<StatusState>, to: StatusState): void {
+  to.swordMarkMs = from.swordMarkMs;
+  to.swordMarkStacks = from.swordMarkStacks;
   to.burnMs = from.burnMs;
   to.burnDps = from.burnDps;
   to.poisonMs = from.poisonMs;

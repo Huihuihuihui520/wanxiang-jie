@@ -44,3 +44,10 @@ describe('状态染色', () => {
     expect(statusTint(s, STATUS_COLORS)).toBe(STATUS_COLORS.paralyze);
   });
 });
+
+
+it('剑痕作为最低优先级状态染色，既有状态优先级不变', () => {
+  const s = { ...createStatusState(), swordMarkMs: 5000, swordMarkStacks: 1 };
+  expect(statusTint(s)).toBe(STATUS_COLORS.swordMark);
+  expect(statusTint({ ...s, paralyzeMs: 100 })).toBe(STATUS_COLORS.paralyze);
+});

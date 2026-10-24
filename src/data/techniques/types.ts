@@ -23,7 +23,9 @@ export type StatKey =
   | 'regenPerSec'
   | 'contactDps'
   | 'xpGainPct'
-  | 'hpToDamagePct';
+  | 'hpToDamagePct'
+  | 'movingCooldownPct'
+  | 'splitDamagePct';
 
 export interface TechniqueDef {
   id: string;
@@ -57,6 +59,8 @@ export interface TriggerCondition {
  * heal：回复主角气血。
  */
 export type TriggerEffect =
+  | { kind: 'swordMark'; radius: number; damageBase: number; damagePerLevel: number }
+  | { kind: 'advanceCooldowns'; msPerLevel: number }
   | { kind: 'burst'; count: number; damagePerLevel: number; range: number; speed: number; tags: readonly DamageTag[]; color?: number }
   | { kind: 'applyStatus'; status: StatusKind; value: number }
   | { kind: 'shockwave'; radius: number; damagePerLevel: number; tags: readonly DamageTag[]; color?: number }

@@ -78,6 +78,10 @@ export class ArtifactSystem {
     for (const slot of this.slots.values()) slot.behavior.update(dtMs, ctx);
   }
 
+  advance(ms: number): void {
+    for (const slot of this.slots.values()) slot.behavior.advance?.(ms);
+  }
+
   onPlayerHurt(nowMs: number): void {
     for (const slot of this.slots.values()) {
       const cooldown = slot.extras.counterCooldownMs;

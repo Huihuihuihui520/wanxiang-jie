@@ -66,3 +66,18 @@ describe('主角属性', () => {
     expect(computeStats(base, loadout, techniques, caps).maxHp).toBe(150);
   });
 });
+
+
+it('移动冷却按层数加成，分裂比例有基础三成，无功法时为零', async () => {
+  const { TECHNIQUES } = await import('../../src/data/techniques');
+  const empty = computeStats(base, withTechniques([]), TECHNIQUES, caps);
+  expect(empty.movingCooldownPct).toBe(0); expect(empty.splitDamagePct).toBe(0);
+  for (const level of [1, 3, 5]) {
+    const stats = computeStats(base, withTechniques([{ id: 'yujian_art', level }, { id: 'fenguang_art', level }]), TECHNIQUES, caps);
+    expect(stats.movingCooldownPct).toBeCloseTo(0.08 * level);
+    expect(stats.splitDamagePct).toBeCloseTo(0.3 + 0.1 * level);
+    expect(stats.cooldownMul).toBe(1);
+  }
+  const body = computeStats(base, withTechniques([{ id: 'jiuzhuan_body_art', level: 5 }]), TECHNIQUES, caps);
+  expect(body.maxHp).toBe(100); expect(body.damageTakenMul).toBeCloseTo(0.75);
+});

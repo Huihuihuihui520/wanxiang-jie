@@ -130,7 +130,7 @@ export class GameScene extends Phaser.Scene {
       onKill: (x, y, def, event) => this.onEnemyKilled(x, y, def, event),
       onHit: (event, target) => this.triggers.handle(event, target),
     });
-    this.triggers = new TriggerSystem(this, () => this.combat);
+    this.triggers = new TriggerSystem(this, () => this.combat, ms => this.artifacts.advance(ms));
     this.artifacts = new ArtifactSystem(this, ARTIFACTS);
     this.hud = new Hud(this);
     this.insightPanel = new InsightPanel(this);
@@ -181,12 +181,15 @@ export class GameScene extends Phaser.Scene {
     if (this.hp <= 0) { this.endRun('dead'); return; }
     if (this.mode !== 'play') return;
 
+    const oldX = this.player.x;
+    const oldY = this.player.y;
     this.movePlayer(dt);
+    const moving = this.player.x !== oldX || this.player.y !== oldY;
     this.updateSpawning(dtMs);
     this.enemies.update(dtMs, this.player, STATUS_PARAMS, (x, y, def) => this.onEnemyKilled(x, y, def, null));
     this.updateContact(dt);
     this.triggers.update(dtMs);
-    this.artifacts.update(dtMs, this.combat);
+    this.artifacts.update(dtMs * (moving ? 1 + this.stats.movingCooldownPct : 1), this.combat);
     this.projectiles.update(dt, this.combat);
     this.hp = Math.min(this.stats.maxHp, this.hp + this.stats.regenPerSec * dt);
     const xp = this.orbs.update(dt, this.player.x, this.player.y, this.stats.pickupRadius, PLAYER_BASE.radius + 8);
