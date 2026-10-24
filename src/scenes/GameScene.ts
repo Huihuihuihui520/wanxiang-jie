@@ -178,15 +178,8 @@ export class GameScene extends Phaser.Scene {
     this.debug = new GameDebug(this);
     this.buildBar = new BuildBar(this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
-      this.sects.destroy();
-      this.compass.destroy();
-      this.objectives.destroy();
-      this.techniques.destroy();
-      this.swordAux.destroy();
-      this.counters.destroy();
-      this.chests.destroy();
-      this.banner.destroy();
-      this.tribulation.destroy();
+      for (const system of [this.sects, this.compass, this.objectives, this.techniques, this.swordAux, this.counters,
+        this.chests, this.banner, this.tribulation]) system.destroy();
     });
     this.applyBuild();
   }
