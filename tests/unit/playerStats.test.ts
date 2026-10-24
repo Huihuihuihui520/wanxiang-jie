@@ -66,3 +66,19 @@ describe('主角属性', () => {
     expect(computeStats(base, loadout, techniques, caps).maxHp).toBe(150);
   });
 });
+
+
+it('丹药槽外属性重复叠加，穿透/首领伤害与先天词条同时生效', async () => {
+  const { pillTechniques } = await import('../../src/systems/furnace');
+  const defs = { ...techniques, ...pillTechniques() };
+  const loadout = withTechniques([]);
+  const extra = [{ id: 'taibai_pill', level: 2 }, { id: 'pozhang_pill', level: 2 },
+    { id: 'xuanhuang_pill', level: 2 }, { id: 'peiyuan_pill', level: 2 }, { id: 'tank', level: 1 }];
+  const stats = computeStats(base, loadout, defs, caps, extra);
+  expect(stats.extraPierce).toBe(2); expect(stats.extraProjectiles).toBe(2);
+  expect(stats.bossDamagePct).toBeCloseTo(0.8); expect(stats.maxHp).toBe(200);
+  expect(stats.damageMul).toBeCloseTo(1.3); expect(stats.damageTakenMul).toBeCloseTo(0.5);
+  expect(loadout.techniques).toEqual([]); expect(loadout.techniqueSlots).toBe(4);
+  const plain = computeStats(base, loadout, defs, caps);
+  expect(plain.extraPierce).toBe(0); expect(plain.bossDamagePct).toBe(0);
+});

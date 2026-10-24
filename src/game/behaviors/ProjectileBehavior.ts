@@ -39,7 +39,7 @@ export class ProjectileBehavior implements ArtifactBehavior {
     const angle = Math.atan2(target.y - y, target.x - x);
     const count = p.count + ctx.stats.extraProjectiles;
     for (const a of spreadAngles(angle, count, p.spreadRad)) {
-      ctx.projectiles.fire(this.def, x, y, { angle: a, speed: p.speed, range: p.range, damage: p.damage, pierce: p.pierce });
+      ctx.projectiles.fire(this.def, x, y, { angle: a, speed: p.speed, range: p.range, damage: p.damage, pierce: p.pierce + ctx.stats.extraPierce });
     }
     this.timerMs = p.cooldownMs * ctx.stats.cooldownMul;
   }

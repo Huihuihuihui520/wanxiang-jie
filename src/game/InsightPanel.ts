@@ -67,11 +67,11 @@ export class InsightPanel {
         .setOrigin(1, 0);
       rect.on('pointerup', () => {
         this.close();
-        onPick(index, card.actions?.[0]?.name ?? '');
+        onPick(index, card.actions?.find(action => action.name !== 'furnace')?.name ?? '');
       });
       hitAreas.push(rect);
       c.add([rect, title, desc, badge]);
-      const actions = card.actions ?? [];
+      const actions = (card.actions ?? []).filter(action => action.name !== 'furnace');
       const width = (CARD_W - 32 - Math.max(0, actions.length - 1) * 12) / Math.max(1, actions.length);
       actions.forEach((action, actionIndex) => {
         const x = GAME_WIDTH / 2 - CARD_W / 2 + 16 + width / 2 + actionIndex * (width + 12);
@@ -82,6 +82,15 @@ export class InsightPanel {
         hitAreas.push(button);
         c.add([button, label]);
       });
+      const furnace = card.actions?.find(action => action.name === 'furnace');
+      if (furnace) {
+        const x = GAME_WIDTH / 2 + CARD_W / 2 + 34;
+        const button = s.add.rectangle(x, y, 48, 70, 0x6a4932).setStrokeStyle(2, 0xffcc77)
+          .setName(`insight-action-${index}-furnace`);
+        const label = s.add.text(x, y, furnace.label, { fontSize: '28px', color: '#ffe699', fontFamily: FONT }).setOrigin(0.5);
+        button.on('pointerup', () => { this.close(); onPick(index, 'furnace'); });
+        hitAreas.push(button); c.add([button, label]);
+      }
       y += CARD_H + CARD_GAP;
     });
     if (back) {

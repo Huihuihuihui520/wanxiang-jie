@@ -1,4 +1,5 @@
 import { ARTIFACT_MAX_LEVEL, ARTIFACTS } from '../data/artifacts';
+import type { Ingredient } from '../data/furnace';
 import { EVOLUTIONS } from '../data/evolutions';
 import { INSIGHT_WEIGHTS, REROLLS_PER_RUN } from '../data/insight';
 import { FALLBACK_HEAL } from '../data/player';
@@ -33,6 +34,7 @@ interface Host {
   /** 替换配装并刷新；气血上限提高时当前气血同步增加 */
   changeLoadout(loadout: Loadout): void;
   healPlayer(amount: number): void;
+  addIngredient(ingredient: Ingredient): void;
   setChoosing(value: boolean): void;
 }
 
@@ -122,10 +124,13 @@ export class InsightFlow {
     const placements = placementOptions(loadout);
     const cards: InsightCard[] = choices.map(c => ({
       ...describeChoice(c, loadout, CATALOG, FALLBACK_HEAL),
-      actions: c.type === 'new' && c.kind === 'artifact' ? [
-        ...(placements.main ? [{ label: '放入主位', name: 'main' }] : []),
-        ...(placements.hosts.length > 0 ? [{ label: '镶入辅孔', name: 'socket' }] : []),
-      ] : undefined,
+      actions: c.type === 'heal' ? undefined : [
+        ...(c.type === 'new' && c.kind === 'artifact' ? [
+          ...(placements.main ? [{ label: '放入主位', name: 'main' }] : []),
+          ...(placements.hosts.length > 0 ? [{ label: '镶入辅孔', name: 'socket' }] : []),
+        ] : []),
+        { label: '炼', name: 'furnace' },
+      ],
     }));
     const level = Math.max(1, host.cultivation.level - this.levelInsights + 1);
     // 只剩吐纳兜底时，重新顿悟结果不会变化，不显示按钮
@@ -165,7 +170,10 @@ export class InsightFlow {
     if (source === 'level') this.levelInsights -= 1;
     else if (source === 'chest') this.chestInsights -= 1;
     else this.sectInsights -= 1;
-    if (choice.type === 'heal') this.host.healPlayer(FALLBACK_HEAL);
+    if (actionName === 'furnace' && choice.type !== 'heal') {
+      const def = choice.kind === 'artifact' ? CATALOG.artifacts[choice.id] : CATALOG.techniques[choice.id];
+      this.host.addIngredient({ kind: choice.kind, school: def.school });
+    } else if (choice.type === 'heal') this.host.healPlayer(FALLBACK_HEAL);
     else this.host.changeLoadout(applyChoice(this.host.loadout, choice, CATALOG, placement));
     this.host.setChoosing(false);
   }
