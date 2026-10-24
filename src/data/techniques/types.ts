@@ -15,6 +15,8 @@ export type StatKey =
   | 'pickupPct'
   | 'cooldownPct'
   | 'areaPct'
+  | 'extraPierce'
+  | 'bossDamagePct'
   | 'extraProjectiles'
   | 'maxHp'
   | 'critChance'

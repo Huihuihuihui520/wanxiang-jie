@@ -71,7 +71,7 @@ export class Combat implements CombatContext {
     // 触发条件看的是命中之前的状态（例如“击杀被麻痹的敌人”）
     copyStatus(enemy.status, this.snapshot);
     const result = resolveHit(
-      { base, tags: source.tags, damageMul: stats.damageMul, critChance: stats.critChance, critMultiplier: stats.critMultiplier },
+      { base, tags: source.tags, damageMul: stats.damageMul * (['qingxiao_master', 'domain_lord'].includes(enemy.def.id) ? 1 + stats.bossDamagePct : 1), critChance: stats.critChance, critMultiplier: stats.critMultiplier },
       enemy.status,
       STATUS_PARAMS,
       this.rng,

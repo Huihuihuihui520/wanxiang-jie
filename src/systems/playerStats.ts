@@ -32,6 +32,8 @@ export interface PlayerStats {
   areaMul: number;
   /** 额外投射物/环绕物数量 */
   extraProjectiles: number;
+  extraPierce: number;
+  bossDamagePct: number;
   critChance: number;
   critMultiplier: number;
   /** 受到伤害倍率（越小越耐打） */
@@ -54,6 +56,8 @@ export function sumTechniqueStats(
     pickupPct: 0,
     cooldownPct: 0,
     areaPct: 0,
+    extraPierce: 0,
+    bossDamagePct: 0,
     extraProjectiles: 0,
     maxHp: 0,
     critChance: 0,
@@ -96,6 +100,8 @@ export function computeStats(
     cooldownMul: 1 - Math.min(s.cooldownPct, caps.cooldownReduction),
     areaMul: 1 + s.areaPct,
     extraProjectiles: Math.floor(s.extraProjectiles),
+    extraPierce: Math.floor(s.extraPierce),
+    bossDamagePct: s.bossDamagePct,
     critChance: Math.min(base.critChance + s.critChance, caps.critChance),
     critMultiplier: base.critMultiplier * (1 + s.critDamagePct),
     damageTakenMul: 1 - Math.min(s.damageReductionPct, caps.damageReduction),
