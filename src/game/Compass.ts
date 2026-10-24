@@ -1,5 +1,5 @@
 import type Phaser from 'phaser';
-import { COMPASS_MARGIN } from '../data/compass';
+import { COMPASS_MARGIN, COMPASS_TOP_INSET } from '../data/compass';
 import { SECTS, SECTS_PER_RUN } from '../data/sects';
 import { compassArrow } from '../systems/compass';
 import type { SectView } from './SectSystem';
@@ -24,25 +24,21 @@ export class Compass {
     }
   }
 
+  /** 镜头不缩放（zoom = 1）：视野坐标与屏幕像素一一对应。顶部 HUD 区域不放箭头。 */
   update(camera: Phaser.Cameras.Scene2D.Camera, sects: readonly SectView[]): void {
-    const view = camera.worldView;
+    const v = camera.worldView;
+    const view = { x: v.x, y: v.y + COMPASS_TOP_INSET, width: v.width, height: v.height - COMPASS_TOP_INSET };
     for (let i = 0; i < this.arrows.length; i++) {
       const arrow = this.arrows[i];
       const sect = sects[i];
-      const target = sect && sect.phase !== 'cleared' ? compassArrow(view, sect, COMPASS_MARGIN / camera.zoom) : null;
+      const target = sect && sect.phase !== 'cleared' ? compassArrow(view, sect, COMPASS_MARGIN) : null;
       const def = sect && SECTS.find(entry => entry.id === sect.id);
       arrow.graphic.setVisible(target !== null && !!def);
       arrow.stars.setVisible(target !== null && !!def);
       if (!target || !def) continue;
-      // worldView 尺寸包含缩放；固定屏幕对象的位置转换回相机逻辑像素。
-      const x = target.x * camera.zoom;
-      const y = target.y * camera.zoom;
-      const point = camera.getWorldPoint(camera.x + x, camera.y + y);
-      const starPoint = camera.getWorldPoint(camera.x + x, camera.y + y + 16);
-      arrow.graphic.setPosition(point.x - camera.scrollX, point.y - camera.scrollY)
-        .setScale(1 / camera.zoom).setRotation(target.angle);
-      arrow.stars.setPosition(starPoint.x - camera.scrollX, starPoint.y - camera.scrollY)
-        .setScale(1 / camera.zoom).setText('★'.repeat(def.stars));
+      const y = target.y + COMPASS_TOP_INSET;
+      arrow.graphic.setPosition(target.x, y).setRotation(target.angle);
+      arrow.stars.setPosition(target.x, y + 16).setText('★'.repeat(def.stars));
     }
   }
 

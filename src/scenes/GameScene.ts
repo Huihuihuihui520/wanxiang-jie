@@ -13,9 +13,9 @@ import { INNATE_BLESSINGS } from '../data/tribulation';
 import { ArtifactSystem } from '../game/ArtifactSystem';
 import { Banner } from '../game/Banner';
 import { ChestManager } from '../game/ChestManager';
+import { Compass } from '../game/Compass';
 import { Combat } from '../game/Combat';
 import { ContactSystem } from '../game/ContactSystem';
-import { showDeathOverlay } from '../game/DeathOverlay';
 import { EnemyManager } from '../game/EnemyManager';
 import { FloatingJoystick } from '../game/FloatingJoystick';
 import { GameDebug, type DebugState, type Mode } from '../game/GameDebug';
@@ -26,6 +26,9 @@ import { LoadoutBar } from '../game/LoadoutBar';
 import { OrbManager } from '../game/OrbManager';
 import { PlayerInput } from '../game/PlayerInput';
 import { ProjectileManager } from '../game/ProjectileManager';
+import { showResultOverlay, type ResultOutcome } from '../game/ResultOverlay';
+import { RunEnd } from '../game/RunEnd';
+import { SectSystem } from '../game/SectSystem';
 import { Spawner } from '../game/Spawner';
 import { TEX } from '../game/textures';
 import { TribulationSystem } from '../game/TribulationSystem';
@@ -34,6 +37,7 @@ import { addXp, orbValueMultiplier, progressRatio, type CultivationState } from 
 import { createLoadout, type Loadout } from '../systems/loadout';
 import { computeStats, type PlayerStats } from '../systems/playerStats';
 import { getSlotCount } from '../systems/realm';
+import { computeSettlement } from '../systems/runEnd';
 import { createRng, type Rng } from '../systems/rng';
 import { createStatusState } from '../systems/status';
 import type { CombatEvent } from '../systems/triggers';
@@ -62,6 +66,9 @@ export class GameScene extends Phaser.Scene {
   triggers!: TriggerSystem;
   tribulation?: TribulationSystem;
   flow!: InsightFlow;
+  sects!: SectSystem;
+  runEnd!: RunEnd;
+  private compass!: Compass;
   private debug!: GameDebug;
   /** 本局使用的功法表（调试时可追加临时功法） */
   techniqueDefs: Record<string, TechniqueDef> = {};
@@ -76,6 +83,7 @@ export class GameScene extends Phaser.Scene {
   hp = 0;
   elapsedMs = 0;
   kills = 0;
+  sectsCleared = 0;
   private spawner!: Spawner;
   private contact!: ContactSystem;
   /** 非 Combat 来源（持续伤害、身体接触）的击杀事件 */
@@ -93,6 +101,7 @@ export class GameScene extends Phaser.Scene {
     this.cultivation = { level: 1, xp: 0 };
     this.elapsedMs = 0;
     this.kills = 0;
+    this.sectsCleared = 0;
     this.tribulation = undefined;
     this.techniqueDefs = { ...TECHNIQUES, ...Object.fromEntries(INNATE_BLESSINGS.map((b) => [b.id, b])) };
     // 固定按炼气境界的槽位；接入局外境界后改为读取存档
@@ -127,8 +136,19 @@ export class GameScene extends Phaser.Scene {
     this.joystick = new FloatingJoystick(this, GAME_HEIGHT);
     this.controls = new PlayerInput(this, this.joystick);
     this.flow = new InsightFlow(this);
+    this.sects = new SectSystem(this, this.enemies, this.rng, {
+      getPlayer: () => this.player, getStats: () => this.stats, isAlive: () => this.hp > 0,
+      takeDamage: (amount) => { this.hp = Math.max(0, this.hp - amount); },
+      onSectCleared: (sect) => { this.sectsCleared += 1; this.flow.queueReward(sect); },
+      banner: this.banner,
+    });
+    this.sects.start(this.elapsedMs);
+    this.compass = new Compass(this);
+    this.runEnd = new RunEnd(this.enemies, this.rng, this.banner);
     this.debug = new GameDebug(this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.sects.destroy();
+      this.compass.destroy();
       this.artifacts.destroy();
       this.triggers.destroy();
       this.chests.destroy();
@@ -157,7 +177,7 @@ export class GameScene extends Phaser.Scene {
     const dt = dtMs / 1000;
     this.elapsedMs += dtMs;
     this.tribulation?.update(this.elapsedMs);
-    if (this.hp <= 0) { this.die(); return; }
+    if (this.hp <= 0) { this.endRun('dead'); return; }
     if (this.mode !== 'play') return;
 
     this.movePlayer(dt);
@@ -172,12 +192,17 @@ export class GameScene extends Phaser.Scene {
     if (xp > 0) this.gainXp(xp * this.stats.xpGainMul);
     const opened = this.chests.update(this.player.x, this.player.y, PLAYER_BASE.radius);
     for (let i = 0; i < opened; i++) this.flow.openChest();
+    this.sects.update(dtMs, this.elapsedMs);
+    this.compass.update(this.cameras.main, this.sects.state);
+    const outcome = this.runEnd.update(this.elapsedMs, this.player);
+    this.flow.flushRewards();
 
     const progress = progressRatio(this.cultivation, CULTIVATION_CURVE);
     this.hud.update(this.hp, this.stats.maxHp, this.cultivation.level, progress, this.elapsedMs, this.kills);
     this.ground.setTilePosition(this.cameras.main.scrollX, this.cameras.main.scrollY);
 
-    if (this.hp <= 0) this.die();
+    if (this.hp <= 0) this.endRun('dead');
+    else if (outcome) this.endRun(outcome);
     else if (this.flow.pending > 0) this.flow.open();
   }
 
@@ -248,8 +273,11 @@ export class GameScene extends Phaser.Scene {
   onEnemyKilled(x: number, y: number, def: EnemyDef, event: CombatEvent | null): void {
     this.kills += 1;
     this.orbs.drop(x, y, def.xpValue * orbValueMultiplier(this.elapsedMs, ORB_VALUE_GROWTH.perMin));
-    // 宝箱池满时不丢弃奖励，改为立即开启
-    if (def.dropsChest && !this.chests.drop(x, y)) this.flow.openChest();
+    // 宝箱池满时不丢弃奖励，改为本帧战斗结束后立即开启
+    if (def.dropsChest && !this.chests.drop(x, y)) this.flow.queueReward('chest');
+    // 宗门掌门、界域主宰的识别依赖敌人刚被回收的状态，必须同步调用
+    this.sects.onEnemyKilled(def, x, y);
+    this.runEnd.onEnemyKilled(def);
     const e = event ?? this.plainKill;
     e.x = x;
     e.y = y;
@@ -262,9 +290,16 @@ export class GameScene extends Phaser.Scene {
     this.flow.addLevelInsights(result.gained);
   }
 
-  private die(): void {
-    this.mode = 'dead';
+  /** 本局结束：身死、斩灭界域主宰或天道清算，显示悟道点结算 */
+  private endRun(outcome: ResultOutcome): void {
+    this.mode = outcome === 'dead' ? 'dead' : 'ended';
     this.joystick.setEnabled(false);
-    showDeathOverlay(this, this.cultivation.level, this.kills, () => this.scene.restart());
+    this.insightPanel.close();
+    const settlement = computeSettlement({
+      survivedMs: this.elapsedMs, sectsCleared: this.sectsCleared,
+      tribulationsPassed: this.tribulation?.passed ?? 0, cleared: outcome === 'cleared',
+    });
+    const summary = `第 ${this.cultivation.level} 周天 · 斩 ${this.kills}`;
+    showResultOverlay(this, outcome, settlement, () => this.scene.restart(), summary);
   }
 }

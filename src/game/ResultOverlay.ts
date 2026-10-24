@@ -11,7 +11,7 @@ const TITLES: Record<ResultOutcome, string> = {
 const activeOverlays = new WeakMap<Phaser.Scene, { destroy(): void }>();
 
 export function showResultOverlay(
-  scene: Phaser.Scene, outcome: ResultOutcome, settlement: SettlementResult, onRestart: () => void,
+  scene: Phaser.Scene, outcome: ResultOutcome, settlement: SettlementResult, onRestart: () => void, subtitle = '',
 ): { destroy(): void } {
   activeOverlays.get(scene)?.destroy();
   const cx = GAME_WIDTH / 2;
@@ -23,6 +23,9 @@ export function showResultOverlay(
   const title = scene.add.text(cx, GAME_HEIGHT * 0.25, TITLES[outcome], {
     fontSize: '48px', color: outcome === 'cleared' ? '#ffe699' : '#d9534f', fontFamily: 'sans-serif',
   }).setOrigin(0.5);
+  const sub = scene.add.text(cx, GAME_HEIGHT * 0.32, subtitle, {
+    fontSize: '28px', color: '#c8d0e8', fontFamily: 'sans-serif',
+  }).setOrigin(0.5);
   const details = scene.add.text(cx, GAME_HEIGHT * 0.4, lines, {
     fontSize: '32px', color: '#ffffff', fontFamily: 'sans-serif', align: 'center', lineSpacing: 16,
   }).setOrigin(0.5, 0);
@@ -33,7 +36,9 @@ export function showResultOverlay(
     fontSize: '36px', color: '#ffffff', backgroundColor: '#354b70', fontFamily: 'sans-serif',
     padding: { x: 32, y: 20 },
   }).setOrigin(0.5).setName('result-restart').setInteractive();
-  container.add([shade, title, details, total, button]);
+  container.add([shade, title, sub, details, total, button]);
+  // 容器的 scrollFactor 不会传给子对象，逐个设置，否则镜头滚动后点击判定会错位
+  for (const child of [shade, title, sub, details, total, button]) child.setScrollFactor(0);
   let destroyed = false;
   const overlay = {
     destroy(): void {
