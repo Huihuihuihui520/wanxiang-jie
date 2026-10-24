@@ -267,6 +267,8 @@ test('斩首：普通敌人残血直接处决；精英额外受到伤害但不�
     scene.enemies.spawn(elite, scene.player.x + 100, scene.player.y, 10);
     const e = scene.enemies.active[scene.enemies.active.length - 1];
     const plain = { ...source, execute: undefined };
+    // 不满血：避开青锋铁剑·锋锐（对满血敌人的第一次伤害 +20%）
+    e.hp -= 1;
     const before = e.hp;
     const base = scene.combat.hitEnemy(e, 10, plain);
     const mid = e.hp;

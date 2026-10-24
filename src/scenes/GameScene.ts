@@ -34,13 +34,14 @@ import { Spawner } from '../game/Spawner';
 import { SwordAux } from '../game/SwordAux';
 import { TechniqueSystem } from '../game/TechniqueSystem';
 import { TribulationSystem } from '../game/TribulationSystem';
+import { EffectSystem } from '../game/effects/EffectSystem';
+import { ProgressFlow } from '../game/ProgressFlow';
+import type { RunEvents } from '../game/RunEvents';
 import { TEX } from '../game/textures';
 import { createBuild, setRealm, type Build } from '../systems/build';
 import type { ChoiceCatalogV4 } from '../systems/choices';
 import { createPills, maybeTakePill, type PillState } from '../systems/pills';
-import {
-  addXp, completeTribulation, createProgress, killXp, progressLabel, progressRatioV4, realmOfLevel, type ProgressState, type XpResult,
-} from '../systems/progression';
+import { createProgress, killXp, progressLabel, progressRatioV4, realmOfLevel, type ProgressState } from '../systems/progression';
 import { clearTargetGates } from '../systems/rateLimit';
 import { addShield, createRecoveryBudget, grantRecovery, type RecoveryBudget } from '../systems/recovery';
 import { createRng, type Rng } from '../systems/rng';
@@ -77,6 +78,9 @@ export class GameScene extends Phaser.Scene {
   runEnd!: RunEnd;
   tribulation!: TribulationSystem;
   objectives!: MapObjectiveSystem;
+  /** 金丹分支、本命神通等规则型效果（src/game/effects/） */
+  effects!: EffectSystem;
+  private xp!: ProgressFlow;
   private compass!: Compass;
   private debug!: GameDebug;
   /** 本局使用的功法表（调试时可追加临时功法） */
@@ -174,11 +178,13 @@ export class GameScene extends Phaser.Scene {
     this.tribulation.onIgnite = () => {
       if (this.mode === 'play') this.tribulation.ignite(this.elapsedMs, this.runEnd.state.lordSpawned);
     };
+    this.xp = new ProgressFlow(this);
+    this.effects = new EffectSystem(this);
     this.debug = new GameDebug(this);
     this.buildBar = new BuildBar(this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       for (const system of [this.sects, this.compass, this.objectives, this.techniques, this.swordAux, this.counters,
-        this.chests, this.banner, this.tribulation]) system.destroy();
+        this.chests, this.banner, this.tribulation, this.effects]) system.destroy();
     });
     this.applyBuild();
   }
@@ -203,6 +209,7 @@ export class GameScene extends Phaser.Scene {
     this.healPlayer(this.stats.regenPerSec * dt);
     this.updateContact(dt);
     this.swordAux.update();
+    this.effects.update(dtMs);
     this.techniques.update(dtMs * (moving ? 1 + this.stats.movingCooldownPct : 1), this.combat);
     this.projectiles.update(dt, this.combat);
     this.counters.update(dtMs);
@@ -210,7 +217,7 @@ export class GameScene extends Phaser.Scene {
     for (let i = 0; i < opened; i++) this.flow.openChest();
     this.sects.update(dtMs, this.elapsedMs);
     this.compass.update(this.cameras.main, this.sects.state);
-    if (this.tribulation.update(this.elapsedMs, this.runEnd.state.lordSpawned)) this.passTribulation();
+    if (this.tribulation.update(this.elapsedMs, this.runEnd.state.lordSpawned)) this.xp.passTribulation();
     const outcome = this.runEnd.update(this.elapsedMs, this.player, this.tribulation.active);
     this.flow.flushRewards();
 
@@ -239,6 +246,11 @@ export class GameScene extends Phaser.Scene {
     this.insightPanel.close();
     this.startRoute(main);
     if (this.mode === 'insight') this.setChoosing(false);
+  }
+
+  /** 局内事件总线（效果系统订阅） */
+  get runEvents(): RunEvents {
+    return this.combat.events;
   }
 
   /** 待处理的选择次数（e2e 读取） */
@@ -273,6 +285,7 @@ export class GameScene extends Phaser.Scene {
     const absorbed = this.swordAux.absorb(amount, contact);
     this.shield = absorbed.shield;
     this.hp = Math.max(0, this.hp - absorbed.damage);
+    this.runEvents.emit('hurt', { amount, hpLost: absorbed.damage, contact });
     // 伤害结算后仍存活才服药：回血丹不能抢在致命伤之前救命，也不占每秒回复上限
     const pill = maybeTakePill(this.pills, this.hp, this.stats.maxHp, this.elapsedMs, PILLS);
     this.pills = pill.state;
@@ -296,7 +309,7 @@ export class GameScene extends Phaser.Scene {
     this.changeBuild(setRealm(build, realmOfLevel(this.progress.level)));
   }
 
-  private refreshStats(): void {
+  refreshStats(): void {
     this.stats = computeStatsV4(PLAYER_BASE, this.build, this.catalog, STAT_CAPS, this.progress.level);
   }
 
@@ -305,6 +318,7 @@ export class GameScene extends Phaser.Scene {
     this.refreshStats();
     this.techniques.sync(this.build, this.catalog, this.build.realm === 'yuanying');
     this.swordAux.sync(this.build, this.catalog);
+    this.effects?.sync({ build: this.build, catalog: this.catalog, nascent: this.build.realm === 'yuanying' });
     this.buildBar.update(this.build, this.catalog);
   }
 
@@ -344,7 +358,9 @@ export class GameScene extends Phaser.Scene {
   /** 每只敌人死亡只结算一次：击杀直接得修为（design.md 3.2 节） */
   onEnemyKilled(x: number, y: number, def: EnemyDef): void {
     this.kills += 1;
-    this.swordAux.onEnemyDied(this.enemies.lastReleased?.swordHitMs ?? -Infinity);
+    const enemy = this.enemies.lastReleased;
+    this.swordAux.onEnemyDied(enemy?.swordHitMs ?? -Infinity);
+    this.runEvents.emit('kill', { enemy, def, x, y });
     this.gainXp(killXp(def.xpValue, this.elapsedMs) * this.objectives.onEnemyKilled(this.elapsedMs));
     // 宝箱池满时不丢弃奖励，改为本帧战斗结束后立即开启
     if (def.dropsChest && !this.chests.drop(x, y)) this.flow.queueChest();
@@ -354,28 +370,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private gainXp(amount: number): void {
-    this.applyXp(addXp(this.progress, amount, XP_TO_NEXT));
-  }
-
-  /** 渡劫成功：进入元婴一层，暂存的修为入账 */
-  private passTribulation(): void {
-    this.tribulationsPassed += 1;
-    this.applyXp(completeTribulation(this.progress, XP_TO_NEXT));
-  }
-
-  private applyXp(result: XpResult): void {
-    this.progress = result.state;
-    for (const realm of result.realmsEntered) {
-      this.changeBuild(setRealm(this.build, realm));
-      this.flow.addRealm(realm);
-    }
-    // 境界伤害随等级提高（进入新境界时 changeBuild 已刷新）
-    if (result.levelsGained > 0 && result.realmsEntered.length === 0) this.refreshStats();
-    this.flow.addLevelUps(result.levelsGained);
-    if (result.becameReady) {
-      this.tribulation.markReady();
-      this.banner.show('金丹圆满，可随时引劫');
-    }
+    this.xp.gainXp(amount);
   }
 
   /** 本局结束：身死、斩灭界域主宰或天道清算，显示悟道点结算 */

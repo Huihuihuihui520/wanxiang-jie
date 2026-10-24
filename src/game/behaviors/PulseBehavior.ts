@@ -49,6 +49,7 @@ export class PulseBehavior implements AttackBehavior {
     this.graphics.lineStyle(3, this.def.color).strokeCircle(0, 0, radius);
     this.fadeMs = FADE_MS;
     this.timerMs = p.cooldownMs;
+    ctx.events.emit('cast', { source: this.def, x, y, angle: 0 });
   }
 
   destroy(): void {

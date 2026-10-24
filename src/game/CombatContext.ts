@@ -6,6 +6,7 @@ import type { PlayerStatsV4 } from '../systems/stats';
 import type { Vec2 } from '../systems/vec';
 import type { Enemy, EnemyManager } from './EnemyManager';
 import type { ProjectileManager } from './ProjectileManager';
+import type { RunEvents } from './RunEvents';
 
 /** 一次攻击的来源：由功法（或反震等效果）生成，决定伤害吃哪些加成 */
 export interface AttackSource {
@@ -57,4 +58,13 @@ export interface CombatContext {
   hitEnemy(enemy: Enemy, base: number, source: AttackSource): number;
   /** 回复主角气血，不能超过当前气血上限。 */
   healPlayer(amount: number): void;
+  /** 局内事件：命中、击杀、受伤、出手（效果系统订阅，见 src/game/effects/） */
+  readonly events: RunEvents;
+  /**
+   * 增加一个伤害修正：在易伤之后、扣血之前按顺序调用，返回修正后的伤害（本命神通“对满血敌人 +20%”等）。
+   * 返回值是移除函数
+   */
+  addDamageModifier(modifier: DamageModifier): () => void;
 }
+
+export type DamageModifier = (enemy: Enemy, source: AttackSource, damage: number) => number;

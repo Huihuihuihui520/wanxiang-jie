@@ -73,6 +73,20 @@
 2. 普通敌人加入 `SPAWN_TABLE`：`{ def, fromMs, weight }`。会掉宝箱的精英不进 `SPAWN_TABLE`，按 `ELITE_SCHEDULE` 单独刷新。
 3. 敌人气血倍率 = 1 + `hpGrowthPerMin` × 分钟 + `hpGrowthQuadPerMin2` × 分钟²（`SPAWN_CURVE`）。
 
+## 效果系统（金丹分支、本命神通、器灵运行时规则）
+- **事件总线** `RunEvents`（`src/game/RunEvents.ts`），通过 `combat.events` / `GameScene.runEvents` 取得：
+  - `hit`：每次 `Combat.hitEnemy` 结算后（含实际伤害、是否暴击、是否击杀）；
+  - `kill`：每只敌人死亡一次（任何来源，`enemy` 为刚回收的对象，只能在回调里同步读取）；
+  - `hurt`：`damagePlayer` 每次受伤（含护盾承伤，`contact` 表示接触伤害）；
+  - `cast`：攻击功法每出手一次（投射物、挥击、脉冲、区域生成）。
+  - 嵌套派发最多 `MAX_EVENT_DEPTH` 层；触发伤害仍要标 `fromTrigger`，不再引发触发。
+- **伤害修正** `combat.addDamageModifier(fn)`：在易伤、斩首之后、扣血之前调用，用于“对满血敌人 +20%”“对精英 +30%”这类本命神通。
+- **效果** `RunEffect`（`src/game/effects/RunEffect.ts`）：一个文件一个效果，构造时订阅事件，`sync` 时判断当前构筑是否生效，`update` 每帧，`destroy` 退订。
+  - 分支放 `src/game/effects/branches/`，本命神通放 `src/game/effects/innate/`，写完加进 `src/game/effects/index.ts` 的 `EFFECT_FACTORIES`；**不在 GameScene 里接线**。
+  - 参考写法：`innate/fengRui.ts`（青锋铁剑·锋锐）。
+  - 回复走 `host.healPlayer`、护盾走 `host.gainShield`，都受全局上限约束；持续对象的上限写进 `src/config/limits.ts`。
+- `ProgressFlow`（`src/game/ProgressFlow.ts`）：修为入账、进入新境界、金丹圆满、渡劫成功，从 GameScene 拆出。
+
 ## 平衡护栏
 - 能力估算模型 `src/systems/balance.ts`：按参考进度（`src/data/balance.ts`：各时刻的等级、核心层数、法宝品阶）算纯主修核心功法打死普通怪、铁甲魔卫要几击（毒修按瘴气云内的击杀秒数）。不计暴击与辅助功法，是保守的下限估计。
 - 护栏测试 `tests/unit/balance.test.ts`：改怪物曲线（`SPAWN_CURVE`）、核心功法、法宝增幅或境界伤害（`LEVEL_DAMAGE_PCT`）后，CI 会指出哪个时间点、哪一系失衡。
