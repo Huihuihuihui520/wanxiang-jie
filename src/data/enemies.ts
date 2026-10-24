@@ -109,10 +109,13 @@ export const SPAWN_CURVE = {
   startBatch: 2,
   /** 每过 60 秒，每批增加的数量 */
   batchGrowthPerMin: 2,
-  /** 每过 60 秒，怪物气血增加的比例（线性项） */
-  hpGrowthPerMin: 0.2,
+  /**
+   * 每过 60 秒，怪物气血增加的比例（线性项）。2026-10-24 按 v4 成长重定为纯线性：
+   * 5 分钟 3.25 倍（与旧曲线相同）、10 分钟 5.5 倍、15 分钟 7.75 倍（旧曲线 8、15.25 倍），护栏见 tests/unit/balance.test.ts
+   */
+  hpGrowthPerMin: 0.45,
   /** 怪物气血的加速增长项：气血倍率 = 1 + 线性项 × 分钟 + 本项 × 分钟² */
-  hpGrowthQuadPerMin2: 0.05,
+  hpGrowthQuadPerMin2: 0,
   /** 刷怪点距主角的最小距离（像素），保证在屏幕外 */
   minSpawnDistance: 780,
   /** 刷怪点距主角的最大距离（像素） */

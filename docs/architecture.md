@@ -73,6 +73,11 @@
 2. 普通敌人加入 `SPAWN_TABLE`：`{ def, fromMs, weight }`。会掉宝箱的精英不进 `SPAWN_TABLE`，按 `ELITE_SCHEDULE` 单独刷新。
 3. 敌人气血倍率 = 1 + `hpGrowthPerMin` × 分钟 + `hpGrowthQuadPerMin2` × 分钟²（`SPAWN_CURVE`）。
 
+## 平衡护栏
+- 能力估算模型 `src/systems/balance.ts`：按参考进度（`src/data/balance.ts`：各时刻的等级、核心层数、法宝品阶）算纯主修核心功法打死普通怪、铁甲魔卫要几击（毒修按瘴气云内的击杀秒数）。不计暴击与辅助功法，是保守的下限估计。
+- 护栏测试 `tests/unit/balance.test.ts`：改怪物曲线（`SPAWN_CURVE`）、核心功法、法宝增幅或境界伤害（`LEVEL_DAMAGE_PCT`）后，CI 会指出哪个时间点、哪一系失衡。
+- 参考进度来自容器内挂机脚本，真人玩法不同；真机试玩后先修正参考进度，再调数值。
+
 ## 约定
 - 规则函数不得读取全局状态或调用 `Math.random`，随机数通过 `Rng` 参数传入。
 - 对象池：投射物共用 `ProjectileManager`；新的持续性显示对象自行建池，容量写入 `limits.ts`。

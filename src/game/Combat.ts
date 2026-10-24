@@ -28,7 +28,6 @@ export interface CombatHooks {
   /** 敌人死亡：修为、掉落等处理 */
   onKill(x: number, y: number, def: EnemyDef): void;
   onCrit?(): void;
-  onTechniqueKill?(source: AttackSource): void;
 }
 
 // CombatContext 的实现：统一的伤害结算入口（design.md 7.1、7.2 节）
@@ -99,7 +98,7 @@ export class Combat implements CombatContext {
     const actual = killed ? before : Math.min(before, damage);
     if (actual > 0 && !source.fromTrigger && source.source === 'direct') {
       if (hit.crit) this.hooks.onCrit?.();
-      if (killed) this.hooks.onTechniqueKill?.(source);
+      if (source.school === 'sword') enemy.swordHitMs = this.hooks.now();
     }
     if (killed) this.hooks.onKill(x, y, def);
     return actual;

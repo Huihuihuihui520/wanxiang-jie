@@ -3,7 +3,7 @@ import type { TechniqueLevel } from '../data/types';
 import type { Build, BuildCatalog } from '../systems/build';
 import { passCooldown } from '../systems/rateLimit';
 import { absorbDamage } from '../systems/recovery';
-import { countSwordKill, fitGuard, stepDistanceShot, type DistanceState } from '../systems/swordAux';
+import { countSwordKill, fitGuard, isSwordKill, stepDistanceShot, type DistanceState } from '../systems/swordAux';
 import { findNearest, spreadAngles } from '../systems/targeting';
 import type { AttackSource, CombatContext } from './CombatContext';
 import type { TechniqueSystem } from './TechniqueSystem';
@@ -58,8 +58,9 @@ export class SwordAux {
     }
   }
 
-  onKill(source: AttackSource): void {
-    if (!this.guard || source.fromTrigger || source.source !== 'direct' || source.school !== 'sword') return;
+  /** 敌人死亡（任何来源）：被剑修功法直接命中后 1 秒内死亡才计入剑罡击杀 */
+  onEnemyDied(swordHitMs: number): void {
+    if (!this.guard || !isSwordKill(this.host.elapsedMs, swordHitMs)) return;
     const result = countSwordKill(this.kills, this.guard.kills);
     this.kills = result.kills;
     if (result.gained) this.resize(this.layers + 1, this.unit);

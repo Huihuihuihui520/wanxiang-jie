@@ -195,6 +195,7 @@ test('剑罡护体：真实接触挡一击并迸出三剑，非接触保留剑�
     enemy.x = scene.player.x + 70;
     scene.enemies.grid.clear(); scene.enemies.grid.insert(enemy);
     scene.stats.critChance = 1;
+    const levelMul = scene.stats.levelDamageMul;
     for (let i = 0; i < 4; i++) scene.projectiles.update(0.016, scene.combat);
     const lost = 10000 - enemy.hp;
     // 通过唯一受伤入口检验碎裂间隔，不依赖接触无敌时间。
@@ -209,12 +210,13 @@ test('剑罡护体：真实接触挡一击并迸出三剑，非接触保留剑�
     const resized = { layers: scene.swordAux.layers, shield: scene.shield };
     const beforeHeavy = scene.hp;
     scene.damagePlayer(26, true);
-    return { nonContact, blocked, lost, burstWithin, burstAfter, resized,
+    return { nonContact, blocked, lost, burstWithin, burstAfter, resized, levelMul,
       heavy: { lost: beforeHeavy - scene.hp, layers: scene.swordAux.layers, shield: scene.shield } };
   });
   expect(result.nonContact).toEqual({ layers: 3, shield: 24, lost: 1 });
   expect(result.blocked).toEqual({ layers: 2, shield: 16, hp: 99, swords: 3 });
-  expect(result.lost).toBeCloseTo(32 * 1.1);
+  // 击杀升级后带境界伤害（每级 +2%）
+  expect(result.lost).toBeCloseTo(32 * 1.1 * result.levelMul);
   expect(result.burstWithin).toBe(2);
   expect(result.burstAfter).toBe(5);
   expect(result.resized).toEqual({ layers: 1, shield: 12 });
@@ -227,6 +229,8 @@ test('实际场景接线：静止和撞边界不累计移动距离，移动反�
   await install(page);
   const result = await page.evaluate(() => {
     const { scene, spawn } = window.__swordSetup__!(['duanshui_flow', 'liekong_sword_qi']);
+    // 停掉自动刷怪：随机刷出的敌人会提前接住投射物，使计数不稳定
+    scene.updateSpawning = () => {};
     scene.player.x = 22;
     spawn(150);
     scene['controls']['keys'].left.isDown = true;

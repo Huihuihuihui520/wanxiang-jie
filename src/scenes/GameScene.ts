@@ -144,7 +144,6 @@ export class GameScene extends Phaser.Scene {
       healPlayer: (amount) => this.healPlayer(amount),
       onKill: (x, y, def) => this.onEnemyKilled(x, y, def),
       onCrit: () => this.swordAux.onCrit(),
-      onTechniqueKill: (source) => this.swordAux.onKill(source),
     });
     // 对象池复用的敌人不继承上一只的触发间隔
     this.enemies.onSpawn = (enemy) => clearTargetGates(this.combat.gates, enemy.id);
@@ -199,7 +198,7 @@ export class GameScene extends Phaser.Scene {
     const moving = this.player.x !== oldX || this.player.y !== oldY;
     this.objectives.update(dtMs, this.elapsedMs);
     this.updateSpawning(dtMs);
-    const poison = { mul: (1 + this.stats.schoolAmp.poison) * (1 + this.stats.poisonDpsPct), dpsPerStack: this.stats.poisonStackDps };
+    const poison = { mul: (1 + this.stats.schoolAmp.poison) * (1 + this.stats.poisonDpsPct) * this.stats.levelDamageMul, dpsPerStack: this.stats.poisonStackDps };
     this.enemies.update(dtMs, this.player, STATUS_PARAMS, poison, (x, y, def) => this.onEnemyKilled(x, y, def));
     this.healPlayer(this.stats.regenPerSec * dt);
     this.updateContact(dt);
@@ -298,7 +297,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private refreshStats(): void {
-    this.stats = computeStatsV4(PLAYER_BASE, this.build, this.catalog, STAT_CAPS);
+    this.stats = computeStatsV4(PLAYER_BASE, this.build, this.catalog, STAT_CAPS, this.progress.level);
   }
 
   /** 构筑变化后统一刷新：属性、攻击行为、构筑栏 */
@@ -345,6 +344,7 @@ export class GameScene extends Phaser.Scene {
   /** 每只敌人死亡只结算一次：击杀直接得修为（design.md 3.2 节） */
   onEnemyKilled(x: number, y: number, def: EnemyDef): void {
     this.kills += 1;
+    this.swordAux.onEnemyDied(this.enemies.lastReleased?.swordHitMs ?? -Infinity);
     this.gainXp(killXp(def.xpValue, this.elapsedMs) * this.objectives.onEnemyKilled(this.elapsedMs));
     // 宝箱池满时不丢弃奖励，改为本帧战斗结束后立即开启
     if (def.dropsChest && !this.chests.drop(x, y)) this.flow.queueChest();
@@ -369,6 +369,8 @@ export class GameScene extends Phaser.Scene {
       this.changeBuild(setRealm(this.build, realm));
       this.flow.addRealm(realm);
     }
+    // 境界伤害随等级提高（进入新境界时 changeBuild 已刷新）
+    if (result.levelsGained > 0 && result.realmsEntered.length === 0) this.refreshStats();
     this.flow.addLevelUps(result.levelsGained);
     if (result.becameReady) {
       this.tribulation.markReady();
