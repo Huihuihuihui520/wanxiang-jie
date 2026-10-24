@@ -43,6 +43,10 @@ export const RUN_TIMING = {
 
 /** 地图目标：灵脉、聚灵阵、护宝阵 */
 export const MAP_OBJECTIVES = {
+  /** 生成距离（像素）；实际容量同时受 limits.ts 的硬上限约束 */
+  spawn: { minDistance: 600, maxDistance: 900, maxActive: 4 },
+  /** 灵脉耗尽后的淡出时长（毫秒） */
+  fadeOutMs: 500,
   vein: { radius: 160, storage: 600, xpPerSec: 12 },
   array: { radius: 220, durationMs: 30_000, killXpMul: 1.5, guardKills: 15 },
   vault: { radius: 120, guardKills: 20 },

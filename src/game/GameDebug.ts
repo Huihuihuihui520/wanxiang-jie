@@ -1,5 +1,6 @@
 import { WORLD_WIDTH } from '../config/world';
 import { ENEMY_ELITE, SPAWN_CURVE, type EnemyDef } from '../data/enemies';
+import type { ObjectiveKind } from '../data/run';
 import type { TechniqueDef } from '../data/types';
 import type { Build } from '../systems/build';
 import type { ProgressState } from '../systems/progression';
@@ -8,6 +9,7 @@ import type { PlayerStatsV4 } from '../systems/stats';
 import { clamp, type Vec2 } from '../systems/vec';
 import type { ChestManager } from './ChestManager';
 import type { EnemyManager } from './EnemyManager';
+import type { MapObjectiveSystem, ObjectiveView } from './MapObjectiveSystem';
 import type { RunEnd } from './RunEnd';
 import type { RunFlow } from './RunFlow';
 import type { TechniqueSystem } from './TechniqueSystem';
@@ -33,6 +35,7 @@ export interface DebugState {
   /** 正在出手的攻击功法 */
   attacks: string[];
   runEnd: { lordSpawned: boolean; lordKilled: boolean };
+  objectives: ObjectiveView[];
 }
 
 /** 调试入口需要读写的场景成员 */
@@ -43,6 +46,7 @@ interface Host {
   readonly techniques: TechniqueSystem;
   readonly flow: RunFlow;
   readonly runEnd: RunEnd;
+  readonly objectives: MapObjectiveSystem;
   readonly progress: ProgressState;
   readonly elapsedMs: number;
   readonly kills: number;
@@ -68,6 +72,7 @@ export class GameDebug {
       x: s.player.x, y: s.player.y, hp: s.hp, shield: s.shield, level: s.progress.level, label: s.progressText(), progress: s.progress,
       enemies: s.enemies.count, chests: s.chests.count, kills: s.kills, mode: s.mode,
       pending: s.flow.pending, rerolls: s.flow.rerollsLeft, build: s.build, attacks: s.techniques.ids, runEnd: s.runEnd.state,
+      objectives: s.objectives.state,
     };
   }
 
@@ -105,5 +110,9 @@ export class GameDebug {
   openChests(): void {
     const opened = this.s.chests.openAll();
     for (let i = 0; i < opened; i++) this.s.flow.openChest();
+  }
+
+  spawnObjective(kind: ObjectiveKind, x: number, y: number): boolean {
+    return this.s.objectives.spawn(kind, { x, y });
   }
 }
