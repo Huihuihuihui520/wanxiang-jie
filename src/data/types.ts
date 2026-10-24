@@ -95,6 +95,10 @@ export interface MissileParams extends ProjectileParams {
   targeting?: 'nearest' | 'highestHpElite';
   /** 落地（或命中）时对半径内敌人结算一次；毒囊用 */
   landRadius?: number;
+  /** 朝实际位移的反方向发射；静止时正常索敌。spreadRad 为总张角 */
+  reverseMovement?: boolean;
+  /** 一次齐射对同一目标的命中上限（含弹射、折返） */
+  volleyHitLimit?: number;
 }
 
 /** 移动时在身后留下的毒径（每移动 spacing 像素生成一段） */
@@ -175,6 +179,12 @@ export interface PoisonOnHit {
 }
 
 export interface TechniqueLevel {
+  /** 暴击事件推进所有剑修攻击的剩余冷却（独立全局间隔） */
+  critAdvance?: { advanceMs: number; intervalMs: number };
+  /** 按实际移动距离触发的剑丝（触发伤害） */
+  distanceShot?: { spacing: number; intervalMs: number; damage: number; count: number; range: number; speed: number; maxActive: number };
+  /** 剑修非触发击杀凝出剑罡；每层按当前接触伤害折算护盾 */
+  swordGuard?: { kills: number; maxLayers: number; damage: number; count: number; range: number; speed: number; intervalMs: number };
   /** 攻击功法每层的攻击参数；辅助功法不填 */
   attack?: AttackParams;
   /** 被动属性 */

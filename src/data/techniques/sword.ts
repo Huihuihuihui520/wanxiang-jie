@@ -39,4 +39,42 @@ export const YUEHUA_SLASH: TechniqueDef = {
   })),
 };
 
-export const SWORD_TECHNIQUES: readonly TechniqueDef[] = [TAIBAI_SWORD_ART, YOULONG_SWORD_GUARD, YUEHUA_SLASH];
+export const LIEKONG_SWORD_QI: TechniqueDef = {
+  id: 'liekong_sword_qi', name: '《裂空剑气》', school: 'sword', role: 'aux', tags: ['missile'], source: 'direct',
+  desc: '向移动方向背后扇射短剑气，静止时朝最近敌人；每次齐射对同一目标最多命中两道', color: 0x00e5ff,
+  levels: layers((i) => ({ attack: {
+    kind: 'projectile', damage: at([10, 14, 19, 25, 33], i), cooldownMs: at([1600, 1500, 1400, 1300, 1200], i),
+    count: at([3, 4, 5, 6, 7], i), pierce: 0, speed: 700, range: 260, spreadRad: 60 * DEG,
+    reverseMovement: true, volleyHitLimit: 2,
+  } })),
+};
+
+export const MINGJING_SWORD_HEART: TechniqueDef = {
+  id: 'mingjing_sword_heart', name: '《明镜剑心》', school: 'sword', role: 'aux', tags: ['passive'], source: 'trigger',
+  desc: '提高暴击率；暴击使所有剑修功法剩余冷却缩短 0.15 秒，每 0.5 秒最多一次', color: 0xffffff,
+  levels: layers((i) => ({ stats: { critChance: at([0.04, 0.07, 0.10, 0.14, 0.18], i) },
+    critAdvance: { advanceMs: 150, intervalMs: 500 } })),
+};
+
+export const DUANSHUI_FLOW: TechniqueDef = {
+  id: 'duanshui_flow', name: '《断水流光》', school: 'sword', role: 'aux', tags: ['passive'], source: 'trigger',
+  desc: '每移动 240 像素向最近敌人射出流光剑丝，最短间隔 0.4 秒，同屏最多 12 道', color: 0xe0f7fa,
+  levels: layers((i) => ({ distanceShot: {
+    spacing: 240, intervalMs: 400, damage: at([9, 13, 18, 24, 32], i), count: at([2, 2, 3, 3, 4], i),
+    range: 350, speed: 900, maxActive: 12,
+  } })),
+};
+
+export const JIANGANG_GUARD: TechniqueDef = {
+  id: 'jiangang_guard', name: '《剑罡护体》', school: 'sword', role: 'aux', tags: ['shield', 'passive'], source: 'trigger',
+  desc: '剑修功法每击杀六名敌人凝一层剑罡；挡一次接触伤害，碎裂迸出三道短剑气；计入护盾上限', color: 0x7fe9ff,
+  levels: layers((i) => ({ swordGuard: {
+    kills: 6, maxLayers: at([2, 3, 3, 4, 5], i), damage: at([10, 14, 19, 25, 32], i),
+    count: 3, range: 150, speed: 700, intervalMs: 300,
+  } })),
+};
+
+export const SWORD_TECHNIQUES: readonly TechniqueDef[] = [
+  TAIBAI_SWORD_ART, YOULONG_SWORD_GUARD, YUEHUA_SLASH, LIEKONG_SWORD_QI,
+  MINGJING_SWORD_HEART, DUANSHUI_FLOW, JIANGANG_GUARD,
+];

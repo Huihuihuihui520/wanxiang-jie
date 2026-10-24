@@ -2,6 +2,7 @@ import type { AttackParams, MissileParams } from '../../data/types';
 import type { AttackExtras } from '../../systems/attackParams';
 import { rankOf } from '../../systems/debuffs';
 import { findNearest, spreadAngles } from '../../systems/targeting';
+import { reverseShotAngle, type VolleyBudget } from '../../systems/swordAux';
 import type { AttackSource, CombatContext } from '../CombatContext';
 import type { Enemy } from '../EnemyManager';
 import type { AttackBehavior } from './AttackBehavior';
@@ -49,14 +50,17 @@ export class ProjectileBehavior implements AttackBehavior {
     ctx.enemies.grid.queryRadius(px, py, p.range, this.nearby);
     const alive = this.nearby.filter((e) => ctx.enemies.isAlive(e));
     const target = p.targeting === 'highestHpElite' ? highestHpElite(px, py, alive, p.range) : findNearest(px, py, alive, p.range);
-    if (!target) {
+    const angle = p.reverseMovement ? reverseShotAngle(ctx.movement, ctx.player, target)
+      : target ? Math.atan2(target.y - py, target.x - px) : null;
+    if (angle === null) {
       this.timerMs = RETARGET_MS;
       return;
     }
-    const angle = Math.atan2(target.y - py, target.x - px);
-    for (const a of spreadAngles(angle, p.count, p.spreadRad)) {
+    const volley: VolleyBudget | undefined = p.volleyHitLimit ? { limit: p.volleyHitLimit, hits: new Map() } : undefined;
+    const spread = p.reverseMovement ? p.spreadRad / Math.max(1, p.count - 1) : p.spreadRad;
+    for (const a of spreadAngles(angle, p.count, spread)) {
       ctx.projectiles.fire(this.def, px, py, {
-        angle: a, speed: p.speed, range: p.range, damage: p.damage, pierce: p.pierce,
+        angle: a, speed: p.speed, range: p.range, damage: p.damage, pierce: p.pierce, volley,
         bounces: x.bounces, bounceDamageMul: x.bounceDamageMul, bounceRange: x.bounceRange, returnDamageMul: x.returnDamageMul,
       });
     }

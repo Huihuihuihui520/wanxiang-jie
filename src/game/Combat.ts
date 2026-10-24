@@ -26,10 +26,13 @@ export interface CombatHooks {
   healPlayer(amount: number): void;
   /** 敌人死亡：修为、掉落等处理 */
   onKill(x: number, y: number, def: EnemyDef): void;
+  onCrit?(): void;
+  onTechniqueKill?(source: AttackSource): void;
 }
 
 // CombatContext 的实现：统一的伤害结算入口（design.md 7.1、7.2 节）
 export class Combat implements CombatContext {
+  readonly movement = { x: 0, y: 0 };
   /** 按目标的触发间隔；敌人从对象池重新生成时清空（见 GameScene） */
   readonly gates: TargetGates = createTargetGates();
 
@@ -67,7 +70,7 @@ export class Combat implements CombatContext {
     const main = this.hooks.getMain();
     const raw = source.fromTrigger ? base : attackBase(base, source.school, source.hpDamagePct, stats);
     const hit = resolveHitV4(
-      { base: raw, school: source.school, source: source.source, main, armorBroken: isArmorBroken(enemy.status) }, stats, this.rng,
+      { base: raw, school: source.school, source: source.fromTrigger ? 'trigger' : source.source, main, armorBroken: isArmorBroken(enemy.status) }, stats, this.rng,
     );
     const damage = hit.damage * damageTakenMultiplier(enemy.debuffs);
     if (source.debuff) applyDebuff(enemy.debuffs, source.debuff, rankOf(enemy.def));
@@ -86,7 +89,12 @@ export class Combat implements CombatContext {
     }
     const actual = Math.min(Math.max(0, enemy.hp), damage);
     const { x, y, def } = enemy;
-    if (this.enemies.damage(enemy, damage)) this.hooks.onKill(x, y, def);
+    const killed = this.enemies.damage(enemy, damage);
+    if (actual > 0 && !source.fromTrigger && source.source === 'direct') {
+      if (hit.crit) this.hooks.onCrit?.();
+      if (killed) this.hooks.onTechniqueKill?.(source);
+    }
+    if (killed) this.hooks.onKill(x, y, def);
     return actual;
   }
 }
