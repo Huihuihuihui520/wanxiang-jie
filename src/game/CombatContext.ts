@@ -40,6 +40,8 @@ export interface CombatContext {
   readonly scene: Phaser.Scene;
   /** 主角当前位置（只读，勿修改） */
   readonly player: Readonly<Vec2>;
+  /** 本帧实际位移（碰到边界时为 0），不用摇杆意图代替 */
+  readonly movement: Readonly<Vec2>;
   readonly stats: Readonly<PlayerStatsV4>;
   readonly enemies: EnemyManager;
   readonly projectiles: ProjectileManager;

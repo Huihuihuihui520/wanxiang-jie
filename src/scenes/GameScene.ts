@@ -31,6 +31,7 @@ import { RunEnd } from '../game/RunEnd';
 import { RunFlow } from '../game/RunFlow';
 import { SectSystem } from '../game/SectSystem';
 import { Spawner } from '../game/Spawner';
+import { SwordAux } from '../game/SwordAux';
 import { TechniqueSystem } from '../game/TechniqueSystem';
 import { TribulationSystem } from '../game/TribulationSystem';
 import { TEX } from '../game/textures';
@@ -41,7 +42,7 @@ import {
   addXp, completeTribulation, createProgress, killXp, progressLabel, progressRatioV4, realmOfLevel, type ProgressState, type XpResult,
 } from '../systems/progression';
 import { clearTargetGates } from '../systems/rateLimit';
-import { absorbDamage, addShield, createRecoveryBudget, grantRecovery, type RecoveryBudget } from '../systems/recovery';
+import { addShield, createRecoveryBudget, grantRecovery, type RecoveryBudget } from '../systems/recovery';
 import { createRng, type Rng } from '../systems/rng';
 import { computeSettlement } from '../systems/runEnd';
 import { computeStatsV4, type PlayerStatsV4 } from '../systems/stats';
@@ -68,6 +69,7 @@ export class GameScene extends Phaser.Scene {
   chests!: ChestManager;
   banner!: Banner;
   techniques!: TechniqueSystem;
+  swordAux!: SwordAux;
   counters!: CounterSystem;
   combat!: Combat;
   flow!: RunFlow;
@@ -141,10 +143,13 @@ export class GameScene extends Phaser.Scene {
       now: () => this.elapsedMs,
       healPlayer: (amount) => this.healPlayer(amount),
       onKill: (x, y, def) => this.onEnemyKilled(x, y, def),
+      onCrit: () => this.swordAux.onCrit(),
+      onTechniqueKill: (source) => this.swordAux.onKill(source),
     });
     // 对象池复用的敌人不继承上一只的触发间隔
     this.enemies.onSpawn = (enemy) => clearTargetGates(this.combat.gates, enemy.id);
     this.techniques = new TechniqueSystem(this);
+    this.swordAux = new SwordAux(this, this);
     this.counters = new CounterSystem(this);
     this.hud = new Hud(this);
     this.insightPanel = new InsightPanel(this);
@@ -177,6 +182,7 @@ export class GameScene extends Phaser.Scene {
       this.compass.destroy();
       this.objectives.destroy();
       this.techniques.destroy();
+      this.swordAux.destroy();
       this.counters.destroy();
       this.chests.destroy();
       this.banner.destroy();
@@ -195,6 +201,8 @@ export class GameScene extends Phaser.Scene {
     const oldX = this.player.x;
     const oldY = this.player.y;
     this.movePlayer(dt);
+    this.combat.movement.x = this.player.x - oldX;
+    this.combat.movement.y = this.player.y - oldY;
     const moving = this.player.x !== oldX || this.player.y !== oldY;
     this.objectives.update(dtMs, this.elapsedMs);
     this.updateSpawning(dtMs);
@@ -202,6 +210,7 @@ export class GameScene extends Phaser.Scene {
     this.enemies.update(dtMs, this.player, STATUS_PARAMS, poison, (x, y, def) => this.onEnemyKilled(x, y, def));
     this.healPlayer(this.stats.regenPerSec * dt);
     this.updateContact(dt);
+    this.swordAux.update();
     this.techniques.update(dtMs * (moving ? 1 + this.stats.movingCooldownPct : 1), this.combat);
     this.projectiles.update(dt, this.combat);
     this.counters.update(dtMs);
@@ -266,10 +275,10 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** 主角扣血的唯一入口；0 伤害不会触发受伤效果。 */
-  damagePlayer(amount: number): void {
+  damagePlayer(amount: number, contact = false): void {
     if (!(amount > 0)) return;
     // 护盾先承伤；被护盾完全挡下也算受到伤害（会触发反震等受伤效果）
-    const absorbed = absorbDamage(this.shield, amount);
+    const absorbed = this.swordAux.absorb(amount, contact);
     this.shield = absorbed.shield;
     this.hp = Math.max(0, this.hp - absorbed.damage);
     // 伤害结算后仍存活才服药：回血丹不能抢在致命伤之前救命，也不占每秒回复上限
@@ -303,6 +312,7 @@ export class GameScene extends Phaser.Scene {
   applyBuild(): void {
     this.refreshStats();
     this.techniques.sync(this.build, this.catalog, this.build.realm === 'yuanying');
+    this.swordAux.sync(this.build, this.catalog);
     this.buildBar.update(this.build, this.catalog);
   }
 
@@ -336,7 +346,7 @@ export class GameScene extends Phaser.Scene {
 
   /** 身体接触：敌人对主角造成伤害；体修功法的接触伤害反过来伤敌（e2e 直接调用此方法） */
   updateContact(dt: number): void {
-    this.damagePlayer(this.contact.update(dt, this.player, this.stats, (x, y, def) => this.onEnemyKilled(x, y, def)));
+    this.damagePlayer(this.contact.update(dt, this.player, this.stats, (x, y, def) => this.onEnemyKilled(x, y, def)), true);
   }
 
   /** 每只敌人死亡只结算一次：击杀直接得修为（design.md 3.2 节） */

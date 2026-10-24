@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { findBounceTarget } from '../systems/targeting';
+import { admitVolleyHit, type VolleyBudget } from '../systems/swordAux';
 import type { AttackSource, CombatContext } from './CombatContext';
 import type { Enemy } from './EnemyManager';
 import { missileTexture, TEX } from './textures';
@@ -24,9 +25,13 @@ interface Projectile {
   /** 折返（归宗）的回程伤害倍率；0 表示不折返 */
   returnMul: number;
   returned: boolean;
+  volley?: VolleyBudget;
 }
 
 export interface FireOptions {
+  volley?: VolleyBudget;
+  /** 同一来源的同屏实体上限 */
+  maxActive?: number;
   angle: number;
   speed: number;
   range: number;
@@ -62,10 +67,12 @@ export class ProjectileManager {
 
   /** 池已满时返回 false */
   fire(source: AttackSource, x: number, y: number, o: FireOptions): boolean {
+    if (o.maxActive !== undefined && this.countSource(source.id) >= o.maxActive) return false;
     const p = this.items.find((s) => !s.alive);
     if (!p) return false;
     p.alive = true;
     p.source = source;
+    p.volley = o.volley;
     p.x = x;
     p.y = y;
     p.vx = Math.cos(o.angle) * o.speed;
@@ -121,7 +128,7 @@ export class ProjectileManager {
         this.release(p);
         return;
       }
-      ctx.hitEnemy(e, p.damage, p.source!);
+      if (!p.volley || admitVolleyHit(p.volley, e.id)) ctx.hitEnemy(e, p.damage, p.source!);
       p.pierceLeft -= 1;
       if (p.pierceLeft < 0) {
         if (!this.bounce(p, ctx) && !this.turnBack(p, ctx)) this.release(p);
@@ -185,6 +192,11 @@ export class ProjectileManager {
   private release(p: Projectile): void {
     p.alive = false;
     p.source = null;
+    p.volley = undefined;
     p.sprite.setVisible(false).setActive(false);
+  }
+
+  countSource(id: string): number {
+    return this.items.reduce((count, p) => count + (p.alive && p.source?.id === id ? 1 : 0), 0);
   }
 }

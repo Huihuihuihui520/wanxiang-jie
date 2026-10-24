@@ -85,6 +85,13 @@ export class TechniqueSystem {
     for (const slot of this.slots.values()) slot.behavior.advance?.(ms);
   }
 
+  /** 明镜剑心只推进剑修功法；不推进距离、护盾或其他流派。 */
+  advanceSword(ms: number): void {
+    for (const slot of this.slots.values()) {
+      if (slot.source.school === 'sword') slot.behavior.advance?.(ms);
+    }
+  }
+
   /** 主角受伤：装了逆鳞的攻击立即就绪（各自独立间隔） */
   onHurt(nowMs: number): void {
     for (const slot of this.slots.values()) {
