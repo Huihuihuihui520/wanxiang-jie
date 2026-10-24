@@ -4,6 +4,7 @@ import { LIMITS } from '../config/limits';
 import { WORLD_HEIGHT, WORLD_WIDTH } from '../config/world';
 import { ARTIFACTS, STARTING_ARTIFACT_ID } from '../data/artifacts';
 import type { ArtifactDef } from '../data/artifacts/types';
+import { ELITE_MATERIALS, SECT_MATERIALS, type Ingredient } from '../data/furnace';
 import { CULTIVATION_CURVE, ORB_VALUE_GROWTH } from '../data/cultivation';
 import { ENEMY_DEMON_DISCIPLE, type EnemyDef } from '../data/enemies';
 import { PLAYER_BASE, STAT_CAPS } from '../data/player';
@@ -18,6 +19,7 @@ import { Combat } from '../game/Combat';
 import { ContactSystem } from '../game/ContactSystem';
 import { EnemyManager } from '../game/EnemyManager';
 import { FloatingJoystick } from '../game/FloatingJoystick';
+import { FurnaceView } from '../game/FurnaceView';
 import { GameDebug, type DebugState, type Mode } from '../game/GameDebug';
 import { Hud } from '../game/Hud';
 import { InsightFlow } from '../game/InsightFlow';
@@ -34,7 +36,8 @@ import { TEX } from '../game/textures';
 import { TribulationSystem } from '../game/TribulationSystem';
 import { TriggerSystem } from '../game/TriggerSystem';
 import { addXp, orbValueMultiplier, progressRatio, type CultivationState } from '../systems/cultivation';
-import { createLoadout, type Loadout } from '../systems/loadout';
+import { pillTechniques } from '../systems/furnace';
+import { createLoadout, mainArtifacts, socketedIn, type Loadout } from '../systems/loadout';
 import { computeStats, type PlayerStats } from '../systems/playerStats';
 import { getSlotCount } from '../systems/realm';
 import { computeSettlement } from '../systems/runEnd';
@@ -66,6 +69,7 @@ export class GameScene extends Phaser.Scene {
   triggers!: TriggerSystem;
   tribulation?: TribulationSystem;
   flow!: InsightFlow;
+  furnace?: FurnaceView;
   sects!: SectSystem;
   runEnd!: RunEnd;
   private compass!: Compass;
@@ -88,7 +92,7 @@ export class GameScene extends Phaser.Scene {
   private contact!: ContactSystem;
   /** 非 Combat 来源（持续伤害、身体接触）的击杀事件 */
   private readonly plainKill: CombatEvent = {
-    type: 'kill', tags: [], crit: false, targetStatus: createStatusState(), fromTrigger: false, x: 0, y: 0,
+    type: 'kill', sourceId: '', tags: [], crit: false, targetStatus: createStatusState(), fromTrigger: false, x: 0, y: 0,
   };
 
   constructor() {
@@ -103,7 +107,8 @@ export class GameScene extends Phaser.Scene {
     this.kills = 0;
     this.sectsCleared = 0;
     this.tribulation = undefined;
-    this.techniqueDefs = { ...TECHNIQUES, ...Object.fromEntries(INNATE_BLESSINGS.map((b) => [b.id, b])) };
+    this.furnace = undefined;
+    this.techniqueDefs = { ...TECHNIQUES, ...pillTechniques(), ...Object.fromEntries(INNATE_BLESSINGS.map((b) => [b.id, b])) };
     // 固定按炼气境界的槽位；接入局外境界后改为读取存档
     const slots = getSlotCount('lianqi');
     this.loadout = createLoadout(slots.artifacts, slots.techniques, STARTING_ARTIFACT_ID, slots.sockets);
@@ -122,14 +127,16 @@ export class GameScene extends Phaser.Scene {
     this.contact = new ContactSystem(this, this.enemies);
     this.chests = new ChestManager(this, LIMITS.maxChests);
     this.banner = new Banner(this);
+    this.furnace = new FurnaceView(this, this);
     this.combat = new Combat(this, this.enemies, this.projectiles, this.rng, {
       getPlayer: () => this.player,
       getStats: () => this.stats,
+      getSpiritExtras: (id) => this.artifacts.extrasOf(id),
       healPlayer: (amount) => this.healPlayer(amount),
       onKill: (x, y, def, event) => this.onEnemyKilled(x, y, def, event),
       onHit: (event, target) => this.triggers.handle(event, target),
     });
-    this.triggers = new TriggerSystem(this, () => this.combat);
+    this.triggers = new TriggerSystem(this, () => this.combat, ms => this.artifacts.advance(ms));
     this.artifacts = new ArtifactSystem(this, ARTIFACTS);
     this.hud = new Hud(this);
     this.insightPanel = new InsightPanel(this);
@@ -138,8 +145,8 @@ export class GameScene extends Phaser.Scene {
     this.flow = new InsightFlow(this);
     this.sects = new SectSystem(this, this.enemies, this.rng, {
       getPlayer: () => this.player, getStats: () => this.stats, isAlive: () => this.hp > 0,
-      takeDamage: (amount) => { this.hp = Math.max(0, this.hp - amount); },
-      onSectCleared: (sect) => { this.sectsCleared += 1; this.flow.queueReward(sect); },
+      takeDamage: (amount) => this.damagePlayer(amount),
+      onSectCleared: (sect) => { this.sectsCleared += 1; this.furnace?.addMaterials(SECT_MATERIALS); this.flow.queueReward(sect); },
       banner: this.banner,
     });
     this.sects.start(this.elapsedMs);
@@ -153,13 +160,14 @@ export class GameScene extends Phaser.Scene {
       this.triggers.destroy();
       this.chests.destroy();
       this.banner.destroy();
+      this.furnace?.destroy();
       this.tribulation?.destroy();
     });
     this.loadoutBar = new LoadoutBar(this);
     this.applyLoadout();
     this.tribulation = new TribulationSystem(this, this.enemies, this.rng, {
       getPlayer: () => this.player, getStats: () => this.stats, isAlive: () => this.hp > 0,
-      takeDamage: (amount) => { this.hp = Math.max(0, this.hp - amount); },
+      takeDamage: (amount) => this.damagePlayer(amount),
       setChoosing: (value) => this.setChoosing(value),
       banner: this.banner, hud: this.hud, panel: this.insightPanel,
       onBlessing: (blessing) => {
@@ -180,12 +188,15 @@ export class GameScene extends Phaser.Scene {
     if (this.hp <= 0) { this.endRun('dead'); return; }
     if (this.mode !== 'play') return;
 
+    const oldX = this.player.x;
+    const oldY = this.player.y;
     this.movePlayer(dt);
+    const moving = this.player.x !== oldX || this.player.y !== oldY;
     this.updateSpawning(dtMs);
     this.enemies.update(dtMs, this.player, STATUS_PARAMS, (x, y, def) => this.onEnemyKilled(x, y, def, null));
     this.updateContact(dt);
     this.triggers.update(dtMs);
-    this.artifacts.update(dtMs, this.combat);
+    this.artifacts.update(dtMs * (moving ? 1 + this.stats.movingCooldownPct : 1), this.combat);
     this.projectiles.update(dt, this.combat);
     this.hp = Math.min(this.stats.maxHp, this.hp + this.stats.regenPerSec * dt);
     const xp = this.orbs.update(dt, this.player.x, this.player.y, this.stats.pickupRadius, PLAYER_BASE.radius + 8);
@@ -196,6 +207,7 @@ export class GameScene extends Phaser.Scene {
     this.compass.update(this.cameras.main, this.sects.state);
     const outcome = this.runEnd.update(this.elapsedMs, this.player);
     this.flow.flushRewards();
+    this.furnace?.update(dtMs);
 
     const progress = progressRatio(this.cultivation, CULTIVATION_CURVE);
     this.hud.update(this.hp, this.stats.maxHp, this.cultivation.level, progress, this.elapsedMs, this.kills);
@@ -226,15 +238,37 @@ export class GameScene extends Phaser.Scene {
     if (Number.isFinite(amount) && amount > 0) this.hp = Math.min(this.stats.maxHp, this.hp + amount);
   }
 
+  /** 主角扣血的唯一入口；0 伤害不会触发受伤效果。 */
+  damagePlayer(amount: number): void {
+    if (!(amount > 0)) return;
+    this.hp = Math.max(0, this.hp - amount);
+    this.onPlayerHurt();
+  }
+
+  onPlayerHurt(): void {
+    this.artifacts.onPlayerHurt(this.elapsedMs);
+    this.triggers.handle({ type: 'hurt', sourceId: '', tags: [], crit: false,
+      targetStatus: createStatusState(), fromTrigger: false, x: this.player.x, y: this.player.y }, null);
+  }
+
+  addIngredient(ingredient: Ingredient): void { this.furnace?.addIngredient(ingredient); }
+
   private refreshStats(): void {
-    this.stats = computeStats(PLAYER_BASE, this.loadout, this.techniqueDefs, STAT_CAPS, this.tribulation?.owned);
+    this.stats = computeStats(PLAYER_BASE, this.loadout, this.techniqueDefs, STAT_CAPS, [...(this.tribulation?.owned ?? []), ...(this.furnace?.owned ?? [])]);
   }
 
   /** 配装变化后统一刷新：属性、法宝行为、触发器、配装栏 */
   applyLoadout(): void {
     this.refreshStats();
     this.artifacts.sync(this.loadout);
-    this.triggers.sync(this.loadout, this.techniqueDefs);
+    const spiritTriggers = mainArtifacts(this.loadout).flatMap(host =>
+      socketedIn(this.loadout, host.id).flatMap(spirit => {
+        const levels = ARTIFACTS[spirit.id]?.spirit?.levels;
+        const defs = levels?.[Math.min(spirit.level, levels.length) - 1]?.triggers ?? [];
+        return (this.artifacts.extrasOf(host.id)?.triggers ?? []).filter(t => defs.includes(t.def))
+          .map(t => ({ ...t, hostId: host.id, spiritId: spirit.id }));
+      }));
+    this.triggers.sync(this.loadout, this.techniqueDefs, spiritTriggers);
     this.loadoutBar.update(this.loadout, ARTIFACT_NAMES, TECHNIQUE_NAMES);
   }
 
@@ -266,12 +300,13 @@ export class GameScene extends Phaser.Scene {
 
   /** 身体接触：敌人对主角造成伤害；体修功法的接触伤害反过来伤敌（e2e 直接调用此方法） */
   updateContact(dt: number): void {
-    this.hp -= this.contact.update(dt, this.player, this.stats, (x, y, def) => this.onEnemyKilled(x, y, def, null));
+    this.damagePlayer(this.contact.update(dt, this.player, this.stats, (x, y, def) => this.onEnemyKilled(x, y, def, null)));
   }
 
   /** event 为 null 表示非 Combat 来源的击杀（持续伤害、身体接触），按“无标签击杀”处理 */
   onEnemyKilled(x: number, y: number, def: EnemyDef, event: CombatEvent | null): void {
     this.kills += 1;
+    if (def.dropsChest) this.furnace?.addMaterials(ELITE_MATERIALS);
     this.orbs.drop(x, y, def.xpValue * orbValueMultiplier(this.elapsedMs, ORB_VALUE_GROWTH.perMin));
     // 宝箱池满时不丢弃奖励，改为本帧战斗结束后立即开启
     if (def.dropsChest && !this.chests.drop(x, y)) this.flow.queueReward('chest');

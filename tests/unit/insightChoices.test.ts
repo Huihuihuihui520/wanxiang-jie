@@ -181,3 +181,33 @@ describe('主辅镶嵌的顿悟', () => {
   });
 });
 
+
+
+describe('主辅去处与双形态说明', () => {
+  it('列出主位和有空辅孔的宿主，不包含辅孔中的法宝', async () => {
+    const { placementOptions } = await import('../../src/systems/insightChoices');
+    const empty: Loadout = { artifacts: [], techniques: [], artifactSlots: 2, techniqueSlots: 2, socketsPerMain: 1 };
+    expect(placementOptions(empty)).toEqual({ main: true, hosts: [] });
+    const one = { ...empty, artifacts: [{ id: 'a1', level: 1 }] };
+    expect(placementOptions(one)).toEqual({ main: true, hosts: ['a1'] });
+    const two = { ...one, artifacts: [...one.artifacts, { id: 'a2', level: 1 }] };
+    expect(placementOptions(two)).toEqual({ main: false, hosts: ['a1', 'a2'] });
+    const filled = { ...two, artifacts: [...two.artifacts, { id: 'a3', level: 1, host: 'a1' }] };
+    expect(placementOptions(filled)).toEqual({ main: false, hosts: ['a2'] });
+    expect(two.artifacts).toHaveLength(2);
+    expect(placementOptions({ ...filled, socketsPerMain: 0 })).toEqual({ main: false, hosts: [] });
+  });
+  it('法宝新项和升级均显示两种形态，功法和吐纳文案保持', () => {
+    const artifact = { ...CATALOG.artifacts.a2, desc: '飞剑', spirit: { name: '分裂', desc: '数量增加', levels: [{ countAdd: 1 }] } };
+    const catalog = { ...CATALOG, artifacts: { ...CATALOG.artifacts, a2: artifact } };
+    const loadout = createLoadout(2, 2, 'a1');
+    expect(describeChoice({ type: 'new', kind: 'artifact', id: 'a2' }, loadout, catalog, 30).desc)
+      .toBe('主位：飞剑\n器灵【分裂】：数量增加');
+    const owned = { ...loadout, artifacts: [...loadout.artifacts, { id: 'a2', level: 1, host: 'a1' }] };
+    expect(describeChoice({ type: 'upgrade', kind: 'artifact', id: 'a2' }, owned, catalog, 30)).toMatchObject({
+      desc: '主位：飞剑\n器灵【分裂】：数量增加', badge: '器灵 1→2',
+    });
+    expect(describeChoice({ type: 'new', kind: 'technique', id: 't1' }, loadout, catalog, 30).desc).toBe(CATALOG.techniques.t1.desc);
+    expect(describeChoice({ type: 'heal' }, loadout, catalog, 30).desc).toBe('回复 30 气血');
+  });
+});

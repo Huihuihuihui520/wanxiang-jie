@@ -84,3 +84,17 @@ describe('数据完整性', () => {
     for (const entry of SPAWN_TABLE) expect(entry.def.dropsChest, entry.def.id).toBeFalsy();
   });
 });
+
+
+it('阶段 A 只有十二部规则型功法，没有被移除的纯数值功法', () => {
+  const exceptions = new Set(['budong_mingwang_art', 'manxiang_art', 'jiuzhuan_body_art']);
+  expect(ALL_TECHNIQUES).toHaveLength(12);
+  for (const t of ALL_TECHNIQUES) {
+    if (exceptions.has(t.id)) continue;
+    expect((t.triggers?.length ?? 0) > 0 || (t.perLevel.movingCooldownPct ?? 0) > 0
+      || (t.perLevel.splitDamagePct ?? 0) > 0, t.id).toBe(true);
+  }
+  for (const id of ['jianxin_art', 'wanjian_art', 'qixue_art', 'sharp_edge', 'wind_step', 'spirit_gather', 'tempering']) {
+    expect(TECHNIQUES[id]).toBeUndefined();
+  }
+});

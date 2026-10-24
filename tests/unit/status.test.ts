@@ -63,3 +63,25 @@ describe('状态系统', () => {
     expect(b.burnMs).toBe(P.burn.durationMs);
   });
 });
+
+
+describe('剑痕', () => {
+  it('持续五秒、上限七层，每次命中刷新，到期清空且不造成持续伤害', () => {
+    const s = createStatusState();
+    expect(P.swordMark).toEqual({ durationMs: 5000, maxStacks: 7 });
+    applyStatus(s, { status: 'swordMark', chance: 1, value: 6 }, P);
+    expect(tickStatus(s, 4999, P)).toBe(0);
+    expect(hasStatus(s, 'swordMark')).toBe(true);
+    applyStatus(s, { status: 'swordMark', chance: 1, value: 2 }, P);
+    expect(s.swordMarkStacks).toBe(7); expect(s.swordMarkMs).toBe(5000);
+    expect(tickStatus(s, 5000, P)).toBe(0);
+    expect(s.swordMarkStacks).toBe(0); expect(hasStatus(s, 'swordMark')).toBe(false);
+  });
+  it('快照复制与对象池重置包含剑痕', async () => {
+    const { resetStatus } = await import('../../src/systems/status');
+    const s = createStatusState(); applyStatus(s, { status: 'swordMark', chance: 1, value: 3 }, P);
+    const snapshot = createStatusState(); copyStatus(s, snapshot);
+    expect(snapshot.swordMarkStacks).toBe(3); expect(snapshot.swordMarkMs).toBe(5000);
+    resetStatus(s); expect(s).toEqual(createStatusState()); expect(snapshot.swordMarkStacks).toBe(3);
+  });
+});

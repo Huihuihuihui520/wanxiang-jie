@@ -33,6 +33,10 @@ export class SwordArrayBehavior implements ArtifactBehavior {
     this.params = params;
   }
 
+  advance(ms: number): void {
+    this.strikeMs = Math.max(0, this.strikeMs - ms);
+  }
+
   update(dtMs: number, ctx: CombatContext): void {
     const p = this.params;
     this.elapsedMs += dtMs;

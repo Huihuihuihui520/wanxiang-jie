@@ -1,6 +1,8 @@
 // 状态系统参数（见 docs/design.md 6.2 节）
 
 export const STATUS_PARAMS = {
+  /** 剑痕每次命中刷新五秒，最多七层。 */
+  swordMark: { durationMs: 5000, maxStacks: 7 },
   burn: {
     /** 持续时间（毫秒），不叠层，再次施加刷新时间并取较高的每秒伤害 */
     durationMs: 3000,
@@ -35,6 +37,7 @@ export type StatusParams = typeof STATUS_PARAMS;
 
 /** 敌人状态染色（见 docs/design.md 6.2 节） */
 export const STATUS_COLORS = {
+  swordMark: 0x7ee0a0,
   burn: 0xff9a3c,
   poison: 0x7be37b,
   paralyze: 0xfff27a,

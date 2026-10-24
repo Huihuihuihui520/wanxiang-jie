@@ -6,7 +6,7 @@ import type { TechniqueDef, TriggerEffect } from '../data/techniques/types';
 import { inCircle } from '../systems/geometry';
 import type { Loadout } from '../systems/loadout';
 import { applyStatus } from '../systems/status';
-import { activeTriggers, perLevel, shouldFire, type ActiveTrigger, type CombatEvent } from '../systems/triggers';
+import { activeTriggers, perLevel, shouldFire, type ActiveTrigger, type CombatEvent, type SpiritTrigger } from '../systems/triggers';
 import type { CombatContext } from './CombatContext';
 import type { Enemy } from './EnemyManager';
 
@@ -32,6 +32,7 @@ export class TriggerSystem {
   constructor(
     scene: Phaser.Scene,
     private readonly getContext: () => CombatContext,
+    private readonly advanceCooldowns: (ms: number) => void = () => {},
   ) {
     for (let i = 0; i < LIMITS.maxTriggerVisuals; i++) {
       this.visuals.push({ g: scene.add.graphics().setDepth(22).setVisible(false), fadeMs: 0 });
@@ -39,8 +40,8 @@ export class TriggerSystem {
   }
 
   /** 配装变化后调用 */
-  sync(loadout: Loadout, techniques: Readonly<Record<string, TechniqueDef>>): void {
-    this.triggers = activeTriggers(loadout, techniques);
+  sync(loadout: Loadout, techniques: Readonly<Record<string, TechniqueDef>>, spiritTriggers: readonly SpiritTrigger[] = []): void {
+    this.triggers = activeTriggers(loadout, techniques, spiritTriggers);
   }
 
   update(dtMs: number): void {
@@ -68,7 +69,8 @@ export class TriggerSystem {
     const x = e.x;
     const y = e.y;
     // 嵌套调用（来自触发效果的伤害）会在上面的 fromTrigger 判断处直接返回，不会改动 fired
-    for (const t of fired) this.execute(t, t.def.effect, x, y, target, ctx);
+    const priorMarks = e.targetStatus.swordMarkStacks;
+    for (const t of fired) this.execute(t, t.def.effect, x, y, target, ctx, priorMarks);
     fired.length = 0;
   }
 
@@ -77,8 +79,22 @@ export class TriggerSystem {
     this.visuals.length = 0;
   }
 
-  private execute(t: ActiveTrigger, effect: TriggerEffect, x: number, y: number, target: Enemy | null, ctx: CombatContext): void {
+  private execute(t: ActiveTrigger, effect: TriggerEffect, x: number, y: number, target: Enemy | null, ctx: CombatContext, priorMarks: number): void {
     switch (effect.kind) {
+      case 'advanceCooldowns':
+        this.advanceCooldowns(perLevel(effect.msPerLevel, t.level));
+        break;
+      case 'swordMark': {
+        const stacks = target ? target.status.swordMarkStacks + 1 : priorMarks + 1;
+        if (target && ctx.enemies.isAlive(target)) {
+          applyStatus(target.status, { status: 'swordMark', chance: 1, value: 1 }, STATUS_PARAMS);
+        }
+        if (stacks < STATUS_PARAMS.swordMark.maxStacks) break;
+        if (target) { target.status.swordMarkMs = 0; target.status.swordMarkStacks = 0; }
+        const damage = STATUS_PARAMS.swordMark.maxStacks * (effect.damageBase + effect.damagePerLevel * t.level);
+        this.shockwave(t, x, y, effect.radius, damage, ['sword'], ctx);
+        break;
+      }
       case 'burst': {
         const source = this.sourceFor(t, effect.tags, effect.color);
         const phase = ctx.rng() * Math.PI * 2;
@@ -94,22 +110,25 @@ export class TriggerSystem {
           applyStatus(target.status, { status: effect.status, chance: 1, value: effect.value }, STATUS_PARAMS);
         }
         break;
-      case 'shockwave': {
-        const source = this.sourceFor(t, effect.tags, effect.color);
-        const damage = perLevel(effect.damagePerLevel, t.level);
-        ctx.enemies.grid.queryRadius(x, y, effect.radius + ctx.enemies.maxRadius, this.nearby);
-        for (const enemy of this.nearby) {
-          if (ctx.enemies.isAlive(enemy) && inCircle(x, y, effect.radius, enemy.x, enemy.y, enemy.radius)) {
-            ctx.hitEnemy(enemy, damage, source);
-          }
-        }
-        this.showRing(x, y, effect.radius, source.color);
+      case 'shockwave':
+        this.shockwave(t, x, y, effect.radius, perLevel(effect.damagePerLevel, t.level), effect.tags, ctx, effect.color);
         break;
-      }
       case 'heal':
         ctx.healPlayer(perLevel(effect.amountPerLevel, t.level));
         break;
     }
+  }
+
+  private shockwave(
+    t: ActiveTrigger, x: number, y: number, radius: number, damage: number,
+    tags: ArtifactDef['tags'], ctx: CombatContext, color?: number,
+  ): void {
+    const source = this.sourceFor(t, tags, color);
+    ctx.enemies.grid.queryRadius(x, y, radius + ctx.enemies.maxRadius, this.nearby);
+    for (const enemy of this.nearby) {
+      if (ctx.enemies.isAlive(enemy) && inCircle(x, y, radius, enemy.x, enemy.y, enemy.radius)) ctx.hitEnemy(enemy, damage, source);
+    }
+    this.showRing(x, y, radius, source.color);
   }
 
   private sourceFor(t: ActiveTrigger, tags: ArtifactDef['tags'], color = 0xffffff): ArtifactDef {

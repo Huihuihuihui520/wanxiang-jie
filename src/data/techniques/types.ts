@@ -15,6 +15,8 @@ export type StatKey =
   | 'pickupPct'
   | 'cooldownPct'
   | 'areaPct'
+  | 'extraPierce'
+  | 'bossDamagePct'
   | 'extraProjectiles'
   | 'maxHp'
   | 'critChance'
@@ -23,7 +25,9 @@ export type StatKey =
   | 'regenPerSec'
   | 'contactDps'
   | 'xpGainPct'
-  | 'hpToDamagePct';
+  | 'hpToDamagePct'
+  | 'movingCooldownPct'
+  | 'splitDamagePct';
 
 export interface TechniqueDef {
   id: string;
@@ -37,7 +41,7 @@ export interface TechniqueDef {
 }
 
 /** 触发事件：hit 命中（目标未死）、kill 击杀 */
-export type TriggerEvent = 'hit' | 'kill';
+export type TriggerEvent = 'hit' | 'kill' | 'hurt';
 
 /** 触发条件，所有列出的条件都满足才触发；不写表示不限 */
 export interface TriggerCondition {
@@ -57,6 +61,8 @@ export interface TriggerCondition {
  * heal：回复主角气血。
  */
 export type TriggerEffect =
+  | { kind: 'swordMark'; radius: number; damageBase: number; damagePerLevel: number }
+  | { kind: 'advanceCooldowns'; msPerLevel: number }
   | { kind: 'burst'; count: number; damagePerLevel: number; range: number; speed: number; tags: readonly DamageTag[]; color?: number }
   | { kind: 'applyStatus'; status: StatusKind; value: number }
   | { kind: 'shockwave'; radius: number; damagePerLevel: number; tags: readonly DamageTag[]; color?: number }

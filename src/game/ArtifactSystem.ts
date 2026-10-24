@@ -11,6 +11,7 @@ interface Slot {
   signature: string;
   behavior: ArtifactBehavior;
   extras: SpiritExtras;
+  counterUntil: number;
 }
 
 // 让主位法宝与行为实例保持一致；辅孔里的法宝不单独攻击，只作为器灵改装所在的主法宝
@@ -53,7 +54,7 @@ export class ArtifactSystem {
       });
       const { params, extras } = applySpirits(def.levels[Math.min(item.level, def.levels.length) - 1], spirits);
       if (!slot) {
-        this.slots.set(item.id, { def, signature, behavior: createBehavior(this.scene, def, params), extras });
+        this.slots.set(item.id, { def, signature, behavior: createBehavior(this.scene, def, params), extras, counterUntil: 0 });
       } else {
         slot.signature = signature;
         slot.extras = extras;
@@ -75,6 +76,19 @@ export class ArtifactSystem {
 
   update(dtMs: number, ctx: CombatContext): void {
     for (const slot of this.slots.values()) slot.behavior.update(dtMs, ctx);
+  }
+
+  advance(ms: number): void {
+    for (const slot of this.slots.values()) slot.behavior.advance?.(ms);
+  }
+
+  onPlayerHurt(nowMs: number): void {
+    for (const slot of this.slots.values()) {
+      const cooldown = slot.extras.counterCooldownMs;
+      if (cooldown === null || nowMs < slot.counterUntil) continue;
+      slot.behavior.advance?.(Infinity);
+      slot.counterUntil = nowMs + cooldown;
+    }
   }
 
   destroy(): void {

@@ -6,32 +6,26 @@ export const QINGXIAO_SWORD_ART: TechniqueDef = {
   id: 'qingxiao_sword_art',
   name: '《青霄剑诀》',
   school: 'sword',
-  desc: '每层暴击率 +5%、冷却 -4%',
-  perLevel: { critChance: 0.05, cooldownPct: 0.04 },
+  desc: '剑系命中叠剑痕，七层引爆周围敌人',
+  perLevel: {},
+  triggers: (['hit', 'kill'] as const).map(on => ({ on, when: { sourceTag: 'sword' },
+    effect: { kind: 'swordMark', radius: 100, damageBase: 20, damagePerLevel: 10 } })),
 };
 
 export const YUJIAN_ART: TechniqueDef = {
   id: 'yujian_art',
   name: '《御剑术》',
   school: 'sword',
-  desc: '第 2、4 层投射物与环绕物 +1',
-  perLevel: { extraProjectiles: 0.5 },
+  desc: '移动时每层提高法宝冷却恢复速度 8%',
+  perLevel: { movingCooldownPct: 0.08 },
 };
 
-export const JIANXIN_ART: TechniqueDef = {
-  id: 'jianxin_art',
-  name: '《剑心通明》',
-  school: 'sword',
-  desc: '每层暴击伤害 +15%',
-  perLevel: { critDamagePct: 0.15 },
-};
-
-export const WANJIAN_ART: TechniqueDef = {
-  id: 'wanjian_art',
-  name: '《万剑归流》',
-  school: 'sword',
-  desc: '每层范围 +8%、伤害 +5%',
-  perLevel: { areaPct: 0.08, damagePct: 0.05 },
+/** 分光化影的固定距离、偏角与基础伤害比例。 */
+export const PROJECTILE_SPLIT = { distance: 200, angle: 0.25, baseDamagePct: 0.3 } as const;
+export const FENGUANG_ART: TechniqueDef = {
+  id: 'fenguang_art', name: '《分光化影》', school: 'sword',
+  desc: '飞剑飞出二百像素后一分为二，分裂伤害随层数提高',
+  perLevel: { splitDamagePct: 0.1 },
 };
 
 export const JINGHONG_ZHAOYING_ART: TechniqueDef = {
@@ -100,8 +94,7 @@ export const JIANQI_ZONGHENG_ART: TechniqueDef = {
 export const SWORD_TECHNIQUES: readonly TechniqueDef[] = [
   QINGXIAO_SWORD_ART,
   YUJIAN_ART,
-  JIANXIN_ART,
-  WANJIAN_ART,
+  FENGUANG_ART,
   JINGHONG_ZHAOYING_ART,
   POJIA_JIANYI_ART,
   JIANQI_ZONGHENG_ART,

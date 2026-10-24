@@ -15,5 +15,6 @@ export function statusTint(
   if (s.poisonStacks > 0) return colors.poison;
   if (s.burnMs > 0) return colors.burn;
   if (s.armorBreakMs > 0) return colors.armorBreak;
+  if (s.swordMarkMs > 0 && s.swordMarkStacks > 0) return colors.swordMark;
   return null;
 }
