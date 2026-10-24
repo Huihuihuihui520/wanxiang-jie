@@ -30,7 +30,27 @@ export const TRIBULATION_V4 = {
   /** 单次雷击伤害（普通伤害，可减伤） */
   strikeDamage: 22,
   /** 心魔侵扰：强化倍率与作用半径（数量上限见 limits.ts） */
-  demon: { speedMul: 1.2, damageMul: 1.3, radius: 500 },
+  demon: {
+    speedMul: 1.2, damageMul: 1.3, radius: 500,
+    /** 每隔多久补充一次强化与幻影 */
+    refreshMs: 3000,
+    /** 半径内普通敌人少于该数量时补充幻影（总数不超过 limits.ts 上限） */
+    phantomBelow: 12,
+    /** 每次最多补充的幻影数 */
+    phantomsPerRefresh: 3,
+    /** 幻影出现在玩家周围的距离 */
+    phantomDistance: 420,
+  },
+} as const;
+
+/** 精英宝箱（design.md 8.1 节）：只出法宝或器灵；高阶法宝按境界开放 */
+export const CHEST_V4 = {
+  /** 每次给出的选项数 */
+  offers: 3,
+  /** 各品阶法宝的最低境界 */
+  tierRealm: { fan: 'lianqi', ling: 'zhuji', xian: 'jindan', shen: 'yuanying' },
+  /** 法宝与器灵的抽取权重 */
+  weights: { treasure: 1, spirit: 1 },
 } as const;
 
 /** 终局 Boss 计划出现时间与战斗计时上限 */

@@ -9,7 +9,9 @@ import { clamp, type Vec2 } from '../systems/vec';
 import type { ChestManager } from './ChestManager';
 import type { EnemyManager } from './EnemyManager';
 import type { RunEnd } from './RunEnd';
+import type { TribulationPhase } from '../systems/tribulation';
 import type { RunFlow } from './RunFlow';
+import type { TribulationSystem } from './TribulationSystem';
 import type { TechniqueSystem } from './TechniqueSystem';
 
 /** ended：斩灭界域主宰或天道清算后结束 */
@@ -33,6 +35,8 @@ export interface DebugState {
   /** 正在出手的攻击功法 */
   attacks: string[];
   runEnd: { lordSpawned: boolean; lordKilled: boolean };
+  tribulation: TribulationPhase;
+  pills: number;
 }
 
 /** 调试入口需要读写的场景成员 */
@@ -43,6 +47,8 @@ interface Host {
   readonly techniques: TechniqueSystem;
   readonly flow: RunFlow;
   readonly runEnd: RunEnd;
+  readonly tribulation: TribulationSystem;
+  readonly pills: { left: number };
   readonly progress: ProgressState;
   readonly elapsedMs: number;
   readonly kills: number;
@@ -68,6 +74,7 @@ export class GameDebug {
       x: s.player.x, y: s.player.y, hp: s.hp, shield: s.shield, level: s.progress.level, label: s.progressText(), progress: s.progress,
       enemies: s.enemies.count, chests: s.chests.count, kills: s.kills, mode: s.mode,
       pending: s.flow.pending, rerolls: s.flow.rerollsLeft, build: s.build, attacks: s.techniques.ids, runEnd: s.runEnd.state,
+      tribulation: s.tribulation.state.phase, pills: s.pills.left,
     };
   }
 

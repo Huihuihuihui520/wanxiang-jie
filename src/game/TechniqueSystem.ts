@@ -1,4 +1,5 @@
 import type Phaser from 'phaser';
+import { BRANCH_PARAMS } from '../data/branches';
 import { POISON_SOURCE_INDEX } from '../data/techniques';
 import type { AttackParams, TechniqueDef } from '../data/types';
 import { effectiveAttack, type AttackExtras } from '../systems/attackParams';
@@ -36,6 +37,7 @@ export class TechniqueSystem {
 
   constructor(private readonly scene: Phaser.Scene) {}
 
+  /** nascent：已进入元婴，金丹分支使用元婴强化 */
   sync(build: Build, catalog: BuildCatalog, nascent = false): void {
     const wanted = new Set<string>();
     for (const owned of build.techniques) {
@@ -49,6 +51,7 @@ export class TechniqueSystem {
       const slot = this.slots.get(def.id);
       if (slot?.signature === signature) continue;
       const source = sourceOf(def, owned.level, attack.params);
+      source.execute = attack.extras.executePct > 0 ? BRANCH_PARAMS.sword_execute : undefined;
       if (slot && slot.kind === attack.params.kind) {
         Object.assign(slot.source, source);
         slot.signature = signature;

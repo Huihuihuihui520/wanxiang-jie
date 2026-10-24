@@ -15,16 +15,24 @@ export interface Enemy {
   x: number;
   y: number;
   hp: number;
+  /** 生成时的气血（斩首等按比例判定） */
+  maxHp: number;
   radius: number;
   status: StatusState;
   /** 毒层（design.md 7.3 节） */
   poison: PoisonState;
   /** 减速、定身、易伤、降低接触伤害（design.md 7.4 节） */
   debuffs: DebuffState;
+  /** 心魔强化（元婴雷劫期间）：移速与接触伤害倍率，1 表示未强化 */
+  speedMul: number;
+  contactMul: number;
   sprite: Phaser.GameObjects.Image;
   /** 在 active 数组中的下标，用于 O(1) 移除 */
   index: number;
 }
+
+/** 心魔强化的敌人显示为紫色 */
+const DEMON_TINT = 0xc77dff;
 
 // 敌人对象池 + 空间网格
 export class EnemyManager {
@@ -44,7 +52,7 @@ export class EnemyManager {
     this.grid = new SpatialGrid<Enemy>(cellSize);
     for (let i = 0; i < capacity; i++) {
       const sprite = scene.add.image(0, 0, enemyTextureKey(defaultDef)).setVisible(false).setActive(false).setDepth(10);
-      this.free.push({ id: i, def: defaultDef, x: 0, y: 0, hp: 0, radius: defaultDef.radius, status: createStatusState(), poison: createPoison(), debuffs: createDebuffs(), sprite, index: -1 });
+      this.free.push({ id: i, def: defaultDef, x: 0, y: 0, hp: 0, maxHp: 0, radius: defaultDef.radius, status: createStatusState(), poison: createPoison(), debuffs: createDebuffs(), speedMul: 1, contactMul: 1, sprite, index: -1 });
     }
   }
 
@@ -65,6 +73,9 @@ export class EnemyManager {
     enemy.def = def;
     enemy.radius = def.radius;
     enemy.hp = def.hp * hpMul;
+    enemy.maxHp = enemy.hp;
+    enemy.speedMul = 1;
+    enemy.contactMul = 1;
     resetStatus(enemy.status);
     resetPoisonState(enemy.poison);
     resetDebuffs(enemy.debuffs);
@@ -128,7 +139,7 @@ export class EnemyManager {
     }
     for (const e of this.active) {
       const step = e.def.speed * dtSec;
-      const speedMul = (isParalyzed(e.status) ? statusParams.paralyze.speedMul : 1) * speedMultiplier(e.debuffs, rankOf(e.def));
+      const speedMul = e.speedMul * (isParalyzed(e.status) ? statusParams.paralyze.speedMul : 1) * speedMultiplier(e.debuffs, rankOf(e.def));
       if (speedMul === 0) continue;
       const dx = target.x - e.x;
       const dy = target.y - e.y;
@@ -143,7 +154,8 @@ export class EnemyManager {
     for (const e of this.active) {
       e.sprite.setPosition(e.x, e.y);
       // 麻痹优先于中毒，其余按 statusTint 的顺序
-      const tint = e.status.paralyzeMs <= 0 && e.poison.stacks > 0 ? STATUS_COLORS.poison : statusTint(e.status, STATUS_COLORS);
+      const tint = e.status.paralyzeMs <= 0 && e.poison.stacks > 0 ? STATUS_COLORS.poison
+        : statusTint(e.status, STATUS_COLORS) ?? (e.contactMul > 1 ? DEMON_TINT : null);
       if (tint !== null) {
         e.sprite.setTint(tint);
       } else if (e.sprite.isTinted) {

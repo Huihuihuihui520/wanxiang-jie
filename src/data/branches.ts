@@ -1,7 +1,7 @@
 import type { BranchDef, School } from './types';
 
 // 金丹进阶分支（docs/techniques-v4.md 1.3、2.3、3.3 节，已确认）
-// 每个主修 4 个通用分支 + 1 个专精分支；参数部分见 BRANCH_PARAMS，运行时规则随 S3b 接入
+// 每个主修 4 个通用分支 + 1 个专精分支；参数见 BRANCH_PARAMS，已接入运行时的见 ACTIVE_BRANCH_IDS
 
 export const BRANCHES: readonly BranchDef[] = [
   { id: 'sword_chain', name: '连锁', school: 'sword', specialistOnly: false,
@@ -49,4 +49,17 @@ export const BRANCH_PARAMS = {
   sword_execute: { cooldownMul: 1.5, executePct: 0.25, eliteBonus: 0.35, eliteBonusLowHp: 0.6, bonusCap: 200 },
   /** 连锁：弹射次数、每跳伤害比例、弹射搜索半径 */
   sword_chain: { bounces: 2, nascentBounces: 4, bounceDamageMul: 0.75, range: 180 },
+  /** 余震：延迟、伤害比例、裂地减速带（时长、减速、同屏上限） */
+  body_aftershock: { delayMs: 400, damageMul: 0.65, slowZoneMs: 1500, slowPct: 0.3, maxActive: 4 },
+  /**
+   * 传染：区域内的染毒敌人每 intervalMs 把 stacks 层毒传给 range 内毒层更少的最多 maxTargets 名敌人；
+   * 满层敌人每 ringIntervalMs 散发一次毒环（ringDamage 毒伤）。全场每秒次数上限见 limits.ts 与 ringPerSec
+   */
+  poison_contagion: {
+    intervalMs: 600, stacks: 3, nascentStacks: 5, range: 100, nascentRange: 135, maxTargets: 3,
+    ringDamage: 20, ringRadius: 70, ringIntervalMs: 1000, nascentRingIntervalMs: 600, ringPerSec: 8,
+  },
 } as const;
+
+/** 已接入运行时的分支：金丹面板只给出这些（其余随内容任务接入） */
+export const ACTIVE_BRANCH_IDS: readonly string[] = ['sword_chain', 'sword_execute', 'body_aftershock', 'poison_contagion'];

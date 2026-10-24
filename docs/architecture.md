@@ -18,14 +18,15 @@
 
 1. **构筑** `Build`（`src/systems/build.ts`）是局内构筑的唯一真相：主修、副修或专精、境界、功法（第 0 项为核心功法）、法宝与器灵、储备、金丹分支、属性卡次数。所有函数返回新对象。
 2. **修为** `ProgressState`（`src/systems/progression.ts`）：击杀直接得修为（`killXp`），`addXp` 返回升级次数、进入的新境界、是否金丹圆满。场景收到“进入新境界”后调用 `setRealm` 扩功法槽，并交给 `RunFlow` 排队突破奖励。
-3. **选择流程** `RunFlow`（`src/game/RunFlow.ts`）：开局选主修 → 筑基选副修或专精 → 升级三选一 → 宝箱三选一。卡池与卡面文字在 `src/systems/choices.ts`。
+3. **选择流程** `RunFlow`（`src/game/RunFlow.ts`）：开局选主修 → 筑基选副修或专精 → 金丹选核心功法分支 → 升级三选一 → 宝箱。卡池与卡面文字在 `src/systems/choices.ts`。宝箱只给法宝或器灵（`src/systems/chestRewards.ts`，高阶法宝按境界开放）；选法宝先进入换装预览（`previewEquip`），可返回，确认后才替换。没有任何可给时改为普通三选一。渡劫期间宝箱排队（`rewardsDeferred`）。
 4. **属性** `computeStatsV4`（`src/systems/stats.ts`）：基础 + 路线（按境界）+ 被动功法 + 属性卡 + 法宝本系增幅；减伤按乘法合并并封顶。
 5. **攻击** `TechniqueSystem.sync(build, catalog)` 为每部攻击功法创建行为实例（`src/game/behaviors/`）。参数 = `effectiveAttack`（`src/systems/attackParams.ts`）：层数据 + 金丹分支（只作用于核心）+ 同流派法宝上兼容的器灵。攻击方式变化（如周天把飞剑改为环绕）时重建行为。
 6. **伤害** 行为通过 `CombatContext.hitEnemy(enemy, base, source)` 结算。`source` 是 `AttackSource`（流派、伤害来源、气血系数、叠毒、落地半径）。`Combat` 按 `src/systems/damage.ts` 结算：只乘来源功法所属流派的法宝增幅；没有自动状态联动。
 7. **毒** 每个敌人有 `poison: PoisonState`（`src/systems/poison.ts`），由 `EnemyManager.update` 按时间结算，毒伤加成由场景传入。
 8. **减益与回复**：每个敌人有 `debuffs`（`src/systems/debuffs.ts`）：减速、定身、易伤、降低接触伤害，同类取最大值，按敌人等级（`EnemyDef.rank`）封顶。主角的回复统一走 `GameScene.healPlayer`，受“每秒不超过气血上限 4%”约束（`src/systems/recovery.ts`）；回血丹与气血上限提高用 `restoreHp`，不占上限。护盾 `GameScene.shield` 先于气血承伤，总量不超过气血上限 25%。
 9. **副修附加效果** 毒：`Combat` 在主修直接命中时附毒，用 `rateLimit.ts` 的按目标间隔；间隔表在敌人从对象池生成时清空。体：反震写在 `stats.counters`，由 `CounterSystem` 在受伤时结算（各来源独立间隔，反震伤害 `fromTrigger`，不再触发任何效果）。
-10. **受伤** `GameScene.damagePlayer` 是唯一的扣血入口（先扣护盾），之后调用 `onPlayerHurt`：结算反震，并让装了逆鳞的攻击立即就绪。
+10. **受伤** `GameScene.damagePlayer` 是唯一的扣血入口（先扣护盾），然后判定自动服药（`src/systems/pills.ts`：结算后仍存活、低于阈值、共享冷却已过，一次一颗），之后调用 `onPlayerHurt`：结算反震，并让装了逆鳞的攻击立即就绪。
+11. **金丹分支** 参数在 `BRANCH_PARAMS`（`src/data/branches.ts`），只作用于核心功法；`effectiveAttack` 把它们写进 `AttackExtras`，行为读取。金丹面板只给出 `ACTIVE_BRANCH_IDS` 里已接入运行时的分支。已接入：连锁（投射物弹射）、斩首（`Combat.hitEnemy` 读 `source.execute`，规则在 `src/systems/branchRules.ts`）、余震（`SweepBehavior`）、传染（`ZoneBehavior`）。进入元婴后 `TechniqueSystem.sync` 的 `nascent` 为 true；目前只有连锁、传染用到元婴强化。
 
 ## 扩展方式
 
@@ -70,9 +71,12 @@
 - 显示对象只用代码绘制的占位图形（`src/game/textures.ts`）。
 - 容器内的子对象必须逐个 `setScrollFactor(0)`，否则镜头滚动后点击判定会错位。
 - e2e 推进时间时，先把 `scene.elapsedMs` 设为整数再相加；帧时间带小数时，两种相加顺序可能差一个浮点精度。
+- e2e 判断敌人是否已死时，在生成下一只敌人之前读取 `isAlive`：被回收的对象会被下一次 `spawn` 复用。
+- 面板只有 2 张卡片时，卡片纵坐标是 580、780，不是 `CARD_Y`（3 张卡片）。
 
 ## 局内终局与宗门
 - `src/game/RunEnd.ts`：界域主宰（第 15 分钟）、天道清算（第 20 分钟）及横幅预告；规则在 `src/systems/runEnd.ts`。
 - `src/game/ResultOverlay.ts`：身死、通关、清算三种结算，悟道点按 `SETTLEMENT` 计算。
 - `src/game/SectSystem.ts`：宗门战，**冻结**（`GameScene` 中 `SECTS_ENABLED = false`），代码与单元测试保留。
-- 元婴雷劫、自动服药、换装、金丹分支面板在 S3 接入；规则函数已在 `src/systems/tribulation.ts`、`pills.ts`、`build.ts` 中。
+- `src/game/TribulationSystem.ts`：元婴雷劫。金丹圆满后显示“引劫”按钮（终局 Boss 出现后隐藏）；渡劫 30 秒内按 `TRIBULATION_V4` 定时落雷（预警圈锁定落点，到时判定玩家是否在圈内，雷击按减伤结算），并做心魔侵扰：强化半径内有限数量的普通敌人（`Enemy.speedMul`、`contactMul`），周围敌人太少时补充 `ENEMY_DEMON_PHANTOM`（修为 0、不掉落）。成功后解除强化、清除幻影，场景调用 `completeTribulation` 入元婴。规则在 `src/systems/tribulation.ts`。
+- 界域主宰与雷劫：`RunEnd.update` 收到 `tribulationActive` 时推迟出现，雷劫结束后再生成；第 20 分钟清算不顺延。

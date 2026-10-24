@@ -1,10 +1,13 @@
+import { BRANCHES_BY_ID } from '../data/branches';
 import type { RealmV4 } from '../data/progression';
 import { FALLBACK_HEAL_V4, REROLLS_PER_RUN } from '../data/run';
 import { SCHOOL_NAMES, SPECIALIST_DESC, SUB_DESC } from '../data/routes';
 import { CORE_TECHNIQUE } from '../data/techniques';
-import { STARTING_TREASURE } from '../data/treasures';
+import { STARTING_TREASURE, TIER_PARAMS } from '../data/treasures';
 import { SCHOOLS, type School } from '../data/types';
-import { chooseSecond, type Build, type SecondPath } from '../systems/build';
+import { offeredBranches } from '../systems/branchRules';
+import { addSpirit, chooseBranch, chooseSecond, type Build, type SecondPath } from '../systems/build';
+import { previewEquip, rollChestOffers, type ChestOffer } from '../systems/chestRewards';
 import { applyChoiceV4, describeChoiceV4, rollChoicesV4, type ChoiceV4 } from '../systems/choices';
 import type { Rng } from '../systems/rng';
 import type { Banner } from './Banner';
@@ -26,17 +29,21 @@ interface Host {
   changeBuild(build: Build): void;
   healPlayer(amount: number): void;
   setChoosing(value: boolean): void;
+  /** 渡劫中：宝箱等奖励排队到雷劫结束后再弹出（design.md 第 0 节） */
+  rewardsDeferred(): boolean;
 }
 
 type Source = 'level' | 'chest';
 
 /**
- * 局内选择流程：开局选主修 → 筑基选副修或专精（突破奖励，不占升级次数）→ 升级三选一 → 宝箱三选一。
+ * 局内选择流程：开局选主修 → 筑基选副修或专精、金丹选分支（突破奖励，不占升级次数）→ 升级三选一 → 宝箱。
  * 按此顺序处理；战斗结算途中产生的宝箱奖励先排队，由场景在本帧战斗结束后统一发放。
+ * 宝箱给法宝或器灵；选法宝时先预览换装（可返回），确认后才替换。渡劫期间宝箱不弹出。
  */
 export class RunFlow {
   private mainPending = true;
   private secondPending = 0;
+  private branchPending = 0;
   private levelUps = 0;
   private chests = 0;
   private rerolls = REROLLS_PER_RUN;
@@ -45,7 +52,8 @@ export class RunFlow {
   constructor(private readonly host: Host) {}
 
   get pending(): number {
-    return (this.mainPending ? 1 : 0) + this.secondPending + this.levelUps + this.chests;
+    const chests = this.host.rewardsDeferred() ? 0 : this.chests;
+    return (this.mainPending ? 1 : 0) + this.secondPending + this.branchPending + this.levelUps + chests;
   }
 
   get rerollsLeft(): number {
@@ -61,9 +69,10 @@ export class RunFlow {
     this.levelUps += count;
   }
 
-  /** 进入新境界的突破奖励：筑基选副修或专精（金丹分支在 S3 接入） */
+  /** 进入新境界的突破奖励：筑基选副修或专精，金丹选核心功法分支 */
   addRealm(realm: RealmV4): void {
     if (realm === 'zhuji' && this.host.build.second === undefined) this.secondPending += 1;
+    if (realm === 'jindan' && this.host.build.branch === undefined) this.branchPending += 1;
   }
 
   openChest(): void {
@@ -85,7 +94,9 @@ export class RunFlow {
     host.setChoosing(true);
     if (this.mainPending) return this.showMain();
     if (this.secondPending > 0) return this.showSecond();
-    this.showChoices(this.levelUps > 0 ? 'level' : 'chest');
+    if (this.branchPending > 0) return this.showBranch();
+    if (this.levelUps > 0) return this.showChoices('level');
+    this.showChest(rollChestOffers(host.build, CATALOG, host.rng));
   }
 
   private showMain(): void {
@@ -114,6 +125,71 @@ export class RunFlow {
       this.host.changeBuild(chooseSecond(this.host.build, path, path === 'specialist' ? undefined : STARTING_TREASURE[path]));
       this.host.setChoosing(false);
     });
+  }
+
+  private showBranch(): void {
+    const { host } = this;
+    const branches = offeredBranches(host.build);
+    if (branches.length === 0) {
+      this.branchPending = 0;
+      return host.setChoosing(false);
+    }
+    const cards: InsightCard[] = branches.map((b) => ({
+      title: `${b.name}`, badge: b.specialistOnly ? '专精分支' : '金丹分支', desc: `${b.desc}\n元婴：${b.nascentDesc}`,
+    }));
+    host.insightPanel.open('金丹 · 选择核心功法分支', cards, (index) => {
+      this.branchPending -= 1;
+      host.changeBuild(chooseBranch(host.build, BRANCHES_BY_ID[branches[index].id]));
+      host.setChoosing(false);
+    });
+  }
+
+  /** 宝箱：法宝或器灵；没有任何可给时改为普通三选一 */
+  private showChest(offers: ChestOffer[]): void {
+    const { host } = this;
+    if (offers.length === 0) return this.showChoices('chest');
+    const cards: InsightCard[] = offers.map((offer) => {
+      if (offer.kind === 'spirit') return describeChoiceV4(host.build, { kind: 'spirit', id: offer.id }, CATALOG, FALLBACK_HEAL_V4);
+      const def = CATALOG.treasures[offer.id];
+      return { title: `法宝 · ${def.name}`, badge: TIER_PARAMS[def.tier].name, desc: `${def.desc}\n${SCHOOL_NAMES[def.school]}伤害 +${Math.round(TIER_PARAMS[def.tier].amp * 100)}%，器灵孔 ${TIER_PARAMS[def.tier].sockets}` };
+    });
+    host.insightPanel.open('宝箱 · 法宝或器灵', cards, (index) => {
+      const offer = offers[index];
+      if (offer.kind === 'treasure') return this.showEquip(offers, offer.id);
+      this.chests -= 1;
+      const result = addSpirit(host.build, offer.id, CATALOG);
+      host.changeBuild(result.build);
+      if (result.placed === null) host.banner.show('器灵暂无可用孔位，已放入储备');
+      host.setChoosing(false);
+    }, {
+      reroll: {
+        rerollsLeft: this.rerolls,
+        onReroll: () => {
+          if (host.mode !== 'insight' || this.rerolls <= 0) return;
+          this.rerolls -= 1;
+          this.showChest(rollChestOffers(host.build, CATALOG, host.rng));
+        },
+      },
+    });
+  }
+
+  /** 换装预览：确认后替换（旧法宝直接移除）；返回则回到同一组宝箱选项，不消耗宝箱 */
+  private showEquip(offers: ChestOffer[], treasureId: string): void {
+    const { host } = this;
+    const preview = previewEquip(host.build, treasureId, CATALOG);
+    const name = (id: string) => CATALOG.spirits[id]?.name ?? id;
+    const lines = [`替换${CATALOG.treasures[preview.replaced].name}（旧法宝移除）`];
+    lines.push(preview.kept.length > 0 ? `随宝迁移：${preview.kept.map(name).join('、')}` : '没有需要迁移的器灵');
+    if (preview.reserved.length > 0) lines.push(`放入储备：${preview.reserved.map(name).join('、')}`);
+    const card: InsightCard = {
+      title: `换上${CATALOG.treasures[treasureId].name}`, badge: '换装', desc: lines.join('\n'),
+      actions: [{ label: '确认换装', name: 'confirm' }],
+    };
+    host.insightPanel.open('换装预览', [card], () => {
+      this.chests -= 1;
+      host.changeBuild(preview.build);
+      host.setChoosing(false);
+    }, { back: () => this.showChest(offers) });
   }
 
   private showChoices(source: Source): void {
