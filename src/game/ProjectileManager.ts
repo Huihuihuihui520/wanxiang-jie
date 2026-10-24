@@ -1,9 +1,13 @@
 import Phaser from 'phaser';
 import { findBounceTarget } from '../systems/targeting';
+import type { MissileParams } from '../data/types';
+import { waveStep } from '../systems/bodyAux';
+import { onSegment } from '../systems/geometry';
 import { admitVolleyHit, type VolleyBudget } from '../systems/swordAux';
 import type { AttackSource, CombatContext } from './CombatContext';
 import type { Enemy } from './EnemyManager';
 import { missileTexture, TEX } from './textures';
+import { WaveBursts } from './WaveBursts';
 
 interface Projectile {
   sprite: Phaser.GameObjects.Image;
@@ -26,9 +30,11 @@ interface Projectile {
   returnMul: number;
   returned: boolean;
   volley?: VolleyBudget;
+  wave?: MissileParams['wave'];
 }
 
 export interface FireOptions {
+  wave?: MissileParams['wave'];
   volley?: VolleyBudget;
   /** 同一来源的同屏实体上限 */
   maxActive?: number;
@@ -54,8 +60,10 @@ export class ProjectileManager {
   private readonly candidates: Enemy[] = [];
   private readonly landHits: Enemy[] = [];
   private readonly processing: Projectile[] = [];
+  private readonly bursts: WaveBursts;
 
   constructor(scene: Phaser.Scene, capacity: number) {
+    this.bursts = new WaveBursts(scene);
     for (let i = 0; i < capacity; i++) {
       const sprite = scene.add.image(0, 0, TEX.sword).setVisible(false).setActive(false).setDepth(20).setAlpha(0.85);
       this.items.push({
@@ -67,12 +75,14 @@ export class ProjectileManager {
 
   /** 池已满时返回 false */
   fire(source: AttackSource, x: number, y: number, o: FireOptions): boolean {
-    if (o.maxActive !== undefined && this.countSource(source.id) >= o.maxActive) return false;
+    const maxActive = o.wave?.maxActive ?? o.maxActive;
+    if (maxActive !== undefined && this.countSource(source.id) >= maxActive) return false;
     const p = this.items.find((s) => !s.alive);
     if (!p) return false;
     p.alive = true;
     p.source = source;
     p.volley = o.volley;
+    p.wave = o.wave;
     p.x = x;
     p.y = y;
     p.vx = Math.cos(o.angle) * o.speed;
@@ -87,16 +97,19 @@ export class ProjectileManager {
     p.returnMul = o.returnDamageMul ?? 0;
     p.returned = false;
     p.hit.clear();
-    p.sprite.setTexture(missileTexture(source.school)).setPosition(x, y).setRotation(o.angle).setTint(source.color)
+    p.sprite.setTexture(missileTexture(source.school)).setScale(1).setPosition(x, y).setRotation(o.angle).setTint(source.color)
       .setVisible(true).setActive(true);
+    if (o.wave) p.sprite.setDisplaySize(24, o.wave.width);
     return true;
   }
 
   update(dtSec: number, ctx: CombatContext): void {
+    this.bursts.update(dtSec * 1000);
     this.processing.length = 0;
     for (const p of this.items) if (p.alive) this.processing.push(p);
     for (const p of this.processing) {
       if (!p.alive) continue;
+      if (p.wave) { this.updateWave(p, dtSec, ctx); continue; }
       const mx = p.vx * dtSec;
       const my = p.vy * dtSec;
       p.x += mx;
@@ -111,6 +124,41 @@ export class ProjectileManager {
       p.sprite.setPosition(p.x, p.y);
       this.checkHits(p, ctx);
     }
+  }
+
+  private updateWave(p: Projectile, dtSec: number, ctx: CombatContext): void {
+    const wave = p.wave!;
+    const speed = Math.hypot(p.vx, p.vy);
+    const step = waveStep(p.travelled, p.range, speed, dtSec);
+    const ax = p.x, ay = p.y;
+    if (speed > 0) { p.x += p.vx / speed * step.distance; p.y += p.vy / speed * step.distance; }
+    p.travelled += step.distance;
+    p.sprite.setPosition(p.x, p.y);
+    const padding = wave.width / 2 + ctx.enemies.maxRadius;
+    ctx.enemies.grid.queryRadius((ax + p.x) / 2, (ay + p.y) / 2, step.distance / 2 + padding, this.candidates);
+    for (const enemy of this.candidates) {
+      if (!ctx.enemies.isAlive(enemy) || p.hit.has(enemy.id)
+        || !onSegment(ax, ay, p.x, p.y, wave.width / 2, enemy.x, enemy.y, enemy.radius)) continue;
+      p.hit.add(enemy.id);
+      ctx.hitEnemy(enemy, p.damage, p.source!);
+      p.pierceLeft -= 1;
+      // 连珠最后把可命中数改为 1；沿途命中预算耗尽时沿用共用弹射、折返入口。
+      if (p.pierceLeft < 0) {
+        if (!this.bounce(p, ctx)) this.finishWave(p, ctx);
+        return;
+      }
+    }
+    if (!step.ended) return;
+    this.finishWave(p, ctx);
+  }
+
+  private finishWave(p: Projectile, ctx: CombatContext): void {
+    const wave = p.wave!;
+    if (!p.returned) {
+      this.land(p, ctx, wave.burstRadius, wave.burstDamage);
+      this.bursts.add(p.x, p.y, wave.burstRadius, p.source!.color);
+    }
+    if (!this.turnBack(p, ctx)) this.release(p);
   }
 
   private checkHits(p: Projectile, ctx: CombatContext): void {
@@ -172,20 +220,19 @@ export class ProjectileManager {
     p.damage *= p.returnMul;
     p.pierceLeft = Infinity;
     p.returned = true;
-    p.hit.clear();
+    if (!p.wave) p.hit.clear();
     p.sprite.setRotation(Math.atan2(dy, dx));
     return true;
   }
 
-  private land(p: Projectile, ctx: CombatContext): void {
-    const radius = p.source!.landRadius!;
+  private land(p: Projectile, ctx: CombatContext, radius = p.source!.landRadius!, damage = p.damage): void {
     ctx.enemies.grid.queryRadius(p.x, p.y, radius + ctx.enemies.maxRadius, this.landHits);
     for (const e of this.landHits) {
       if (!ctx.enemies.isAlive(e)) continue;
       const r = radius + e.radius;
       const dx = e.x - p.x;
       const dy = e.y - p.y;
-      if (dx * dx + dy * dy <= r * r) ctx.hitEnemy(e, p.damage, p.source!);
+      if (dx * dx + dy * dy <= r * r) ctx.hitEnemy(e, damage, p.source!);
     }
   }
 
@@ -193,6 +240,7 @@ export class ProjectileManager {
     p.alive = false;
     p.source = null;
     p.volley = undefined;
+    p.wave = undefined;
     p.sprite.setVisible(false).setActive(false);
   }
 
