@@ -16,10 +16,10 @@
 
 ## 核心数据流
 
-1. `Loadout`（`src/systems/loadout.ts`）记录已装备的法宝与功法及等级，是局内构筑的唯一真相。
+1. `Loadout`（`src/systems/loadout.ts`）记录已装备的法宝与功法及等级，是局内构筑的唯一真相。法宝分主位与辅孔：`artifacts` 中不带 `host` 的在主位，带 `host` 的镶在该主位法宝的辅孔里（作为器灵）；主位的辅孔数为 `sockets ?? socketsPerMain`。
 2. 顿悟三选一：`rollChoices` → 玩家选择 → `applyChoice` 得到新 `Loadout`。
 3. `computeStats`（`src/systems/playerStats.ts`）由 `Loadout` 中的功法算出 `PlayerStats`。
-4. `ArtifactSystem.sync(loadout)` 为每件法宝创建/升级/销毁一个行为实例（`src/game/behaviors/`）。
+4. `ArtifactSystem.sync(loadout)` 只为主位法宝创建/升级/销毁行为实例（`src/game/behaviors/`）。辅孔里的器灵先经 `applySpirits`（`src/systems/spirits.ts`）叠加到主法宝参数上；参数之外的效果（命中附伤、反击、触发器）由 `ArtifactSystem.extrasOf(id)` 提供。
 5. 行为通过 `CombatContext`（`src/game/CombatContext.ts`）造成伤害：`ctx.hitEnemy(enemy, base, def)`。
 6. `Combat.hitEnemy` 统一处理：伤害倍率、暴击、状态联动（`src/systems/damage.ts`）、施加状态（`def.onHit`）、死亡掉落。
 7. 持续伤害（灼烧、中毒）由 `EnemyManager.update` 每帧结算。
@@ -28,9 +28,14 @@
 ## 扩展方式
 
 ### 新增一件法宝（使用已有行为类型）
-1. 在对应流派文件（如 `src/data/artifacts/sword.ts`）新增一个 `ArtifactDef`，8 个等级的参数 `kind` 必须一致。
+1. 在对应流派文件（如 `src/data/artifacts/sword.ts`）新增一个 `ArtifactDef`，5 个等级的参数 `kind` 必须一致，并填写 5 级的 `spirit`（器灵）。
 2. 加入该文件导出的数组（如 `SWORD_ARTIFACTS`）。
 3. 不需要修改 GameScene。`tests/unit/dataIntegrity.test.ts` 会自动检查数据格式。
+
+### 器灵（辅孔改装）
+- 器灵字段见 `SpiritLevel`（`src/data/artifacts/types.ts`）：`countAdd`、`pierceAdd`、`damagePct`、`cooldownPct`、`areaPct` 是参数改装；`maxHpDamagePct`、`counterCooldownMs`、`triggers` 是附加效果。
+- 各攻击方式支持哪些参数字段，见 `src/systems/spirits.ts` 的 `SUPPORTED` 表；不支持的字段按“伤害 +12% × 器灵等级”折算，所以任何组合都有效。
+- 新增攻击方式时，必须在 `SUPPORTED` 和 `modify` 中补上对应分支，并补单元测试。
 
 ### 新增一种法宝行为类型
 1. 在 `src/data/artifacts/types.ts` 定义参数接口并加入 `BehaviorParams` 联合类型（已有：projectile、orbit、sweep、pulse）。
@@ -79,8 +84,8 @@
 4. 敌人气血倍率 = 1 + `hpGrowthPerMin` × 分钟 + `hpGrowthQuadPerMin2` × 分钟²（`SPAWN_CURVE`）。
 
 ### 新增一条进化
-1. 在 `src/data/artifacts/evolved.ts` 新增本命仙器（`evolved: true`，`levels` 只有 1 项）。
-2. 在 `src/data/evolutions.ts` 新增 `{ base, key, result }`。
+1. 在 `src/data/artifacts/evolved.ts` 新增本命仙器（`evolved: true`，`levels` 只有 1 项，不填 `spirit`）。
+2. 在 `src/data/evolutions.ts` 新增 `{ base, spirit, key, result }`：`base` 在主位满级、`spirit` 镶在它的辅孔里、`key` 功法 ≥1 层时可进化。
 3. 本命仙器必须通过平衡护栏 5：第 10 分钟清怪/秒不低于对应基础法宝 8 级的 1.5 倍（`tests/unit/balance.test.ts`）。新的行为类型要在 `src/systems/balance.ts` 中补估算模型，否则护栏会报“无估算模型”。
 
 ## 约定

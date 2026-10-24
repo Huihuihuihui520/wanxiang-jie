@@ -5,7 +5,7 @@ import { EVOLUTION } from './fixtures';
 
 function loadout(a1Level: number, keyLevel: number): Loadout {
   return {
-    artifacts: [{ id: 'a1', level: a1Level }],
+    artifacts: [{ id: 'a1', level: a1Level }, { id: 'a2', level: 1, host: 'a1' }],
     techniques: keyLevel > 0 ? [{ id: 'key', level: keyLevel }] : [],
     artifactSlots: 4,
     techniqueSlots: 4,
@@ -13,7 +13,7 @@ function loadout(a1Level: number, keyLevel: number): Loadout {
 }
 
 describe('本命仙器进化', () => {
-  it('法宝满级 + 钥匙功法 ≥1 层时可进化', () => {
+  it('主位法宝满级 + 辅孔镶着指定器灵 + 钥匙功法 ≥1 层时可进化', () => {
     expect(findEvolution(loadout(8, 1), [EVOLUTION], 8)).toBe(EVOLUTION);
   });
 

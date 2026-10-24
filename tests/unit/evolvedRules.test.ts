@@ -72,14 +72,16 @@ describe('实际伤害和吸血', () => {
 });
 
 describe('正式本命仙器数据', () => {
-  it('两件仙器均单级满级，并通过正确的基础法宝和钥匙进化', () => {
+  it('两件仙器均单级满级，并通过正确的基础法宝、器灵和钥匙进化', () => {
     expect(GENGJIN_SWORD_ARRAY.evolved).toBe(true);
     expect(BUMIE_RULER.evolved).toBe(true);
     expect(GENGJIN_SWORD_ARRAY.levels).toHaveLength(1);
     expect(BUMIE_RULER.levels).toHaveLength(1);
     expect(GENGJIN_SWORD_ARRAY.levels[0]).toMatchObject({ kind: 'swordArray', orbitCount: 72, strikeDamage: 300 });
     expect(BUMIE_RULER.levels[0]).toMatchObject({ kind: 'quake', maxHpRatio: 0.3, lifestealPct: 0.05 });
-    expect(EVOLUTIONS).toContainEqual({ base: 'qinggang_sword', key: 'qingxiao_sword_art', result: 'gengjin_sword_array' });
-    expect(EVOLUTIONS).toContainEqual({ base: 'zhenyue_ruler', key: 'jiuzhuan_body_art', result: 'bumie_ruler' });
+    expect(EVOLUTIONS).toContainEqual(
+      { base: 'qinggang_sword', spirit: 'liuguang_sword_box', key: 'qingxiao_sword_art', result: 'gengjin_sword_array' });
+    expect(EVOLUTIONS).toContainEqual(
+      { base: 'zhenyue_ruler', spirit: 'handi_hammer', key: 'jiuzhuan_body_art', result: 'bumie_ruler' });
   });
 });

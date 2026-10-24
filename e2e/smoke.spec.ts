@@ -322,8 +322,8 @@ test('宝箱上限为五个，池满时新宝箱立即开启，开箱后复用�
 });
 
 for (const route of [
-  { base: 'qinggang_sword', key: 'qingxiao_sword_art', result: 'gengjin_sword_array' },
-  { base: 'zhenyue_ruler', key: 'jiuzhuan_body_art', result: 'bumie_ruler' },
+  { base: 'qinggang_sword', spirit: 'liuguang_sword_box', key: 'qingxiao_sword_art', result: 'gengjin_sword_array' },
+  { base: 'zhenyue_ruler', spirit: 'handi_hammer', key: 'jiuzhuan_body_art', result: 'bumie_ruler' },
 ]) {
   test(`${route.result} 开箱进化并运行三秒，验证战斗和资源回收`, async ({ page }) => {
     const errors = collectErrors(page);
@@ -331,7 +331,8 @@ for (const route of [
     const setup = await page.evaluate((route) => {
       const scene = window.__GAME__!.scene.getScene('GameScene') as unknown as HarnessScene;
       scene.debugSetLoadout({ ...scene.debugState().loadout,
-        artifacts: [{ id: route.base, level: 8 }], techniques: [{ id: route.key, level: 1 }],
+        artifacts: [{ id: route.base, level: 5 }, { id: route.spirit, level: 1, host: route.base }],
+        techniques: [{ id: route.key, level: 1 }],
       }, 20);
       const before = scene.debugState().loadout;
       scene.debugSpawnElite(); scene.debugKillAll(); scene.debugOpenChests();
@@ -351,11 +352,13 @@ for (const route of [
       return { before, loadout: scene.debugState().loadout, targets, firstDamage,
         firstHp: scene.debugState().hp, children: scene.children.list.length };
     }, route);
-    expect(setup.before.artifacts).toContainEqual({ id: route.base, level: 8 });
+    expect(setup.before.artifacts).toContainEqual({ id: route.base, level: 5 });
     expect(setup.before.techniques).toContainEqual({ id: route.key, level: 1 });
     expect(setup.loadout.artifacts).toContainEqual({ id: route.result, level: 1 });
     expect(setup.loadout.artifacts.some((item) => item.id === route.base)).toBe(false);
-    expect(setup.firstDamage).toEqual(route.result === 'gengjin_sword_array' ? [65, 390] : [77.5, 38.75]);
+    // 辅孔器灵：流光剑匣对剑阵折算伤害 +12%；撼地锤 1 级伤害 +60%、范围 +30%（第二个目标因此进入扇形）
+    const expected = route.result === 'gengjin_sword_array' ? [65 * 1.12, 390 * 1.12] : [77.5 * 1.6, 77.5 * 1.6];
+    setup.firstDamage.forEach((d, i) => expect(d).toBeCloseTo(expected[i]));
     expect(setup.firstHp).toBe(route.result === 'bumie_ruler' ? 26.25 : 20);
     await page.waitForTimeout(3000);
     const after = await page.evaluate(({ route, setup }) => {
@@ -390,11 +393,3 @@ for (const route of [
     expect(errors).toEqual([]);
   });
 }
-
-test('重新顿悟仅消耗次数，用完后隐藏按钮', async ({ page }) => {
-  const errors = collectErrors(page); await openGame(page); await page.evaluate(() => (window.__GAME__!.scene.getScene('GameScene') as GameScene).debugGrantXp(5));
-  const state = () => page.evaluate(() => { const s = window.__GAME__!.scene.getScene('GameScene') as GameScene; const panel = s.children.getByName('insight-panel') as Phaser.GameObjects.Container; return { rerolls: s.debugState().rerolls, mode: s.debugState().mode, button: !!panel?.getByName('insight-reroll') }; });
-  await expect.poll(state).toEqual({ rerolls: 2, mode: 'insight', button: true }); const box = (await page.locator('#game canvas').boundingBox())!;
-  for (const n of [1, 0]) await expect.poll(async () => { await page.mouse.click(box.x + box.width / 2, box.y + box.height * (1035 / 1280)); return state(); }).toEqual({ rerolls: n, mode: 'insight', button: n > 0 });
-  expect(errors).toEqual([]);
-});

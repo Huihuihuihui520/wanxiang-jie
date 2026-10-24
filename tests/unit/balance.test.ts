@@ -1,6 +1,6 @@
 import { appendFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { ALL_ARTIFACTS, ARTIFACTS, STARTING_ARTIFACT_ID } from '../../src/data/artifacts';
+import { ALL_ARTIFACTS, ARTIFACT_MAX_LEVEL as MAX, ARTIFACTS, STARTING_ARTIFACT_ID } from '../../src/data/artifacts';
 import { BALANCE_ASSUMPTIONS as A, BALANCE_LEVELS, BALANCE_MINUTES, EVOLVED_CHECK_MINUTE, EVOLVED_MIN_RATIO } from '../../src/data/balance';
 import { EVOLUTIONS } from '../../src/data/evolutions';
 import { ENEMY_DEMON_DISCIPLE, SPAWN_CURVE } from '../../src/data/enemies';
@@ -75,27 +75,27 @@ describe('平衡护栏', () => {
     for (const a of NORMAL) expect(perfAt(a.id, 1, 0).hitsToKill, a.name).toBeLessThanOrEqual(2);
   });
 
-  it('护栏 3：每件法宝 8 级的单体秒伤不低于 1 级的 2.5 倍', () => {
+  it('护栏 3：每件法宝 5 级的单体秒伤不低于 1 级的 2.5 倍', () => {
     for (const a of NORMAL) {
-      expect(perfAt(a.id, 8, 0).singleDps / perfAt(a.id, 1, 0).singleDps, a.name).toBeGreaterThanOrEqual(2.5);
+      expect(perfAt(a.id, MAX, 0).singleDps / perfAt(a.id, 1, 0).singleDps, a.name).toBeGreaterThanOrEqual(2.5);
     }
   });
 
-  it('护栏 4：同一流派内各法宝 8 级第 5 分钟的清怪/秒，最高与最低之比不超过 4', () => {
+  it('护栏 4：同一流派内各法宝 5 级第 5 分钟的清怪/秒，最高与最低之比不超过 4', () => {
     const schools = new Set(NORMAL.map((a) => a.school));
     for (const school of schools) {
-      const kills = NORMAL.filter((a) => a.school === school).map((a) => perfAt(a.id, 8, 5).killsPerSec);
+      const kills = NORMAL.filter((a) => a.school === school).map((a) => perfAt(a.id, MAX, 5).killsPerSec);
       if (kills.length < 2) continue;
       expect(Math.max(...kills) / Math.min(...kills), school).toBeLessThanOrEqual(4);
     }
   });
 
-  it('护栏 5：本命仙器第 10 分钟的清怪/秒不低于对应基础法宝 8 级的 1.5 倍', () => {
+  it('护栏 5：本命仙器第 10 分钟的清怪/秒不低于对应基础法宝 5 级的 1.5 倍', () => {
     const hp = enemyHpAt(BASE_HP, GROWTH, EVOLVED_CHECK_MINUTE, QUAD);
     for (const evo of EVOLUTIONS) {
       const evolved = estimatePerf(ARTIFACTS[evo.result].levels[0], hp, 1, A);
       if (!evolved) throw new Error(`无估算模型: ${evo.result}`);
-      const base = perfAt(evo.base, 8, EVOLVED_CHECK_MINUTE);
+      const base = perfAt(evo.base, MAX, EVOLVED_CHECK_MINUTE);
       expect(evolved.killsPerSec / base.killsPerSec, evo.result).toBeGreaterThanOrEqual(EVOLVED_MIN_RATIO);
     }
   });

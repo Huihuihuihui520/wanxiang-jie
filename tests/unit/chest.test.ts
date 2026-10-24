@@ -5,7 +5,7 @@ import type { Loadout } from '../../src/systems/loadout';
 import { EVOLUTION } from './fixtures';
 
 const ready: Loadout = {
-  artifacts: [{ id: EVOLUTION.base, level: 8 }],
+  artifacts: [{ id: EVOLUTION.base, level: 8 }, { id: EVOLUTION.spirit, level: 1, host: EVOLUTION.base }],
   techniques: [{ id: EVOLUTION.key, level: 1 }],
   artifactSlots: 4,
   techniqueSlots: 4,
@@ -35,7 +35,7 @@ describe('宝箱奖励', () => {
   });
 
   it('采用传入的法宝等级上限', () => {
-    const loadout = { ...ready, artifacts: [{ id: EVOLUTION.base, level: 3 }] };
+    const loadout = { ...ready, artifacts: [{ id: EVOLUTION.base, level: 3 }, ready.artifacts[1]] };
     expect(chestReward(loadout, [EVOLUTION], 3)).toEqual({ type: 'evolve', evo: EVOLUTION });
   });
 
@@ -45,8 +45,15 @@ describe('宝箱奖励', () => {
   });
 
   it('多个进化条件齐备时遵循进化表顺序', () => {
-    const other = { base: 'second', key: EVOLUTION.key, result: 'second-evolved' };
-    const loadout = { ...ready, artifacts: [...ready.artifacts, { id: other.base, level: 8 }] };
+    const other = { base: 'second', spirit: 'third', key: EVOLUTION.key, result: 'second-evolved' };
+    const loadout = { ...ready, artifacts: [...ready.artifacts, { id: other.base, level: 8 }, { id: 'third', level: 1, host: 'second' }] };
     expect(chestReward(loadout, [other, EVOLUTION], 8)).toEqual({ type: 'evolve', evo: other });
+  });
+
+  it('指定器灵不在基础法宝的辅孔里时不能进化', () => {
+    const elsewhere = { ...ready, artifacts: [ready.artifacts[0], { id: EVOLUTION.spirit, level: 1 }] };
+    expect(chestReward(elsewhere, [EVOLUTION], 8)).toEqual({ type: 'insight' });
+    const socketedBase = { ...ready, artifacts: [{ id: 'host', level: 1 }, { id: EVOLUTION.base, level: 8, host: 'host' }, { id: EVOLUTION.spirit, level: 1, host: EVOLUTION.base }] };
+    expect(chestReward(socketedBase, [EVOLUTION], 8)).toEqual({ type: 'insight' });
   });
 });

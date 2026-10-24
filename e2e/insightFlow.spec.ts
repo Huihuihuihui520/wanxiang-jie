@@ -60,10 +60,15 @@ test('可选项只剩吐纳时不显示重新顿悟，次数不变', async ({ pa
     const scene = window.__GAME__!.scene.getScene('GameScene') as GameScene;
     const full = (ids: string[], level: number) => ids.map((id) => ({ id, level }));
     scene.debugSetLoadout({
-      artifacts: full(['qinggang_sword', 'liuguang_sword_box', 'jinghong_sword_pill', 'suixing_sword_aura'], 8),
-      techniques: full(['sharp_edge', 'wind_step', 'spirit_gather', 'tempering'], 5),
-      artifactSlots: 4,
-      techniqueSlots: 4,
+      // 2 个主位各镶 1 个器灵，全部满级；2 部功法满层
+      artifacts: [
+        ...full(['qinggang_sword', 'zhenyue_ruler'], 5),
+        { id: 'liuguang_sword_box', level: 5, host: 'qinggang_sword' }, { id: 'handi_hammer', level: 5, host: 'zhenyue_ruler' },
+      ],
+      techniques: full(['qingxiao_sword_art', 'yujian_art'], 5),
+      artifactSlots: 2,
+      techniqueSlots: 2,
+      socketsPerMain: 1,
     });
     scene.debugGrantXp(5);
   });
@@ -72,5 +77,13 @@ test('可选项只剩吐纳时不显示重新顿悟，次数不变', async ({ pa
   expect(panel?.texts).toContain('吐纳');
   const rerolls = await page.evaluate(() => (window.__GAME__!.scene.getScene('GameScene') as GameScene).debugState().rerolls);
   expect(rerolls).toBe(2);
+  expect(errors).toEqual([]);
+});
+
+test('重新顿悟仅消耗次数，用完后隐藏按钮', async ({ page }) => {
+  const errors = await openGame(page); await page.evaluate(() => (window.__GAME__!.scene.getScene('GameScene') as GameScene).debugGrantXp(5));
+  const state = () => page.evaluate(() => { const s = window.__GAME__!.scene.getScene('GameScene') as GameScene; const panel = s.children.getByName('insight-panel') as Phaser.GameObjects.Container; return { rerolls: s.debugState().rerolls, mode: s.debugState().mode, button: !!panel?.getByName('insight-reroll') }; });
+  await expect.poll(state).toEqual({ rerolls: 2, mode: 'insight', button: true }); const box = (await page.locator('#game canvas').boundingBox())!;
+  for (const n of [1, 0]) await expect.poll(async () => { await page.mouse.click(box.x + box.width / 2, box.y + box.height * (1035 / 1280)); return state(); }).toEqual({ rerolls: n, mode: 'insight', button: n > 0 });
   expect(errors).toEqual([]);
 });

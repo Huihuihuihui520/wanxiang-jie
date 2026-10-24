@@ -161,7 +161,8 @@ test('法宝攻击击杀掌门且满足进化条件时，宗门奖励直接进�
     const scene = window.__GAME__!.scene.getScene('GameScene') as GameScene;
     scene.scene.pause();
     scene.debugSetLoadout({ ...scene.debugState().loadout,
-      artifacts: [{ id: 'zhenyue_ruler', level: 8 }], techniques: [{ id: 'jiuzhuan_body_art', level: 1 }] });
+      artifacts: [{ id: 'zhenyue_ruler', level: 5 }, { id: 'handi_hammer', level: 1, host: 'zhenyue_ruler' }],
+      techniques: [{ id: 'jiuzhuan_body_art', level: 1 }] });
     const sect = scene.debugState().sects[0];
     scene.player.setPosition(sect.x, sect.y);
     scene.sects.update(16, scene.elapsedMs);
@@ -175,6 +176,6 @@ test('法宝攻击击杀掌门且满足进化条件时，宗门奖励直接进�
     return { phase: scene.debugState().sects[0].phase, artifacts: scene.debugState().loadout.artifacts };
   });
   expect(result.phase).toBe('cleared');
-  expect(result.artifacts).toEqual([{ id: 'bumie_ruler', level: 1 }]);
+  expect(result.artifacts).toEqual([{ id: 'bumie_ruler', level: 1 }, { id: 'handi_hammer', level: 1, host: 'bumie_ruler' }]);
   expect(errors).toEqual([]);
 });

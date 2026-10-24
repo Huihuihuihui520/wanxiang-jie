@@ -1,3 +1,4 @@
+import type { TriggerDef } from '../techniques/types';
 import type { DamageTag, School, StatusApply } from '../types';
 
 // 法宝数据结构。每件法宝选择一种行为（kind），各等级参数必须是同一种 kind
@@ -95,8 +96,10 @@ export interface ArtifactDef {
   tags: readonly DamageTag[];
   /** 占位颜色 */
   color: number;
-  /** 索引 0 对应 1 级。普通法宝 8 级，本命仙器只有 1 级 */
+  /** 索引 0 对应 1 级。普通法宝 5 级，本命仙器只有 1 级 */
   levels: readonly BehaviorParams[];
+  /** 镶入其他主法宝辅孔时的器灵效果（见 docs/design.md 6.3 节）；本命仙器没有 */
+  spirit?: SpiritDef;
   /** 命中时施加的状态 */
   onHit?: readonly StatusApply[];
   /** 是否为进化后的本命仙器（不会出现在顿悟三选一中） */
@@ -105,5 +108,43 @@ export interface ArtifactDef {
   triggerSource?: boolean;
 }
 
-/** 普通法宝满级 */
-export const ARTIFACT_MAX_LEVEL = 8;
+/** 普通法宝满级（主位与辅孔共用） */
+export const ARTIFACT_MAX_LEVEL = 5;
+
+/**
+ * 器灵每级效果。数值类字段在多个辅孔之间直接相加。
+ * 主法宝的攻击方式没有对应参数时，该字段折算为“伤害 +SPIRIT_FALLBACK_DAMAGE_PCT × 器灵等级”。
+ */
+export interface SpiritLevel {
+  /** 发射/环绕数量增加（飞剑、环绕） */
+  countAdd?: number;
+  /** 穿透次数增加（飞剑） */
+  pierceAdd?: number;
+  /** 伤害提高比例（全部） */
+  damagePct?: number;
+  /** 冷却延长比例，负数为缩短（有冷却的攻击；环绕按命中间隔） */
+  cooldownPct?: number;
+  /** 范围提高比例（环绕、挥击、脉冲、本命仙器） */
+  areaPct?: number;
+  /** 每次命中附加“主角气血上限 × 该比例”的伤害（全部） */
+  maxHpDamagePct?: number;
+  /** 主角受伤时立即触发一次主法宝，内置冷却（毫秒）；环绕没有冷却，按折算处理 */
+  counterCooldownMs?: number;
+  /** 主法宝命中、击杀时的触发效果，只对主法宝自身的伤害生效 */
+  triggers?: readonly TriggerDef[];
+}
+
+export interface SpiritDef {
+  /** 显示名，例如“分裂” */
+  name: string;
+  /** 卡片说明 */
+  desc: string;
+  /** 索引 0 对应 1 级，长度等于 ARTIFACT_MAX_LEVEL */
+  levels: readonly SpiritLevel[];
+}
+
+/** 器灵参数不适用于主法宝攻击方式时，每级折算的伤害加成 */
+export const SPIRIT_FALLBACK_DAMAGE_PCT = 0.12;
+
+/** 每个主位法宝最多的辅孔数（含乾坤鼎“万兵剑胎”追加的） */
+export const MAX_SOCKETS_PER_MAIN = 3;

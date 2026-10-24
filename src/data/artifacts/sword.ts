@@ -10,16 +10,13 @@ export const QINGGANG_SWORD: ArtifactDef = {
   desc: '飞剑射向最近的敌人',
   tags: ['sword'],
   color: 0x7ee0a0,
-  levels: [
+  // 第 1、5 级沿用原 8 级表的第 1、8 级，中间插值
+  levels: buildLevels(
     { kind: 'projectile', damage: 14, cooldownMs: 900, count: 1, pierce: 1, speed: 700, range: 520, spreadRad: 0.18 },
-    { kind: 'projectile', damage: 16, cooldownMs: 850, count: 1, pierce: 1, speed: 720, range: 540, spreadRad: 0.18 },
-    { kind: 'projectile', damage: 16, cooldownMs: 800, count: 2, pierce: 1, speed: 740, range: 560, spreadRad: 0.18 },
-    { kind: 'projectile', damage: 19, cooldownMs: 780, count: 2, pierce: 2, speed: 760, range: 580, spreadRad: 0.18 },
-    { kind: 'projectile', damage: 19, cooldownMs: 740, count: 3, pierce: 2, speed: 780, range: 600, spreadRad: 0.18 },
-    { kind: 'projectile', damage: 22, cooldownMs: 700, count: 3, pierce: 2, speed: 800, range: 620, spreadRad: 0.18 },
-    { kind: 'projectile', damage: 24, cooldownMs: 660, count: 4, pierce: 3, speed: 820, range: 640, spreadRad: 0.18 },
     { kind: 'projectile', damage: 28, cooldownMs: 600, count: 5, pierce: 3, speed: 850, range: 680, spreadRad: 0.18 },
-  ],
+    { spreadRad: 2 },
+  ),
+  spirit: { name: '分裂', desc: '主法宝发射与环绕数量增加', levels: [1, 1, 2, 2, 3].map((n) => ({ countAdd: n })) },
 };
 
 export const LIUGUANG_SWORD_BOX: ArtifactDef = {
@@ -34,6 +31,7 @@ export const LIUGUANG_SWORD_BOX: ArtifactDef = {
     { kind: 'orbit', damage: 16, count: 5, radius: 120, angularSpeed: 4.0, hitIntervalMs: 350 },
     { angularSpeed: 2 },
   ),
+  spirit: { name: '穿刃', desc: '主法宝飞剑穿透次数增加', levels: [1, 1, 2, 2, 3].map((n) => ({ pierceAdd: n })) },
 };
 
 export const JINGHONG_SWORD_PILL: ArtifactDef = {
@@ -49,6 +47,12 @@ export const JINGHONG_SWORD_PILL: ArtifactDef = {
     { kind: 'projectile', damage: 40, cooldownMs: 1000, count: 2, pierce: 6, speed: 1300, range: 820, spreadRad: 0.1 },
     { spreadRad: 2 },
   ),
+  spirit: {
+    name: '惊鸿', desc: '主法宝命中时概率麻痹目标',
+    levels: [0.15, 0.2, 0.25, 0.3, 0.35].map((chance) => ({
+      triggers: [{ on: 'hit', chance, effect: { kind: 'applyStatus', status: 'paralyze', value: 400 } }],
+    })),
+  },
 };
 
 export const SUIXING_SWORD_AURA: ArtifactDef = {
@@ -63,6 +67,15 @@ export const SUIXING_SWORD_AURA: ArtifactDef = {
     { kind: 'pulse', damage: 12, cooldownMs: 1800, radius: 140 },
     { kind: 'pulse', damage: 30, cooldownMs: 1200, radius: 220 },
   ),
+  spirit: {
+    name: '碎星', desc: '主法宝暴击时向四周迸发剑气',
+    levels: [2, 2, 3, 3, 4].map((count) => ({
+      triggers: [{
+        on: 'hit', when: { crit: true }, cooldownMs: 300,
+        effect: { kind: 'burst', count, damagePerLevel: 8, range: 260, speed: 600, tags: ['sword'] },
+      }],
+    })),
+  },
 };
 
 export const SWORD_ARTIFACTS: readonly ArtifactDef[] = [

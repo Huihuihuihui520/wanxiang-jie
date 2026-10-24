@@ -21,11 +21,11 @@ describe('buildLevels 等级插值工具', () => {
     hitIntervalMs: 350,
   };
 
-  it('生成 8 个等级，第 1 级等于 first，第 8 级等于 last', () => {
+  it('生成 5 个等级，第 1 级等于 first，第 5 级等于 last', () => {
     const levels = buildLevels(firstOrbit, lastOrbit, { angularSpeed: 2 });
-    expect(levels).toHaveLength(8);
+    expect(levels).toHaveLength(5);
     expect(levels[0]).toEqual(firstOrbit);
-    expect(levels[7]).toEqual(lastOrbit);
+    expect(levels[4]).toEqual(lastOrbit);
   });
 
   it('中间等级单调递增或递减', () => {
@@ -41,8 +41,8 @@ describe('buildLevels 等级插值工具', () => {
 
   it('默认整数取整正确', () => {
     const levels = buildLevels(firstOrbit, lastOrbit);
-    expect(levels.map((l) => l.damage)).toEqual([6, 7, 9, 10, 12, 13, 15, 16]);
-    expect(levels.map((l) => l.count)).toEqual([2, 2, 3, 3, 4, 4, 5, 5]);
+    expect(levels.map((l) => l.damage)).toEqual([6, 9, 11, 14, 16]);
+    expect(levels.map((l) => l.count)).toEqual([2, 3, 4, 4, 5]);
     for (const l of levels) {
       expect(Number.isInteger(l.damage)).toBe(true);
       expect(Number.isInteger(l.count)).toBe(true);
@@ -53,7 +53,7 @@ describe('buildLevels 等级插值工具', () => {
 
   it('decimals 指定保留小数位生效', () => {
     const levels = buildLevels(firstOrbit, lastOrbit, { angularSpeed: 2 });
-    expect(levels.map((l) => l.angularSpeed)).toEqual([3, 3.14, 3.29, 3.43, 3.57, 3.71, 3.86, 4]);
+    expect(levels.map((l) => l.angularSpeed)).toEqual([3, 3.25, 3.5, 3.75, 4]);
   });
 
   it('kind 不一致时抛错', () => {

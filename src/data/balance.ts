@@ -13,11 +13,11 @@ export const BALANCE_ASSUMPTIONS = {
 /** 报告中考察的时间点（分钟） */
 export const BALANCE_MINUTES = [0, 2, 5, 10, 15] as const;
 
-/** 护栏 5：本命仙器第 10 分钟清怪/秒至少为对应基础法宝 8 级的倍数（设计决策，2026-10-24 确认） */
+/** 护栏 5：本命仙器第 10 分钟清怪/秒至少为对应基础法宝满级的倍数（设计决策，2026-10-24 确认） */
 export const EVOLVED_MIN_RATIO = 1.5;
 
 /** 护栏 5 考察的时间点（分钟） */
 export const EVOLVED_CHECK_MINUTE = 10;
 
 /** 报告中考察的法宝等级 */
-export const BALANCE_LEVELS = [1, 4, 8] as const;
+export const BALANCE_LEVELS = [1, 3, 5] as const;
