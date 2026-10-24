@@ -25,4 +25,4 @@ M3：心魔劫、宗门战、界域主宰、结算
 
 ## 下一个任务
 M3 后续：宗门战、界域主宰、天道清算、结算（见 GitHub Issues 标签 m3）。
-GameScene 现 390 行；M3 后续任务开始前需先把 debug 方法与顿悟流程拆出（由架构师完成）。
+GameScene 已拆分（#35）：调试入口在 src/game/GameDebug.ts，顿悟与宝箱流程在 src/game/InsightFlow.ts。M3 画面组件（#39）由架构师接入。
