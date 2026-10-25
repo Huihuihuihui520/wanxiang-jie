@@ -10,7 +10,7 @@ export const SPIRITS_V4: readonly SpiritDefV4[] = [
   { id: 'zhentu', name: '阵图', desc: '一次性攻击改为在目标处留下 2.5 秒阵图，每 0.5 秒造成 30% 伤害', compat: ['missile', 'area'], form: true,
     rule: { kind: 'toZone', lifetimeMs: 2500, tickMs: 500, damageMul: 0.3 } },
   { id: 'zhoutian', name: '周天', desc: '飞行物改为绕身环绕', compat: ['missile', 'zone'], form: true,
-    rule: { kind: 'toOrbit', radius: 110, angularSpeed: 3.2, hitIntervalMs: 500 } },
+    rule: { kind: 'toOrbit', radius: 110, angularSpeed: 3.2, hitIntervalMs: 500, lifetimeMs: 4000 } },
   { id: 'lianzhu', name: '连珠', desc: '可命中数改为 1，命中后弹射 2 次，每次伤害 −15%', compat: ['missile'], form: false,
     rule: { kind: 'bounce', bounces: 2, damageMul: 0.85 } },
   { id: 'nilin', name: '逆鳞', desc: '冷却 +20%；受到伤害时立即重放一次（间隔 1 秒）', compat: ['area', 'missile', 'zone'], form: false,
@@ -21,7 +21,7 @@ export const SPIRITS_V4: readonly SpiritDefV4[] = [
     rule: { kind: 'pull', distance: 40, zoneSpeed: 25, edgeWidth: 25 } },
   // —— 专精器灵 ——
   { id: 'jinghong', name: '惊鸿', desc: '飞行物悬停 0.35 秒后瞬间划过整条直线，可命中数 +2，冷却 +20%', compat: ['missile'], form: true,
-    specialistOf: 'sword', rule: { kind: 'flash', pierceAdd: 2, cooldownMul: 1.2 } },
+    specialistOf: 'sword', rule: { kind: 'flash', pierceAdd: 2, cooldownMul: 1.2, holdMs: 350, speedMul: 3 } },
   { id: 'guizong', name: '归宗', desc: '飞行物飞到尽头后沿原路飞回，回程造成 60% 伤害', compat: ['missile'], form: false,
     specialistOf: 'sword', rule: { kind: 'returning', damageMul: 0.6 } },
   { id: 'shanyue', name: '山岳', desc: '范围攻击改为砸下巨型方印：135% 伤害，方印内普通敌人定身 0.5 秒', compat: ['area'], form: true,
@@ -40,4 +40,4 @@ export const SPIRITS_BY_ID: Readonly<Record<string, SpiritDefV4>> = Object.fromE
  * 已接入运行时的器灵：分光、巨阙、阵图、周天只改攻击参数；连珠、归宗用投射物的弹射与折返；逆鳞用受伤重放。
  * 其余器灵的运行时效果随内容任务接入，接入前不进卡池。
  */
-export const ACTIVE_SPIRIT_IDS: readonly string[] = ['fenguang', 'juque', 'zhentu', 'zhoutian', 'lianzhu', 'nilin', 'guizong', 'suolong', 'guiyuan'];
+export const ACTIVE_SPIRIT_IDS: readonly string[] = ['fenguang', 'juque', 'zhentu', 'zhoutian', 'lianzhu', 'nilin', 'guizong', 'jinghong', 'suolong', 'guiyuan'];

@@ -67,6 +67,7 @@ export class ProjectileBehavior implements AttackBehavior {
         angle: a, speed: p.speed, range: p.range, damage: p.damage, pierce: p.pierce, volley,
         wave: p.wave, gu: p.gu, hitRadius: p.hitRadius, scaleY: p.scaleY,
         bounces: x.bounces, bounceDamageMul: x.bounceDamageMul, bounceRange: x.bounceRange, returnDamageMul: x.returnDamageMul,
+        flashHoldMs: x.flash?.holdMs,
         chainReturnMs: x.swordChainNascent ? BRANCH_PARAMS.sword_chain_return.intervalMs : undefined,
       });
     }

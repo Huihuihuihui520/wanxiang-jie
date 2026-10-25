@@ -1,4 +1,5 @@
 import { BRANCHES_BY_ID } from '../data/branches';
+import type Phaser from 'phaser';
 import type { RealmV4 } from '../data/progression';
 import { FALLBACK_HEAL_V4, REROLLS_PER_RUN } from '../data/run';
 import { SCHOOL_NAMES, SPECIALIST_DESC, SUB_DESC } from '../data/routes';
@@ -16,6 +17,7 @@ import type { InsightCard, InsightPanel } from './InsightPanel';
 
 /** 流程需要读写的场景成员（GameScene 直接满足） */
 interface Host {
+  readonly events?: Phaser.Events.EventEmitter;
   readonly rng: Rng;
   readonly banner: Banner;
   readonly insightPanel: InsightPanel;
@@ -48,8 +50,13 @@ export class RunFlow {
   private chests = 0;
   private rerolls = REROLLS_PER_RUN;
   private queuedChests = 0;
+  private readonly chestKinds: boolean[] = [];
 
-  constructor(private readonly host: Host) {}
+  constructor(private readonly host: Host) {
+    const vault = () => this.openSpiritChest();
+    host.events?.on('vault-spirit-chest', vault);
+    host.events?.once('shutdown', () => host.events?.off('vault-spirit-chest', vault));
+  }
 
   get pending(): number {
     const chests = this.host.rewardsDeferred() ? 0 : this.chests;
@@ -75,9 +82,15 @@ export class RunFlow {
     if (realm === 'jindan' && this.host.build.branch === undefined) this.branchPending += 1;
   }
 
-  openChest(): void {
+  openChest(spiritsOnly = false): void {
     this.chests += 1;
+    this.chestKinds.push(spiritsOnly);
     this.host.banner.show('宝箱：机缘三选一');
+  }
+
+  openSpiritChest(): void { this.openChest(true); }
+  private chestOffers(): ChestOffer[] {
+    return rollChestOffers(this.host.build, CATALOG, this.host.rng, undefined, this.chestKinds[0] ?? false);
   }
 
   queueChest(): void {
@@ -96,7 +109,7 @@ export class RunFlow {
     if (this.secondPending > 0) return this.showSecond();
     if (this.branchPending > 0) return this.showBranch();
     if (this.levelUps > 0) return this.showChoices('level');
-    this.showChest(rollChestOffers(host.build, CATALOG, host.rng));
+    this.showChest(this.chestOffers());
   }
 
   private showMain(): void {
@@ -157,6 +170,7 @@ export class RunFlow {
       const offer = offers[index];
       if (offer.kind === 'treasure') return this.showEquip(offers, offer.id);
       this.chests -= 1;
+      this.chestKinds.shift();
       const result = addSpirit(host.build, offer.id, CATALOG);
       host.changeBuild(result.build);
       if (result.placed === null) host.banner.show('器灵暂无可用孔位，已放入储备');
@@ -167,7 +181,7 @@ export class RunFlow {
         onReroll: () => {
           if (host.mode !== 'insight' || this.rerolls <= 0) return;
           this.rerolls -= 1;
-          this.showChest(rollChestOffers(host.build, CATALOG, host.rng));
+          this.showChest(this.chestOffers());
         },
       },
     });
@@ -187,6 +201,7 @@ export class RunFlow {
     };
     host.insightPanel.open('换装预览', [card], () => {
       this.chests -= 1;
+      this.chestKinds.shift();
       host.changeBuild(preview.build);
       host.setChoosing(false);
     }, { back: () => this.showChest(offers) });
@@ -212,7 +227,7 @@ export class RunFlow {
 
   private pick(choice: ChoiceV4, source: Source): void {
     if (source === 'level') this.levelUps -= 1;
-    else this.chests -= 1;
+    else { this.chests -= 1; this.chestKinds.shift(); }
     const result = applyChoiceV4(this.host.build, choice, CATALOG, FALLBACK_HEAL_V4);
     if (result.heal) this.host.healPlayer(result.heal);
     else this.host.changeBuild(result.build);

@@ -5,6 +5,7 @@ import type { AttackSource } from '../CombatContext';
 import type { AttackBehavior } from './AttackBehavior';
 import { AuraBehavior } from './AuraBehavior';
 import { OrbitBehavior } from './OrbitBehavior';
+import { TemporaryOrbitBehavior } from './TemporaryOrbitBehavior';
 import { ProjectileBehavior } from './ProjectileBehavior';
 import { PulseBehavior } from './PulseBehavior';
 import { SweepBehavior } from './SweepBehavior';
@@ -18,6 +19,7 @@ export function createBehavior(scene: Phaser.Scene, source: AttackSource, params
     case 'projectile':
       return new ProjectileBehavior(source, params, extras);
     case 'orbit':
+      if (extras.zhoutian) return new TemporaryOrbitBehavior(scene, source, params, extras);
       return new OrbitBehavior(scene, source, params, extras);
     case 'sweep':
       return new SweepBehavior(scene, source, params, extras);
