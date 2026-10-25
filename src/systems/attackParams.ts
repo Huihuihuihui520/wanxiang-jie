@@ -6,6 +6,10 @@ import type { AttackParams, SpiritDefV4, TechniqueDef, TechniqueTag, ZoneParams 
 
 /** 参数之外、运行时才生效的效果（由攻击行为与投射物读取） */
 export interface AttackExtras {
+  zhoutian?: { lifetimeMs: number; cooldownMs: number; zoneRadius?: number; searchRange: number; requiresTarget: boolean };
+  flash?: { holdMs: number };
+  swordChainNascent?: boolean;
+  swordVolley?: { nascent: boolean };
   swarm?: Extract<SpiritDefV4['rule'], { kind: 'swarm' }>;
   dew?: Extract<SpiritDefV4['rule'], { kind: 'dew' }>;
   /** 按已有毒伤结算的攻击在主要形态转换后仍应用伤害倍率。 */
@@ -83,13 +87,23 @@ function footprint(p: AttackParams): number {
   }
 }
 
-function applyForm(p: AttackParams, tags: TechniqueTag[], spirit: SpiritDefV4): { p: AttackParams; tags: TechniqueTag[] } {
+function applyForm(p: AttackParams, tags: TechniqueTag[], spirit: SpiritDefV4, x: AttackExtras): { p: AttackParams; tags: TechniqueTag[] } {
   const rule = spirit.rule;
-  if (rule.kind === 'toOrbit' && p.kind === 'projectile') {
+  if (rule.kind === 'toOrbit' && (p.kind === 'projectile' || p.kind === 'zone')) {
+    x.zhoutian = { lifetimeMs: rule.lifetimeMs ?? 4000, cooldownMs: p.cooldownMs,
+      zoneRadius: p.kind === 'zone' ? p.radius : undefined,
+      searchRange: p.kind === 'projectile' ? p.range : p.searchRadius ?? 400,
+      requiresTarget: p.kind === 'projectile' || p.placement !== 'self' };
     return {
-      p: { kind: 'orbit', damage: p.damage, count: p.count, radius: rule.radius, angularSpeed: rule.angularSpeed, hitIntervalMs: rule.hitIntervalMs },
-      tags: [...tags.filter((t) => t !== 'missile'), 'orbit'],
+      p: { kind: 'orbit', damage: p.damage, count: p.kind === 'projectile' ? p.count : 1, radius: rule.radius,
+        angularSpeed: rule.angularSpeed, hitIntervalMs: p.kind === 'zone' ? p.tickMs : rule.hitIntervalMs },
+      tags: [...tags.filter((t) => t !== 'missile' && t !== 'zone'), 'orbit'],
     };
+  }
+  if (rule.kind === 'flash' && p.kind === 'projectile') {
+    x.flash = { holdMs: rule.holdMs };
+    return { p: { ...p, pierce: p.pierce + rule.pierceAdd, cooldownMs: p.cooldownMs * rule.cooldownMul,
+      speed: p.speed * rule.speedMul }, tags };
   }
   if (rule.kind === 'toZone' && (p.kind === 'projectile' || p.kind === 'sweep' || p.kind === 'pulse')) {
     const zone: ZoneParams = {
@@ -131,6 +145,7 @@ function applyModifier(p: AttackParams, x: AttackExtras, spirit: SpiritDefV4): A
       return p;
     case 'counter':
       x.counterIntervalMs = Math.min(x.counterIntervalMs ?? Infinity, rule.intervalMs);
+      if (x.zhoutian) x.zhoutian.cooldownMs *= rule.cooldownMul;
       return 'cooldownMs' in p ? { ...p, cooldownMs: p.cooldownMs * rule.cooldownMul } : p;
     case 'returning':
       x.returnDamageMul = rule.damageMul;
@@ -163,6 +178,12 @@ function applyBranch(p: AttackParams, x: AttackExtras, branch: string, nascent: 
     x.bounces += nascent ? b.nascentBounces : b.bounces;
     x.bounceDamageMul = b.bounceDamageMul;
     x.bounceRange = Math.max(x.bounceRange, b.range);
+    x.swordChainNascent = nascent;
+  }
+  if (branch === 'sword_volley' && p.kind === 'projectile') {
+    x.swordVolley = { nascent };
+    const b = BRANCH_PARAMS.sword_volley;
+    return { ...p, count: p.count + b.countAdd, cooldownMs: p.cooldownMs * b.cooldownMul, spreadRad: 0 };
   }
   return p;
 }
@@ -197,7 +218,7 @@ export function effectiveAttack(def: TechniqueDef, level: number, opts: AttackOp
     if (def.levels[level - 1]?.poisonBurst && form.rule.kind === 'toZone' && params.kind === 'pulse') {
       extras.poisonBurstMul *= form.rule.damageMul;
     }
-    ({ p: params, tags } = applyForm(params, tags, form));
+    ({ p: params, tags } = applyForm(params, tags, form, extras));
   }
   let singleHit = false;
   for (const spirit of opts.spirits) {

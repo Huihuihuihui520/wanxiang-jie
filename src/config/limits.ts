@@ -1,6 +1,8 @@
 // 性能上限集中定义（见 docs/design.md 第 12 节），初值需在中端安卓机实测后调整
 
 export const LIMITS = {
+  /** 周天：跨功法共享的旋转实体数量 */
+  maxZhoutianEntities: 6,
   /** 噬魂母云跨功法共享；凝露毒珠/待结束记录容量 */
   maxMotherClouds: 3,
   maxPoisonPearls: 6,
@@ -47,7 +49,12 @@ export const LIMITS = {
   /** 毒迹同时存在数量 */
   maxPoisonTrails: 30,
   /** 剑影同时存在数量 */
-  maxSwordShadows: 10,
+  maxSwordShadows: 5,
+  /** 金丹剑修分支：剑墙、单波命中、剑魄与裂隙 */
+  maxSwordVolley: 9,
+  maxSwordVolleyHits: 2,
+  maxSwordSouls: 5,
+  maxSwordRifts: 5,
   /** 地面持续区域（毒雾、毒迹、阵图）总数 */
   maxZones: 60,
   /** 全场每秒传染次数 */
