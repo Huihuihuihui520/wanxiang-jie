@@ -24,6 +24,14 @@ export interface AttackExtras {
   doubleSwing: boolean;
   /** 金丹·余震：挥击后原地再爆一次并留下减速带 */
   aftershock: boolean;
+  /** 余震的元婴双段强化；保留 aftershock 布尔接口兼容现有行为 */
+  aftershockNascent?: boolean;
+  /** 连击段数由 nascent 决定；每段倍率、暴击及易伤由分支效果处理。 */
+  bodyCombo?: { nascent: boolean };
+  /** 满劲需要在出拳前决定范围；只有本拳副本可以改写。 */
+  bodyFullforce?: { baseRange: number };
+  /** 血涌在当前拳判定前读取气血并支付代价。 */
+  bodyBloodsurge?: boolean;
   /** 金丹·传染：区域内的染毒敌人传毒；null 表示无，nascent 为元婴强化 */
   contagion: { nascent: boolean } | null;
   /** 联动功法额外附加的气血上限比例伤害（如重钧破阵剑） */
@@ -135,7 +143,16 @@ function applyBranch(p: AttackParams, x: AttackExtras, branch: string, nascent: 
     x.executePct = b.executePct;
     return { ...p, cooldownMs: p.cooldownMs * b.cooldownMul };
   }
-  if (branch === 'body_aftershock' && p.kind === 'sweep') x.aftershock = true;
+  if (branch === 'body_aftershock' && p.kind === 'sweep') {
+    x.aftershock = true;
+    x.aftershockNascent = nascent;
+  }
+  if (branch === 'body_combo' && 'cooldownMs' in p) {
+    x.bodyCombo = { nascent };
+    return { ...p, cooldownMs: p.cooldownMs * BRANCH_PARAMS.body_combo.cooldownMul };
+  }
+  if (branch === 'body_fullforce' && p.kind === 'sweep') x.bodyFullforce = { baseRange: p.range };
+  if (branch === 'body_bloodsurge') x.bodyBloodsurge = true;
   if (branch === 'poison_contagion' && p.kind === 'zone') x.contagion = { nascent };
   if (branch === 'sword_chain') {
     const b = BRANCH_PARAMS.sword_chain;
