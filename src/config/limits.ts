@@ -3,6 +3,9 @@
 export const LIMITS = {
   /** 周天：跨功法共享的旋转实体数量 */
   maxZhoutianEntities: 6,
+  /** 噬魂母云跨功法共享；凝露毒珠/待结束记录容量 */
+  maxMotherClouds: 3,
+  maxPoisonPearls: 6,
   /** 连击对单个敌人的体修易伤层数 */
   maxBodyComboStacks: 5,
   /** 满劲的拳劲与同时存在的熔岩焦土 */
