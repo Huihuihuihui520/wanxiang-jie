@@ -14,9 +14,9 @@ interface Ground { zone: Zone; angle: number }
 
 export function bodyFullforce(host: EffectHost): RunEffect & { readonly power: number; readonly groundCount: number } {
   const b = BRANCH_PARAMS.body_fullforce;
-  let active = false, nascent = false, power = 0, readyAtMs = 0, guardUntilMs = 0;
+  let active = false, nascent = false, power = 0, readyAtMs = 0, guardUntilMs = 0, baseRange = 1;
   let label: Phaser.GameObjects.Text | undefined;
-  const empowered = new WeakSet<AttackSource>();
+  const empowered = new WeakMap<AttackSource, number>();
   const grounds: Ground[] = [];
   const groundSource = { ...innateSource('body_fullforce', 'body'), id: 'body_fullforce:scorched' };
   const counterSource = { ...innateSource('body_fullforce', 'body', 'counter'), id: 'body_fullforce:guard' };
@@ -32,23 +32,26 @@ export function bodyFullforce(host: EffectHost): RunEffect & { readonly power: n
     const next = releaseFistPower(power, readyAtMs, host.elapsedMs, nascent);
     power = next.power; readyAtMs = next.readyAtMs;
     if (!next.released) return strike;
-    empowered.add(strike.source);
-    return { ...strike, power: b.damageMul, params: { ...strike.params, range: b.range, arcRad: b.arcRad } };
+    const range = b.range * strike.params.range / baseRange;
+    empowered.set(strike.source, range);
+    return { ...strike, power: b.damageMul, params: { ...strike.params, range, arcRad: b.arcRad } };
   });
   const offDamage = host.combat.addDamageModifier((_enemy, source, damage) =>
     active && empowered.has(source) ? damage * b.damageMul : damage);
   const offHurt = host.runEvents.on('hurt', ({ amount }) => { if (active && amount > 0) power = gainFistPower(power, 0, true); });
   const offCast = host.runEvents.on('cast', ({ source, x, y, angle }) => {
     if (!active || !empowered.has(source)) return;
+    const range = empowered.get(source)!;
     const pool = zonePoolOf(host.combat.scene);
     const retired = reserveScorchedEarth(grounds);
     if (retired) pool.release(retired.zone);
     const zone = pool.acquire();
     if (zone) {
-      Object.assign(zone, { x, y, radius: b.range, expiresAt: host.elapsedMs + b.groundMs, nextTickAt: host.elapsedMs + b.groundTickMs });
+      Object.assign(zone, { x, y, radius: range, expiresAt: host.elapsedMs + b.groundMs,
+        nextTickAt: host.elapsedMs + b.groundTickMs, school: 'body' });
       const g = zone.graphics.clear().setPosition(x, y).setVisible(true).setScale(1);
       g.fillStyle(0xd84315, 0.25).beginPath().moveTo(0, 0);
-      g.arc(0, 0, b.range, angle - b.arcRad / 2, angle + b.arcRad / 2).closePath().fillPath();
+      g.arc(0, 0, range, angle - b.arcRad / 2, angle + b.arcRad / 2).closePath().fillPath();
       grounds.push({ zone, angle });
     }
     if (nascent) {
@@ -64,6 +67,9 @@ export function bodyFullforce(host: EffectHost): RunEffect & { readonly power: n
     sync(ctx) {
       active = ctx.build.main === 'body' && ctx.build.branch === 'body_fullforce' && ctx.build.second === 'specialist';
       nascent = ctx.nascent;
+      const owned = ctx.build.techniques[0];
+      const attack = owned && ctx.catalog.techniques[owned.id]?.levels[owned.level - 1]?.attack;
+      if (attack?.kind === 'sweep') baseRange = attack.range;
       if (!active) clear();
     },
     update(dtMs) {

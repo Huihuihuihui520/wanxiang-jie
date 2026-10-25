@@ -4,6 +4,28 @@ import { collectErrors, openGame, reportFailures } from './helpers';
 
 reportFailures();
 
+test('满劲与巨阙：碎星拳及焦土保留范围倍率，当前核心参数不被永久改写', async ({ page }) => {
+  const errors = collectErrors(page);
+  await openGame(page, 'body');
+  const r = await page.evaluate(() => {
+    const s = window.__GAME__!.scene.getScene('GameScene') as GameScene;
+    s.scene.pause(); s.debugKillAll(); s.elapsedMs = 10000;
+    s.debugSetBuild({ ...s.build, realm: 'yuanying', second: 'specialist', branch: 'body_fullforce',
+      treasures: { ...s.build.treasures, main: { ...s.build.treasures.main, spirits: ['juque'] } } });
+    s.stats.critChance = 0; s.elapsedMs += 4000; s.effects.update(4000);
+    s.enemies.spawn({ ...s.enemies.defaultDef, rank: 'boss' }, s.player.x + 300, s.player.y, 10000);
+    const target = s.enemies.active.at(-1)!;
+    s.enemies.grid.clear(); s.enemies.grid.insert(target);
+    s.techniques.advance(Infinity); s.techniques.update(0, s.combat);
+    const behavior = s.techniques['slots'].get('bengshan_fist')!.behavior as unknown as { params: { range: number } };
+    const afterPunch = target.maxHp - target.hp;
+    s.elapsedMs += 500; s.effects.update(500);
+    return { afterPunch, groundDamage: target.maxHp - target.hp - afterPunch, range: behavior.params.range };
+  });
+  expect(r.afterPunch).toBeGreaterThan(0); expect(r.groundDamage).toBeGreaterThan(0);
+  expect(r.range).toBeCloseTo(115 * 1.45); expect(errors).toEqual([]);
+});
+
 for (const realm of ['jindan', 'yuanying'] as const) {
   test(`满劲 ${realm}：四秒充能、240px半圆260%拳、焦土六跳；元婴返35及两秒减伤`, async ({ page }) => {
     const errors = collectErrors(page);
@@ -29,6 +51,7 @@ for (const realm of ['jindan', 'yuanying'] as const) {
           groundHits.push({ crit: e.crit, triggered: !!e.source.fromTrigger, damage: e.damage });
       });
       s.techniques.advance(Infinity); s.techniques.update(0, s.combat);
+      const nativeRange = (s.techniques['slots'].get('bengshan_fist')!.behavior as unknown as { params: { range: number } }).params.range;
       const fist = front.maxHp - front.hp, sideHit = side.maxHp - side.hp, behindHit = behind.maxHp - behind.hp;
       const refund = fx.power, grounds = fx.groundCount, guard = s.stats.damageReduction;
       s.stats.critChance = 1;
@@ -40,11 +63,12 @@ for (const realm of ['jindan', 'yuanying'] as const) {
       s.update(0, 0); const expiredGuard = s.stats.damageReduction;
       step(1000); const afterExpiry = fx.groundCount;
       off();
-      return { beforeFull, fullPower, base, fist, sideHit, behindHit, refund, grounds, guard, reduction,
+      return { beforeFull, fullPower, base, fist, sideHit, behindHit, refund, grounds, guard, reduction, nativeRange,
         beforeTick, firstTick, groundAtTwo, groundHits, afterExpiry, expiredGuard,
         tick: 25 * (1 + s.stats.schoolAmp.body) * s.stats.levelDamageMul };
     }, realm);
     expect(r.beforeFull).toBeCloseTo(99.975); expect(r.fullPower).toBe(100);
+    expect(r.nativeRange).toBe(115);
     expect(r.fist).toBeCloseTo(r.base * 2.6); expect(r.sideHit).toBeCloseTo(r.base * 2.6); expect(r.behindHit).toBe(0);
     expect(r.refund).toBe(realm === 'yuanying' ? 35 : 0); expect(r.grounds).toBe(1);
     expect(r.guard).toBe(realm === 'yuanying' ? 0.6 : r.reduction);
