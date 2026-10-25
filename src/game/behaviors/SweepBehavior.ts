@@ -14,6 +14,7 @@ import type { AttackSource, CombatContext } from '../CombatContext';
 import type { Enemy } from '../EnemyManager';
 import { zonePoolOf, type Zone, type ZonePool } from '../ZonePool';
 import type { AttackBehavior } from './AttackBehavior';
+import { pullArea } from './Pull';
 
 const RETARGET_MS = 100;
 const DOUBLE_SWING_RAD = Math.PI / 4;
@@ -157,6 +158,7 @@ export class SweepBehavior implements AttackBehavior {
         const dx = enemy.x - x || Math.cos(angle);
         const dy = enemy.y - y || Math.sin(angle);
         ctx.hitEnemy(enemy, p.damage, source);
+        if (this.extras.pull && ctx.enemies.isAlive(enemy)) { pullArea(ctx, source, enemy, this.extras.pull); continue; }
         if (!ctx.enemies.isAlive(enemy) || p.knockback <= 0) continue;
         if (rankOf(enemy.def) === 'boss') {
           // 首领不吃击退，改为短暂减速

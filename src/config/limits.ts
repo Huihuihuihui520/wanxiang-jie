@@ -1,6 +1,10 @@
 // 性能上限集中定义（见 docs/design.md 第 12 节），初值需在中端安卓机实测后调整
 
 export const LIMITS = {
+  /** 锁龙每功法节点/线段；归元跨功法每帧唯一吸引目标 */
+  maxChainNodes: 5,
+  maxChainLines: 5,
+  maxPullTargetsPerFrame: 30,
   /** 连击对单个敌人的体修易伤层数 */
   maxBodyComboStacks: 5,
   /** 满劲的拳劲与同时存在的熔岩焦土 */

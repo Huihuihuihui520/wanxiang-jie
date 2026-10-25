@@ -5,6 +5,8 @@ import type { AttackSource, CombatContext } from '../CombatContext';
 import type { Enemy } from '../EnemyManager';
 import { TEX } from '../textures';
 import type { AttackBehavior } from './AttackBehavior';
+import type { AttackExtras } from '../../systems/attackParams';
+import { ChainLinks } from './ChainLinks';
 
 const HIT_RADIUS = 12;
 const CLEANUP_MS = 1000;
@@ -18,14 +20,17 @@ export class OrbitBehavior implements AttackBehavior {
   private readonly images: Phaser.GameObjects.Image[] = [];
   private readonly nextHitAt: Map<number, number>[] = [];
   private readonly nearby: Enemy[] = [];
+  private readonly links: ChainLinks;
 
-  constructor(private readonly scene: Phaser.Scene, private readonly def: AttackSource, params: AttackParams) {
-    this.configure(params);
+  constructor(private readonly scene: Phaser.Scene, private readonly def: AttackSource, params: AttackParams, extras?: AttackExtras) {
+    this.links = new ChainLinks(scene, def);
+    this.configure(params, extras);
   }
 
-  configure(params: AttackParams): void {
+  configure(params: AttackParams, extras?: AttackExtras): void {
     if (params.kind !== 'orbit') throw new Error(`参数类型不匹配: ${params.kind}`);
     this.params = params;
+    this.links.configure(extras?.chain);
   }
 
   update(dtMs: number, ctx: CombatContext): void {
@@ -68,9 +73,11 @@ export class OrbitBehavior implements AttackBehavior {
         }
       }
     });
+    this.links.update(ctx, positions, p.damage);
   }
 
   destroy(): void {
+    this.links.destroy();
     for (const image of this.images) image.destroy();
     this.images.length = 0;
     this.nextHitAt.length = 0;

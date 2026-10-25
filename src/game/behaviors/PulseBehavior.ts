@@ -4,25 +4,29 @@ import { inCircle } from '../../systems/geometry';
 import type { AttackSource, CombatContext } from '../CombatContext';
 import type { Enemy } from '../EnemyManager';
 import type { AttackBehavior } from './AttackBehavior';
+import type { AttackExtras } from '../../systems/attackParams';
+import { pullArea } from './Pull';
 
 const FADE_MS = 250;
 
 export class PulseBehavior implements AttackBehavior {
   private params!: PulseParams;
   private timerMs = 0;
+  private pull?: AttackExtras['pull'];
   private fadeMs = 0;
   private readonly nearby: Enemy[] = [];
   // 圆环仅分配一次；缩放和透明度由行为更新时间驱动，不累积 tween。
   private readonly graphics: Phaser.GameObjects.Graphics;
 
-  constructor(scene: Phaser.Scene, private readonly def: AttackSource, params: AttackParams) {
-    this.configure(params);
+  constructor(scene: Phaser.Scene, private readonly def: AttackSource, params: AttackParams, extras?: AttackExtras) {
+    this.configure(params, extras);
     this.graphics = scene.add.graphics().setDepth(20).setVisible(false);
   }
 
-  configure(params: AttackParams): void {
+  configure(params: AttackParams, extras?: AttackExtras): void {
     if (params.kind !== 'pulse') throw new Error(`参数类型不匹配: ${params.kind}`);
     this.params = params;
+    this.pull = extras?.pull;
   }
 
   advance(ms: number): void {
@@ -46,6 +50,7 @@ export class PulseBehavior implements AttackBehavior {
       if (this.def.poisonBurst && (enemy.poison.stacks <= 0 || enemy.poison.ms <= 0)) continue;
       if (ctx.enemies.isAlive(enemy) && inCircle(x, y, radius, enemy.x, enemy.y, enemy.radius)) {
         ctx.hitEnemy(enemy, p.damage, this.def);
+        if (this.pull && ctx.enemies.isAlive(enemy)) pullArea(ctx, this.def, enemy, this.pull);
         hits++;
       }
     }

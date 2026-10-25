@@ -13,6 +13,8 @@ import type { AttackSource, CombatContext } from '../CombatContext';
 import type { Enemy } from '../EnemyManager';
 import { zonePoolOf, type Zone, type ZonePool } from '../ZonePool';
 import type { AttackBehavior } from './AttackBehavior';
+import { ChainLinks } from './ChainLinks';
+import { pullZones } from './Pull';
 
 const RETARGET_MS = 100;
 const DEFAULT_SEARCH = 400;
@@ -36,15 +38,21 @@ export class ZoneBehavior implements AttackBehavior {
   private readonly ringBudget = createBudget();
   /** 满层毒环：触发伤害，不再叠毒 */
   private ring!: AttackSource;
+  private readonly links: ChainLinks;
+  private pull?: AttackExtras['pull'];
+  private lastPullAt?: number;
 
   constructor(scene: Phaser.Scene, private readonly def: AttackSource, params: AttackParams, extras?: AttackExtras) {
     this.pool = zonePoolOf(scene);
+    this.links = new ChainLinks(scene, this.def);
     this.configure(params, extras);
   }
 
   configure(params: AttackParams, extras?: AttackExtras): void {
     if (params.kind !== 'zone') throw new Error(`参数类型不匹配: ${params.kind}`);
     this.params = params;
+    this.links.configure(extras?.chain); this.pull = extras?.pull;
+    if (!this.pull) this.lastPullAt = undefined;
     this.contagion = extras?.contagion ?? null;
     this.ring = { ...this.def, id: `${this.def.id}:ring`, fromTrigger: true, poisonStacks: 0, debuff: undefined };
   }
@@ -66,6 +74,12 @@ export class ZoneBehavior implements AttackBehavior {
     if (this.timerMs <= 0) this.timerMs = this.spawnCloud(ctx, now) ? p.cooldownMs : RETARGET_MS;
     this.tickAll(this.clouds, ctx, now, true);
     this.tickAll(this.trail, ctx, now, false);
+    const zones = [...this.clouds, ...this.trail].filter(z => z.active && z.expiresAt > now);
+    this.links.update(ctx, zones, p.damage);
+    if (this.pull) {
+      pullZones(ctx, this.def, zones, this.pull, this.lastPullAt === undefined ? 0 : Math.max(0, now - this.lastPullAt));
+      this.lastPullAt = now;
+    }
     if (this.contagion) this.emitRings(ctx);
   }
 
@@ -177,6 +191,7 @@ export class ZoneBehavior implements AttackBehavior {
   }
 
   destroy(): void {
+    this.links.destroy();
     for (const zone of [...this.clouds, ...this.trail]) this.pool.release(zone);
     this.clouds.length = 0;
     this.trail.length = 0;
