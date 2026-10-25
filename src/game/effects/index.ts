@@ -28,6 +28,10 @@ import { chongjunPozhenSword } from './link/chongjun_pozhen_sword';
 import { jiangangLietianFist } from './link/jiangang_lietian_fist';
 import { fuguHuaxuePalm } from './link/fugu_huaxue_palm';
 import { wenshenBuhuaiBody } from './link/wenshen_buhuai_body';
+import { poisonDetonate } from './branches/poison_detonate';
+import { poisonCorpse } from './branches/poison_corpse';
+import { poisonConfluence } from './branches/poison_confluence';
+import { poisonTrail } from './branches/poison_trail';
 import { swordChain } from './branches/sword_chain';
 import { swordExecute } from './branches/sword_execute';
 import { swordShadow } from './branches/sword_shadow';
@@ -46,5 +50,6 @@ export const EFFECT_FACTORIES: readonly EffectFactory[] = [
   biluoPoisonSword, qianjiBoneNeedle,
   chongjunPozhenSword, jiangangLietianFist,
   fuguHuaxuePalm, wenshenBuhuaiBody,
+  poisonDetonate, poisonCorpse, poisonConfluence, poisonTrail,
   swordChain, swordShadow, swordVolley, swordFollow, swordExecute,
 ];

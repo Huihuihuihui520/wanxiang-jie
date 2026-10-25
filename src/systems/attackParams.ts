@@ -6,6 +6,7 @@ import type { AttackParams, SpiritDefV4, TechniqueDef, TechniqueTag, ZoneParams 
 
 /** 参数之外、运行时才生效的效果（由攻击行为与投射物读取） */
 export interface AttackExtras {
+  poisonTrail?: { nascent: boolean };
   zhoutian?: { lifetimeMs: number; cooldownMs: number; zoneRadius?: number; searchRange: number; requiresTarget: boolean };
   flash?: { holdMs: number };
   swordChainNascent?: boolean;
@@ -173,6 +174,11 @@ function applyBranch(p: AttackParams, x: AttackExtras, branch: string, nascent: 
   if (branch === 'body_fullforce' && p.kind === 'sweep') x.bodyFullforce = { baseRange: p.range };
   if (branch === 'body_bloodsurge') x.bodyBloodsurge = true;
   if (branch === 'poison_contagion' && p.kind === 'zone') x.contagion = { nascent };
+  if (branch === 'poison_trail' && p.kind === 'zone' && p.trail) {
+    const b = BRANCH_PARAMS.poison_trail;
+    x.poisonTrail = { nascent };
+    return { ...p, trail: { ...p.trail, radius: b.radius, lifetimeMs: b.lifetimeMs, maxActive: b.maxSegments } };
+  }
   if (branch === 'sword_chain') {
     const b = BRANCH_PARAMS.sword_chain;
     x.bounces += nascent ? b.nascentBounces : b.bounces;

@@ -15,6 +15,7 @@ import { zonePoolOf, type Zone, type ZonePool } from '../ZonePool';
 import type { AttackBehavior } from './AttackBehavior';
 import { PoisonSwarm } from './PoisonSwarm';
 import { poisonAreaEnds } from '../effects/spirits/dewHooks';
+import { placedPoisonTrail, updatePoisonTrail } from '../effects/branches/poison_trail';
 
 const RETARGET_MS = 100;
 const DEFAULT_SEARCH = 400;
@@ -40,6 +41,7 @@ export class ZoneBehavior implements AttackBehavior {
   private ring!: AttackSource;
   private readonly swarm: PoisonSwarm;
   private lastContext?: CombatContext;
+  private trailBranch: AttackExtras['poisonTrail'];
 
   constructor(scene: Phaser.Scene, private readonly def: AttackSource, params: AttackParams, extras?: AttackExtras) {
     this.pool = zonePoolOf(scene);
@@ -51,6 +53,15 @@ export class ZoneBehavior implements AttackBehavior {
     if (params.kind !== 'zone') throw new Error(`参数类型不匹配: ${params.kind}`);
     this.params = params;
     this.swarm.configure(extras?.swarm);
+    this.trailBranch = extras?.poisonTrail;
+    if (!this.trailBranch && params.trail) {
+      while (this.trail.length > params.trail.maxActive) this.pool.release(this.trail.shift()!);
+      for (const zone of this.trail) {
+        zone.radius = params.trail.radius;
+        zone.graphics.clear().setPosition(zone.x, zone.y).setScale(1).setVisible(true)
+          .fillStyle(this.def.color, 0.28).fillCircle(0, 0, zone.radius);
+      }
+    }
     this.contagion = extras?.contagion ?? null;
     this.ring = { ...this.def, id: `${this.def.id}:ring`, fromTrigger: true, poisonStacks: 0, debuff: undefined };
   }
@@ -72,6 +83,7 @@ export class ZoneBehavior implements AttackBehavior {
     this.timerMs -= dtMs;
     if (this.timerMs <= 0) this.timerMs = this.spawnCloud(ctx, now) ? p.cooldownMs : RETARGET_MS;
     this.swarm.update(ctx, this.clouds);
+    if (this.trailBranch) updatePoisonTrail(ctx, this.clouds, this.trail);
     this.tickAll(this.clouds, ctx, now, true);
     this.tickAll(this.trail, ctx, now, false);
     if (this.contagion) this.emitRings(ctx);
@@ -85,7 +97,10 @@ export class ZoneBehavior implements AttackBehavior {
     this.lastY = y;
     if (!t) return;
     const count = Math.min(2, advanceTrail(this.trailState, moved, t.spacing));
-    for (let i = 0; i < count; i++) this.place(this.trail, t.maxActive, x, y, t.radius, t.lifetimeMs, now, false);
+    for (let i = 0; i < count; i++) {
+      const zone = this.place(this.trail, t.maxActive, x, y, t.radius, t.lifetimeMs, now, false);
+      if (zone && this.trailBranch) placedPoisonTrail(ctx, zone);
+    }
   }
 
   private spawnCloud(ctx: CombatContext, now: number): boolean {
