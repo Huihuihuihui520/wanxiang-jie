@@ -2,6 +2,8 @@ import type Phaser from 'phaser';
 import { BRANCH_PARAMS } from '../../data/branches';
 import type { AttackParams, SweepParams } from '../../data/types';
 import { attackBase } from '../../systems/damage';
+import { aftershockSteps, reserveAftershockArea } from '../../systems/bodyBranches';
+import { LIMITS } from '../../config/limits';
 import { applyDebuff, rankOf } from '../../systems/debuffs';
 import { inCircle, inSector } from '../../systems/geometry';
 import { findNearest } from '../../systems/targeting';
@@ -28,6 +30,7 @@ interface Strike {
   range: number;
   arcRad: number;
   atMs: number;
+  damage: number;
 }
 
 interface Belt extends Strike {
@@ -45,7 +48,7 @@ export class SweepBehavior implements AttackBehavior {
   private readonly bumped = new Set<number>();
   /** 碰撞伤害的来源：触发伤害，不吃气血系数、不再触发其他效果 */
   private collision!: AttackSource;
-  /** 金丹·余震：待结算的余震与已留下的裂地减速带（各自不超过 AFTERSHOCK.maxActive） */
+  /** 待结算余震共用 maxDelayedHits；裂地带不超过 AFTERSHOCK.maxActive。 */
   private readonly shocks: Strike[] = [];
   private readonly belts: Belt[] = [];
   private readonly pool: ZonePool;
@@ -62,6 +65,11 @@ export class SweepBehavior implements AttackBehavior {
     if (params.kind !== 'sweep') throw new Error(`参数类型不匹配: ${params.kind}`);
     this.params = params;
     this.extras = extras;
+    if (!extras.aftershock) {
+      this.shocks.length = 0;
+      for (const belt of this.belts) this.pool.release(belt.zone);
+      this.belts.length = 0;
+    }
     this.collision = { ...this.def, id: `${this.def.id}:collide`, fromTrigger: true, poisonStacks: 0, debuff: undefined };
   }
 
@@ -118,8 +126,14 @@ export class SweepBehavior implements AttackBehavior {
     this.fadeMs = FADE_MS;
     this.timerMs = p.cooldownMs;
     ctx.events.emit('cast', { source: this.def, x, y, angle: base });
-    if (this.extras.aftershock && this.shocks.length < AFTERSHOCK.maxActive) {
-      this.shocks.push({ x, y, angles, range, arcRad: p.arcRad, atMs: ctx.nowMs + AFTERSHOCK.delayMs });
+    if (this.extras.aftershock) {
+      const full = attackBase(p.damage, this.def.school, this.def.hpDamagePct, ctx.stats);
+      for (const step of aftershockSteps(!!this.extras.aftershockNascent)) {
+        if (this.shocks.length >= LIMITS.maxDelayedHits) break;
+        this.shocks.push({ x, y, angles, range: range * step.rangeMul, arcRad: p.arcRad,
+          atMs: ctx.nowMs + step.delayMs, damage: full * step.damageMul });
+      }
+      this.shocks.sort((a, b) => a.atMs - b.atMs);
     }
   }
 
@@ -129,9 +143,11 @@ export class SweepBehavior implements AttackBehavior {
     while (this.shocks.length > 0 && this.shocks[0].atMs <= now) {
       const shock = this.shocks.shift()!;
       // 余震按拳罡完整伤害（含气血系数）的比例结算
-      const source = { ...this.def, hpDamagePct: this.def.hpDamagePct * AFTERSHOCK.damageMul };
-      this.forEachInside(shock, ctx, (enemy) => ctx.hitEnemy(enemy, this.params.damage * AFTERSHOCK.damageMul, source));
-      if (this.belts.length >= AFTERSHOCK.maxActive) this.pool.release(this.belts.shift()!.zone);
+      const source = { ...this.def, id: `${this.def.id}:aftershock`, fromTrigger: true,
+        hpDamagePct: 0, poisonStacks: 0, debuff: undefined };
+      this.forEachInside(shock, ctx, (enemy) => ctx.hitEnemy(enemy, shock.damage, source));
+      const retired = reserveAftershockArea(this.belts);
+      if (retired) this.pool.release(retired.zone);
       const zone = this.pool.acquire();
       if (!zone) continue;
       Object.assign(zone, { x: shock.x, y: shock.y, radius: shock.range, expiresAt: now + AFTERSHOCK.slowZoneMs, nextTickAt: now });

@@ -50,7 +50,8 @@ export const BRANCH_PARAMS = {
   /** 连锁：弹射次数、每跳伤害比例、弹射搜索半径 */
   sword_chain: { bounces: 2, nascentBounces: 4, bounceDamageMul: 0.75, range: 180 },
   /** 余震：延迟、伤害比例、裂地减速带（时长、减速、同屏上限） */
-  body_aftershock: { delayMs: 400, damageMul: 0.65, slowZoneMs: 1500, slowPct: 0.3, maxActive: 4 },
+  body_aftershock: { delayMs: 400, damageMul: 0.65, nascentDelayMs: 350, outerDelayMs: 700,
+    outerDamageMul: 0.85, outerRangeMul: 1.3, slowZoneMs: 1500, slowPct: 0.3, maxActive: 4 },
   /**
    * 传染：区域内的染毒敌人每 intervalMs 把 stacks 层毒传给 range 内毒层更少的最多 maxTargets 名敌人；
    * 满层敌人每 ringIntervalMs 散发一次毒环（ringDamage 毒伤）。全场每秒次数上限见 limits.ts 与 ringPerSec

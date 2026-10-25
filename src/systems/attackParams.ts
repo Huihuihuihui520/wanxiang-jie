@@ -24,6 +24,8 @@ export interface AttackExtras {
   doubleSwing: boolean;
   /** 金丹·余震：挥击后原地再爆一次并留下减速带 */
   aftershock: boolean;
+  /** 余震的元婴双段强化；保留 aftershock 布尔接口兼容现有行为 */
+  aftershockNascent?: boolean;
   /** 金丹·传染：区域内的染毒敌人传毒；null 表示无，nascent 为元婴强化 */
   contagion: { nascent: boolean } | null;
 }
@@ -125,7 +127,10 @@ function applyBranch(p: AttackParams, x: AttackExtras, branch: string, nascent: 
     x.executePct = b.executePct;
     return { ...p, cooldownMs: p.cooldownMs * b.cooldownMul };
   }
-  if (branch === 'body_aftershock' && p.kind === 'sweep') x.aftershock = true;
+  if (branch === 'body_aftershock' && p.kind === 'sweep') {
+    x.aftershock = true;
+    x.aftershockNascent = nascent;
+  }
   if (branch === 'poison_contagion' && p.kind === 'zone') x.contagion = { nascent };
   if (branch === 'sword_chain') {
     const b = BRANCH_PARAMS.sword_chain;
