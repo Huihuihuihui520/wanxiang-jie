@@ -90,7 +90,17 @@ describe('v4 强度锚点（开局杂兵）', () => {
   it('剑、体其他攻击功法 1 层最多 2 击杀死开局杂兵', () => {
     for (const def of Object.values(TECHNIQUES_V4)) {
       if (def.role === 'core' || def.school === 'poison' || !def.levels[0].attack) continue;
+      if (def.levels[0].attack.damage === 0 && def.levels[0].debuff) continue;
       expect(def.levels[0].attack.damage * 2, def.id).toBeGreaterThanOrEqual(hp);
+    }
+  });
+
+  it('攻击伤害为零的纯控制功法每层确实带减益', () => {
+    const controls = Object.values(TECHNIQUES_V4).filter((def) => def.levels[0].attack?.damage === 0 && !def.levels[0].poison);
+    expect(controls.length).toBeGreaterThan(0);
+    for (const def of controls) for (const level of def.levels) {
+      expect(level.debuff, def.id).toBeDefined();
+      expect(Object.values(level.debuff!).some((value) => value > 0), def.id).toBe(true);
     }
   });
 

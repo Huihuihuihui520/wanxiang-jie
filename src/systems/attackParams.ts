@@ -82,7 +82,10 @@ function applyModifier(p: AttackParams, x: AttackExtras, spirit: SpiritDefV4): A
   const rule = spirit.rule;
   switch (rule.kind) {
     case 'split':
-      if (p.kind === 'projectile' || p.kind === 'orbit') return { ...p, count: p.count + rule.countAdd, damage: p.damage * rule.damageMul };
+      if (p.kind === 'projectile' || p.kind === 'orbit') return {
+        ...p, count: p.count + rule.countAdd, damage: p.damage * rule.damageMul,
+        ...('wave' in p && p.wave ? { wave: { ...p.wave, burstDamage: p.wave.burstDamage * rule.damageMul } } : {}),
+      };
       if (p.kind === 'sweep') { x.doubleSwing = true; return { ...p, damage: p.damage * rule.damageMul }; }
       return p;
     case 'enlarge':

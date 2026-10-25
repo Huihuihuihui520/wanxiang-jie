@@ -11,6 +11,8 @@ export const LIMITS = {
   maxEnemies: 250,
   /** 投射物对象池容量 */
   maxProjectiles: 400,
+  /** 裂地罡风尽头炸裂的显示预算；只限制显示，不减少伤害 */
+  maxWaveBursts: 3,
   /** 同屏宝箱对象池容量 */
   maxChests: 5,
   /** 反震等震荡特效对象池容量（超出时复用最旧的） */

@@ -12,6 +12,7 @@ import { STARTING_TREASURE } from '../data/treasures';
 import type { School, TechniqueDef } from '../data/types';
 import { Banner } from '../game/Banner';
 import { BuildBar } from '../game/BuildBar';
+import { BodyAux } from '../game/BodyAux';
 import { CATALOG } from '../game/catalog';
 import { ChestManager } from '../game/ChestManager';
 import { Combat } from '../game/Combat';
@@ -71,6 +72,7 @@ export class GameScene extends Phaser.Scene {
   banner!: Banner;
   techniques!: TechniqueSystem;
   swordAux!: SwordAux;
+  bodyAux!: BodyAux;
   counters!: CounterSystem;
   combat!: Combat;
   flow!: RunFlow;
@@ -153,6 +155,7 @@ export class GameScene extends Phaser.Scene {
     this.enemies.onSpawn = (enemy) => clearTargetGates(this.combat.gates, enemy.id);
     this.techniques = new TechniqueSystem(this);
     this.swordAux = new SwordAux(this, this);
+    this.bodyAux = new BodyAux(this, this);
     this.counters = new CounterSystem(this);
     this.hud = new Hud(this);
     this.insightPanel = new InsightPanel(this);
@@ -183,7 +186,7 @@ export class GameScene extends Phaser.Scene {
     this.debug = new GameDebug(this);
     this.buildBar = new BuildBar(this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
-      for (const system of [this.sects, this.compass, this.objectives, this.techniques, this.swordAux, this.counters,
+      for (const system of [this.sects, this.compass, this.objectives, this.techniques, this.swordAux, this.bodyAux, this.counters,
         this.chests, this.banner, this.tribulation, this.effects]) system.destroy();
     });
     this.applyBuild();
@@ -206,7 +209,8 @@ export class GameScene extends Phaser.Scene {
     this.updateSpawning(dtMs);
     const poison = { mul: (1 + this.stats.schoolAmp.poison) * (1 + this.stats.poisonDpsPct) * this.stats.levelDamageMul, dpsPerStack: this.stats.poisonStackDps };
     this.enemies.update(dtMs, this.player, STATUS_PARAMS, poison, (x, y, def) => this.onEnemyKilled(x, y, def));
-    this.healPlayer(this.stats.regenPerSec * dt);
+    this.bodyAux.update(dtMs);
+    this.healPlayer(this.bodyAux.regenPerSec() * dt);
     this.updateContact(dt);
     this.swordAux.update();
     this.effects.update(dtMs);
@@ -282,9 +286,11 @@ export class GameScene extends Phaser.Scene {
   damagePlayer(amount: number, contact = false): void {
     if (!(amount > 0)) return;
     // 护盾先承伤；被护盾完全挡下也算受到伤害（会触发反震等受伤效果）
+    const ordinaryShield = Math.max(0, this.shield - this.swordAux.reserved);
     const absorbed = this.swordAux.absorb(amount, contact);
     this.shield = absorbed.shield;
     this.hp = Math.max(0, this.hp - absorbed.damage);
+    this.bodyAux.onShieldDamage(ordinaryShield, Math.max(0, this.shield - this.swordAux.reserved));
     this.runEvents.emit('hurt', { amount, hpLost: absorbed.damage, contact });
     // 伤害结算后仍存活才服药：回血丹不能抢在致命伤之前救命，也不占每秒回复上限
     const pill = maybeTakePill(this.pills, this.hp, this.stats.maxHp, this.elapsedMs, PILLS);
@@ -318,6 +324,7 @@ export class GameScene extends Phaser.Scene {
     this.refreshStats();
     this.techniques.sync(this.build, this.catalog, this.build.realm === 'yuanying');
     this.swordAux.sync(this.build, this.catalog);
+    this.bodyAux.sync(this.build, this.catalog);
     this.effects?.sync({ build: this.build, catalog: this.catalog, nascent: this.build.realm === 'yuanying' });
     this.buildBar.update(this.build, this.catalog);
   }
