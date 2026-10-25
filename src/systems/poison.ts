@@ -39,10 +39,11 @@ export function applyPoison(s: PoisonState, stacks: number, sourceIndex: number,
 }
 
 /** 推进持续时间，返回本段时间的毒伤（未乘加成）；到期后清空 */
-export function tickPoison(s: PoisonState, dtMs: number, p: PoisonParamsV4): number {
+export function tickPoison(s: PoisonState, dtMs: number, p: PoisonParamsV4, preserve = false): number {
   if (s.stacks <= 0) return 0;
-  const active = Math.min(dtMs, s.ms);
+  const active = preserve ? dtMs : Math.min(dtMs, s.ms);
   const damage = s.stacks * p.dpsPerStack * (active / 1000);
+  if (preserve) return damage;
   s.ms -= dtMs;
   if (s.ms <= 0) clearPoison(s);
   return damage;

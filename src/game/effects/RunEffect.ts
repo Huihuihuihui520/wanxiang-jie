@@ -25,6 +25,8 @@ export interface EffectHost {
   removeTimedBuff(id: string): void;
   /** 当前护盾值（含剑罡预留） */
   readonly shield: number;
+  /** 剑罡预留不算玄武吐息所需的普通护盾 */
+  readonly swordAux: { readonly reserved: number };
   /** 体修被动：金钟罩护盾刷新间隔修正（毫秒，越大刷新越快） */
   readonly bodyAux: { shieldRefreshBonusMs: number };
 }

@@ -112,6 +112,16 @@
   - 回复走 `host.healPlayer`、护盾走 `host.gainShield`，都受全局上限约束；持续对象的上限写进 `src/config/limits.ts`。
 - `ProgressFlow`（`src/game/ProgressFlow.ts`）：修为入账、进入新境界、金丹圆满、渡劫成功，从 GameScene 拆出。
 
+### 斗法法宝本命神通（#84）
+
+- 17 件新增神通各放在 `effects/innate/<法宝 id>.ts`，统一登记在 `EFFECT_FACTORIES`。`shared.innate` 检查主、副法宝槽：卸下时立即退订、清空计数和冷却，撤销限时属性及持续区域；同一装备的升级同步保留进度。原锋锐实现保留。
+- 厚皮、盘古开天印、余毒的属性在 `innate.stats`：固定气血先相加，总气血再乘百分比；厚皮在接触减伤之后固定减 1，最低 1；新施加的毒层随当前法宝读取延时。已施加毒层不回滚。
+- 疾风只统计最终攻击形态为飞行物的剑修出手（一次齐射算一次），第 4 次通过 `addTimedBuff` 刷新 2 秒加速，换装调用 `removeTimedBuff`。破军按崩山拳出手计数，同一拳的全部目标共用第 4 拳的真实暴击；余震不计为新拳。
+- 白虹的易伤只作用于直接伤害，剑域的易伤只作用于剑修直接伤害；均与已有通用易伤取最大值。剑域展开时固定圆心，8 秒一次、持续 3 秒；减速通过可撤销记录保留被覆盖的较弱减速。蛛网与重压同样在失效时撤销自身减速。
+- 玄武吐息只读取 `shield - swordAux.reserved` 的普通护盾；只缩短金钟罩刷新间隔（下限由 `BodyAux` 保证），未学金钟罩不会凭空生成护盾。不周山倾读取当前气血计算震波，不扣自身气血。
+- `EnemyManager.addPoisonEffect` 为冥火引提供持续毒伤修正与自然消退覆盖；`tickPoison` 的可选 `preserve` 参数默认 false。卸下幽冥灯后恢复自然计时。万毒归源复用持续毒伤修正；引爆来源以 `poison_detonate` 标识识别。炼蛊记住持续毒伤致命的一跳，毒层在该跳到期也计为染毒死亡。
+- 星落、炼蛊计数在冷却期间最多保留一个触发阈值，不积累补发债务。所有短时圆环共用一个 Graphics，记录上限 `LIMITS.maxInnateBursts`，超额只替换最旧显示，不丢弃伤害。剑域复用全场 `ZonePool`，单效果上限 `LIMITS.maxInnateDomains`；首个周期从装备时开始计时，暂停不推进。
+
 ## 平衡护栏
 - 能力估算模型 `src/systems/balance.ts`：按参考进度（`src/data/balance.ts`：各时刻的等级、核心层数、法宝品阶）算纯主修核心功法打死普通怪、铁甲魔卫要几击（毒修按瘴气云内的击杀秒数）。不计暴击与辅助功法，是保守的下限估计。
 - 护栏测试 `tests/unit/balance.test.ts`：改怪物曲线（`SPAWN_CURVE`）、核心功法、法宝增幅或境界伤害（`LEVEL_DAMAGE_PCT`）后，CI 会指出哪个时间点、哪一系失衡。

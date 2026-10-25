@@ -44,8 +44,20 @@ const DEMON_TINT = 0xc77dff;
 
 interface DeathCause { triggered?: boolean; plagueDepth?: number; poison?: Readonly<PoisonState> }
 
+/** 冥火引需要覆盖持续毒伤与自然消退；伤害修正不影响其他持续状态。 */
+export interface PoisonEffect {
+  modifyDamage?: (enemy: Enemy, damage: number) => number;
+  preserve?: (enemy: Enemy) => boolean;
+}
+
 // 敌人对象池 + 空间网格
 export class EnemyManager {
+  private readonly poisonEffects = new Set<PoisonEffect>();
+
+  addPoisonEffect(effect: PoisonEffect): () => void {
+    this.poisonEffects.add(effect);
+    return () => { this.poisonEffects.delete(effect); };
+  }
   readonly active: Enemy[] = [];
   readonly grid: SpatialGrid<Enemy>;
   private readonly free: Enemy[] = [];
@@ -154,9 +166,14 @@ export class EnemyManager {
     for (let i = this.active.length - 1; i >= 0; i--) {
       const e = this.active[i];
       const poisonBefore = { ...e.poison };
-      const poisonDot = poisonDamageOverTime(e.poison, dtMs, poisonParams.dpsPerStack, e.debuffs) * poison.mul;
+      // 冥火引：首领毒层不自然消退，本帧按整段时间结算；毒伤易伤按减益到期边界分段（poisonDamageOverTime）
+      let preserve = false;
+      for (const effect of this.poisonEffects) if (effect.preserve?.(e)) preserve = true;
+      const view = preserve ? { ...e.poison, ms: Math.max(e.poison.ms, dtMs) } : e.poison;
+      let poisonDot = poisonDamageOverTime(view, dtMs, poisonParams.dpsPerStack, e.debuffs) * poison.mul;
+      for (const effect of this.poisonEffects) poisonDot = effect.modifyDamage?.(e, poisonDot) ?? poisonDot;
       tickDebuffs(e.debuffs, dtMs);
-      tickPoison(e.poison, dtMs, poisonParams);
+      tickPoison(e.poison, dtMs, poisonParams, preserve);
       const dot = tickStatus(e.status, dtMs, statusParams) + poisonDot;
       if (dot > 0 && this.damage(e, dot, false, { poison: poisonBefore, triggered: poisonBefore.plagueDepth !== undefined,
         plagueDepth: poisonBefore.plagueDepth })) onKill(e.x, e.y, e.def);
