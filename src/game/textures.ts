@@ -19,8 +19,10 @@ export function missileTexture(school: 'sword' | 'body' | 'poison'): string {
   return school === 'sword' ? TEX.missileSword : school === 'body' ? TEX.missileBody : TEX.missilePoison;
 }
 
+/** 生成占位纹理；已由矢量立绘（art/）加载的键跳过 */
 export function createPlaceholderTextures(scene: Phaser.Scene): void {
   const g = scene.make.graphics({ x: 0, y: 0 }, false);
+  const has = (key: string) => scene.textures.exists(key);
 
   const pr = PLAYER_BASE.radius;
   g.fillStyle(0x5ad1ff).fillCircle(pr, pr, pr);
@@ -30,6 +32,7 @@ export function createPlaceholderTextures(scene: Phaser.Scene): void {
 
   // 每种敌人一张纹理：同色圆形 + 眼睛；会掉宝箱的精英加金色描边
   for (const def of ALL_ENEMIES) {
+    if (has(enemyTextureKey(def))) continue;
     const r = def.radius;
     g.fillStyle(def.color).fillCircle(r, r, r);
     if (def.dropsChest) g.lineStyle(4, 0xffe699).strokeCircle(r, r, r - 3);
@@ -60,13 +63,15 @@ export function createPlaceholderTextures(scene: Phaser.Scene): void {
   g.clear();
 
   // 地面网格，便于看出移动
-  g.fillStyle(0x10131c).fillRect(0, 0, 128, 128);
-  g.lineStyle(2, 0x1b2030).strokeRect(0, 0, 128, 128);
-  g.generateTexture(TEX.ground, 128, 128);
+  if (!has(TEX.ground)) {
+    g.fillStyle(0x10131c).fillRect(0, 0, 128, 128);
+    g.lineStyle(2, 0x1b2030).strokeRect(0, 0, 128, 128);
+    g.generateTexture(TEX.ground, 128, 128);
+  }
 
   g.destroy();
 }
 
-export function enemyTextureKey(def: EnemyDef): string {
+export function enemyTextureKey(def: Pick<EnemyDef, 'id'>): string {
   return `tex-enemy-${def.id}`;
 }
