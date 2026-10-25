@@ -1,10 +1,15 @@
 import Phaser from 'phaser';
-import { createPlaceholderTextures } from '../game/textures';
+import { loadArt } from '../game/art';
+import { createPlaceholderTextures, enemyTextureKey, TEX } from '../game/textures';
 
-// 启动场景：生成占位纹理后进入局内
+// 启动场景：加载矢量立绘，再为没有立绘的对象生成占位纹理，然后进入局内
 export class BootScene extends Phaser.Scene {
   constructor() {
     super('BootScene');
+  }
+
+  preload(): void {
+    loadArt(this, { enemy: (id) => enemyTextureKey({ id }), ground: TEX.ground });
   }
 
   create(): void {
