@@ -212,8 +212,8 @@ test('千机蚀骨针：敌人毒层达到或刷新到15层射出紫金毒骨针
   // 第一次触发发射并命中了普通怪
   expect(result.firstHitCount).toBeGreaterThanOrEqual(1);
   expect(result.firstHitTarget).toBe(result.normalId);
-  // 1 级千机蚀骨针伤害 20
-  expect(result.firstHitDamage).toBeCloseTo(20);
+  // 1 级千机蚀骨针伤害 20（乘法宝 10% 增幅与副修剑直接伤害 5% 增幅：20 * 1.1 * 1.05 = 23.1）
+  expect(result.firstHitDamage).toBeCloseTo(23.1);
   // 1 级千机蚀骨针施加 20% 毒伤易伤
   expect(result.firstHitVuln).toBeCloseTo(0.20);
   // 400ms 冷却内不发射
