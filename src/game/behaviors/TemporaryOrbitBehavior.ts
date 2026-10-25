@@ -57,6 +57,8 @@ export class TemporaryOrbitBehavior implements AttackBehavior {
         ctx.hitEnemy(enemy, this.params.damage, this.source);
       }
     });
+    // 同一Issue后续的锁龙通过场景事件接入，当前PR不依赖其实现。
+    this.scene.events.emit('temporary-orbit-nodes', ctx, this.source, positions, this.params.damage);
   }
   private spawn(ctx: CombatContext): void {
     const all = shared.get(this.scene)!;
@@ -76,5 +78,5 @@ export class TemporaryOrbitBehavior implements AttackBehavior {
     } };
     all.push(entity); this.entities.push(entity);
   }
-  destroy(): void { for (const e of [...this.entities]) e.release(); }
+  destroy(): void { for (const e of [...this.entities]) e.release(); this.scene.events.emit('temporary-orbit-ended', this.source.id); }
 }
