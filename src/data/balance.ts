@@ -21,10 +21,14 @@ export const BALANCE_CHECKPOINTS: readonly BalanceCheckpoint[] = [
   { minute: 20, level: 40, realm: 'yuanying', coreLayer: 5, tier: 'shen' },
 ];
 
-/** 护栏：普通敌人（魔化弟子、迅影魔）与铁甲魔卫最多几击；毒修按站在瘴气云里的击杀秒数 */
+/**
+ * 护栏：普通敌人（魔化弟子、迅影魔）与铁甲魔卫最多几击；毒修按站在瘴气云里的击杀秒数。
+ * poisonNormalMinSec 是下限：2026-10-25 用户试玩反馈小怪被秒杀、毒层叠不起来，普通怪在瘴气云里至少要撑这么久
+ */
 export const BALANCE_LIMITS = {
   normalHits: 2,
   armoredHits: 6,
   poisonNormalSec: 3,
   poisonArmoredSec: 8,
+  poisonNormalMinSec: 1.2,
 } as const;

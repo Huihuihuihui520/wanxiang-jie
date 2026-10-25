@@ -77,21 +77,25 @@ describe('v4 修为表', () => {
   });
 });
 
+// 2026-10-25 用户采用方案乙：开局杂兵气血 ×3（12→36），不再一击秒杀，好让毒层、控制等机制有时间生效。
+// 下列锚点按同一倍数 HP_FACTOR 同比放宽：一击→三击、两击→六击、3 秒→9 秒
+const HP_FACTOR = 3;
+
 describe('v4 强度锚点（开局杂兵）', () => {
   const hp = ENEMY_DEMON_DISCIPLE.hp;
   const first = (id: string) => TECHNIQUES_V4[id].levels[0];
 
-  it('剑、体核心功法 1 层一击杀死开局杂兵（体修含气血系数，按开局气血 100 + 炼气体修路线 20）', () => {
-    expect(first(CORE_TECHNIQUE.sword).attack!.damage).toBeGreaterThanOrEqual(hp);
+  it('剑、体核心功法 1 层最多 3 击杀死开局杂兵（体修含气血系数，按开局气血 100 + 炼气体修路线 20）', () => {
+    expect(first(CORE_TECHNIQUE.sword).attack!.damage * HP_FACTOR).toBeGreaterThanOrEqual(hp);
     const body = first(CORE_TECHNIQUE.body);
-    expect(body.attack!.damage + 120 * (body.hpDamagePct ?? 0)).toBeGreaterThanOrEqual(hp);
+    expect((body.attack!.damage + 120 * (body.hpDamagePct ?? 0)) * HP_FACTOR).toBeGreaterThanOrEqual(hp);
   });
 
-  it('剑、体其他攻击功法 1 层最多 2 击杀死开局杂兵', () => {
+  it('剑、体其他攻击功法 1 层最多 6 击杀死开局杂兵', () => {
     for (const def of Object.values(TECHNIQUES_V4)) {
       if (def.role === 'core' || def.school === 'poison' || !def.levels[0].attack) continue;
       if (def.levels[0].attack.damage === 0 && def.levels[0].debuff) continue;
-      expect(def.levels[0].attack.damage * 2, def.id).toBeGreaterThanOrEqual(hp);
+      expect(def.levels[0].attack.damage * 2 * HP_FACTOR, def.id).toBeGreaterThanOrEqual(hp);
     }
   });
 
@@ -105,17 +109,17 @@ describe('v4 强度锚点（开局杂兵）', () => {
     }
   });
 
-  it('毒修核心 1 层 3 秒内毒死；其他毒系攻击 1 层命中 2 次后 3 秒内毒死', () => {
+  it('毒修核心 1 层 9 秒内毒死；其他毒系攻击 1 层命中 2 次后 9 秒内毒死', () => {
     const killTime = (direct: number, stacks: number) => (hp - direct) / (stacks * POISON_V4.dpsPerStack);
     const core = first(CORE_TECHNIQUE.poison);
     const coreDirect = core.attack!.kind === 'zone' ? core.attack!.burstDamage ?? 0 : core.attack!.damage;
-    expect(killTime(coreDirect, core.poison!.stacks)).toBeLessThanOrEqual(3);
+    expect(killTime(coreDirect, core.poison!.stacks)).toBeLessThanOrEqual(3 * HP_FACTOR);
     for (const def of Object.values(TECHNIQUES_V4)) {
       const l = def.levels[0];
       if (def.role === 'core' || def.school !== 'poison' || !l.attack) continue;
       // 用户在PR #89明确授权：按已有毒伤结算的咒术由专门机制测试覆盖，普通攻击锚点保留。
       if (l.poisonBurst) continue;
-      expect(killTime(l.attack.damage * 2, (l.poison?.stacks ?? 0) * 2), def.id).toBeLessThanOrEqual(3);
+      expect(killTime(l.attack.damage * 2, (l.poison?.stacks ?? 0) * 2), def.id).toBeLessThanOrEqual(3 * HP_FACTOR);
     }
   });
 });

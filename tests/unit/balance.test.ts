@@ -31,6 +31,9 @@ describe('平衡护栏（参考进度）', () => {
       expect(poisonKillSec(core, cp, normalHp(cp.minute))).toBeLessThanOrEqual(BALANCE_LIMITS.poisonNormalSec);
       expect(poisonKillSec(core, cp, armoredHp(cp.minute))).toBeLessThanOrEqual(BALANCE_LIMITS.poisonArmoredSec);
     });
+    it(`${cp.minute} 分钟 poison：普通怪在瘴气云里至少撑 ${BALANCE_LIMITS.poisonNormalMinSec} 秒（毒层要叠得起来）`, () => {
+      expect(poisonKillSec(TECHNIQUES_V4[CORE_TECHNIQUE.poison], cp, normalHp(cp.minute))).toBeGreaterThanOrEqual(BALANCE_LIMITS.poisonNormalMinSec);
+    });
   }
 
   it('旧曲线（0.2 线性 + 0.05 平方）到 15 分钟不满足护栏：确认护栏能发现 2026-10-24 试玩反馈的问题', () => {

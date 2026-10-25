@@ -15,7 +15,8 @@ test('事件总线：出手、命中、击杀、受伤都会派发', async ({ pa
     scene.debugKillAll();
     const got: string[] = [];
     for (const name of ['cast', 'hit', 'kill', 'hurt'] as const) scene.runEvents.on(name, () => got.push(name));
-    scene.enemies.spawn(scene.enemies.defaultDef, scene.player.x + 100, scene.player.y, 1);
+    // 只测事件派发：敌人 1 点气血，保证一击击杀（与杂兵数值无关）
+    scene.enemies.spawn(scene.enemies.defaultDef, scene.player.x + 100, scene.player.y, 1 / scene.enemies.defaultDef.hp);
     scene.techniques.advance(Infinity);
     for (let i = 0; i < 30; i++) {
       scene.enemies.grid.clear();
