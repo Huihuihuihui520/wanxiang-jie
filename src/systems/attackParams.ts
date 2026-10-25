@@ -6,6 +6,8 @@ import type { AttackParams, SpiritDefV4, TechniqueDef, TechniqueTag, ZoneParams 
 
 /** 参数之外、运行时才生效的效果（由攻击行为与投射物读取） */
 export interface AttackExtras {
+  swordChainNascent?: boolean;
+  swordVolley?: { nascent: boolean };
   /** 按已有毒伤结算的攻击在主要形态转换后仍应用伤害倍率。 */
   poisonBurstMul: number;
   /** 命中数用完后的弹射次数（同一目标不重复） */
@@ -159,6 +161,12 @@ function applyBranch(p: AttackParams, x: AttackExtras, branch: string, nascent: 
     x.bounces += nascent ? b.nascentBounces : b.bounces;
     x.bounceDamageMul = b.bounceDamageMul;
     x.bounceRange = Math.max(x.bounceRange, b.range);
+    x.swordChainNascent = nascent;
+  }
+  if (branch === 'sword_volley' && p.kind === 'projectile') {
+    x.swordVolley = { nascent };
+    const b = BRANCH_PARAMS.sword_volley;
+    return { ...p, count: p.count + b.countAdd, cooldownMs: p.cooldownMs * b.cooldownMul, spreadRad: 0 };
   }
   return p;
 }

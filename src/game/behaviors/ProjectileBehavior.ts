@@ -6,6 +6,8 @@ import { reverseShotAngle, type VolleyBudget } from '../../systems/swordAux';
 import type { AttackSource, CombatContext } from '../CombatContext';
 import type { Enemy } from '../EnemyManager';
 import type { AttackBehavior } from './AttackBehavior';
+import { fireSwordVolley } from '../effects/branches/sword_volley';
+import { BRANCH_PARAMS } from '../../data/branches';
 
 /** 没有目标时重新索敌的间隔（毫秒） */
 const RETARGET_MS = 100;
@@ -56,13 +58,16 @@ export class ProjectileBehavior implements AttackBehavior {
       this.timerMs = RETARGET_MS;
       return;
     }
-    const volley: VolleyBudget | undefined = p.volleyHitLimit ? { limit: p.volleyHitLimit, hits: new Map() } : undefined;
+    const volleyLimit = x.swordChainNascent ? BRANCH_PARAMS.sword_chain_return.hitLimit : p.volleyHitLimit;
+    const volley: VolleyBudget | undefined = volleyLimit ? { limit: volleyLimit, hits: new Map() } : undefined;
     const spread = p.reverseMovement ? p.spreadRad / Math.max(1, p.count - 1) : p.spreadRad;
-    for (const a of spreadAngles(angle, p.count, spread)) {
+    const wall = x.swordVolley && fireSwordVolley(ctx, this.def, p, x, px, py, angle);
+    for (const a of wall ? [] : spreadAngles(angle, p.count, spread)) {
       ctx.projectiles.fire(this.def, px, py, {
         angle: a, speed: p.speed, range: p.range, damage: p.damage, pierce: p.pierce, volley,
         wave: p.wave, gu: p.gu, hitRadius: p.hitRadius, scaleY: p.scaleY,
         bounces: x.bounces, bounceDamageMul: x.bounceDamageMul, bounceRange: x.bounceRange, returnDamageMul: x.returnDamageMul,
+        chainReturnMs: x.swordChainNascent ? BRANCH_PARAMS.sword_chain_return.intervalMs : undefined,
       });
     }
     this.timerMs = p.cooldownMs;

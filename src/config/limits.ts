@@ -44,7 +44,12 @@ export const LIMITS = {
   /** 毒迹同时存在数量 */
   maxPoisonTrails: 30,
   /** 剑影同时存在数量 */
-  maxSwordShadows: 10,
+  maxSwordShadows: 5,
+  /** 金丹剑修分支：剑墙、单波命中、剑魄与裂隙 */
+  maxSwordVolley: 9,
+  maxSwordVolleyHits: 2,
+  maxSwordSouls: 5,
+  maxSwordRifts: 5,
   /** 地面持续区域（毒雾、毒迹、阵图）总数 */
   maxZones: 60,
   /** 全场每秒传染次数 */
