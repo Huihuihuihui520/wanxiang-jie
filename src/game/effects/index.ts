@@ -21,6 +21,8 @@ import { biluoPoisonSword } from './link/biluo_poison_sword';
 import { qianjiBoneNeedle } from './link/qianji_bone_needle';
 import { chongjunPozhenSword } from './link/chongjun_pozhen_sword';
 import { jiangangLietianFist } from './link/jiangang_lietian_fist';
+import { fuguHuaxuePalm } from './link/fugu_huaxue_palm';
+import { wenshenBuhuaiBody } from './link/wenshen_buhuai_body';
 
 // 规则型效果注册表：新增效果写在本目录的独立文件里（分支放 branches/，本命神通放 innate/，联动放 link/），然后加进这个数组。
 // 只在这里登记，不在 GameScene 里接线
@@ -31,4 +33,5 @@ export const EFFECT_FACTORIES: readonly EffectFactory[] = [
   qingmuGourd, wucaiBanner, chixieHook, wanguCauldron, youmingLamp, shennongWhip,
   biluoPoisonSword, qianjiBoneNeedle,
   chongjunPozhenSword, jiangangLietianFist,
+  fuguHuaxuePalm, wenshenBuhuaiBody,
 ];

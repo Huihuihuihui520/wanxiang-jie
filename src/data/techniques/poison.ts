@@ -119,7 +119,25 @@ export const QIANJI_BONE_NEEDLE: TechniqueDef = {
   })),
 };
 
+export const WENSHEN_BUHUAI_BODY: TechniqueDef = {
+  id: 'wenshen_buhuai_body', name: '《瘟神不坏体》', school: 'poison', role: 'link', tags: ['passive'], source: 'trigger',
+  desc: '站在自己的任意毒修持续区域内减伤提高；每次受击引燃周围140像素毒雾，造成基础加气血上限8%毒爆并叠4层', color: 0x8e24aa,
+  link: { main: 'poison', sub: 'body' },
+  levels: layers((i) => ({
+    poison: { stacks: 4 },
+    wenshen: {
+      damageReductionPct: at([0.12, 0.15, 0.18, 0.22, 0.26], i),
+      burstDamage: at([12, 18, 25, 34, 45], i),
+      hpRatio: 0.08,
+      burstRadius: 140,
+      burstPoisonStacks: 4,
+      burstIntervalMs: 500,
+    },
+  })),
+};
+
 export const POISON_TECHNIQUES: readonly TechniqueDef[] = [
   WANZHANG_POISON_ART, BILIN_MIST, HUAXUE_TOXIN, BAIZU_POISON_RING, FUGU_POISON_SWAMP,
   DUANCHANG_CURSE, JINCAN_GU, FUSHI_PLAGUE, BAIDU_GUARD, QIANJI_BONE_NEEDLE,
+  WENSHEN_BUHUAI_BODY,
 ];

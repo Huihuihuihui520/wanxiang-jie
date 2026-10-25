@@ -282,6 +282,8 @@ export class GameScene extends Phaser.Scene {
   /** 主角扣血的唯一入口；0 伤害不会触发受伤效果 */
   damagePlayer(amount: number, contact = false): void { this.vitals.damage(amount, contact); }
   get pills(): PillState { return this.vitals.pills; }
+  /** 主动消耗气血，不算受伤（实现见 PlayerVitals.pay） */
+  payHp(amount: number): number { return this.vitals.pay(amount); }
 
   // —— 限时属性（src/systems/timedBuffs.ts） ——
   addTimedBuff(buff: TimedBuff): void { addBuff(this.buffs, buff, this.elapsedMs); this.refreshStats(); }
