@@ -29,7 +29,8 @@ export function fuguHuaxuePalm(host: EffectHost): RunEffect {
   const offHit = host.runEvents.on('hit', ({ enemy, source }) => {
     if (!active || !currentCtx) return;
     if (!host.combat.enemies.isAlive(enemy)) return;
-    if (!isFuguPoisonTrigger(source)) return;
+    const def = currentCtx.catalog.techniques[source.id];
+    if (!isFuguPoisonTrigger(source, def?.tags)) return;
 
     const fugu = currentCtx.catalog.techniques.fugu_huaxue_palm?.levels[level - 1]?.fuguPalm;
     if (!fugu) return;

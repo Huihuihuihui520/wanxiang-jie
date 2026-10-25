@@ -12,7 +12,7 @@ interface TechSystemWithSlots {
 
 interface SceneWithPrivate {
   catalog: BuildCatalog;
-  vitals: { timedBuffs?: Map<string, { id: string; damageReductionPct?: number }> };
+  buffs: Map<string, { id: string; damageReductionPct?: number }>;
 }
 
 test('腐骨化血掌：体修范围与反震功法命中叠毒；击退敌人留下毒液带；站在毒液带或周围有染毒敌人每秒回血', async ({ page }) => {
@@ -165,12 +165,12 @@ test('瘟神不坏体：站在任意毒修持续区域内减伤提高；受击�
     scene.techniques.update(1, scene.combat);
 
     scene.effects.update(100);
-    const hasBuffInZone = (scenePriv.vitals.timedBuffs?.get('wenshen_buhuai_body')?.damageReductionPct ?? 0) > 0;
+    const hasBuffInZone = (scenePriv.buffs?.get('wenshen_buhuai_body')?.damageReductionPct ?? 0) > 0;
 
     // 移出毒区后减伤 buff 移除
     scene.player.x += 2000;
     scene.effects.update(100);
-    const hasBuffOutOfZone = scenePriv.vitals.timedBuffs?.has('wenshen_buhuai_body') ?? false;
+    const hasBuffOutOfZone = scenePriv.buffs?.has('wenshen_buhuai_body') ?? false;
 
     // 2. 验证受击引燃周围 140 像素内的毒雾造成毒爆
     scene.player.x = 0;

@@ -91,12 +91,19 @@ export function calculateJiangangBonus(stacks: number, bonusPerStack: number, ma
 }
 
 /** 腐骨化血掌：判断是否为体修范围功法命中或反震命中 */
-export function isFuguPoisonTrigger(source: { school?: string; kind?: string; source?: string; fromTrigger?: boolean }): boolean {
+export function isFuguPoisonTrigger(
+  source: { school?: string; kind?: string; source?: string; fromTrigger?: boolean },
+  tags?: readonly string[],
+): boolean {
   if (source.source === 'counter') return true;
+  if (source.school !== 'body' || source.fromTrigger) return false;
+  if (tags && tags.length > 0) return tags.includes('area');
   return (
-    source.school === 'body' &&
-    !source.fromTrigger &&
-    (source.kind === 'sweep' || source.kind === 'pulse' || source.kind === 'aura' || source.kind === 'zone')
+    source.kind === undefined ||
+    source.kind === 'sweep' ||
+    source.kind === 'pulse' ||
+    source.kind === 'aura' ||
+    source.kind === 'zone'
   );
 }
 
