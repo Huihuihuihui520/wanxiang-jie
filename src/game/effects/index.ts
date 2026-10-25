@@ -27,6 +27,7 @@ import { swordChain } from './branches/sword_chain';
 import { swordExecute } from './branches/sword_execute';
 import { swordShadow } from './branches/sword_shadow';
 import { swordVolley } from './branches/sword_volley';
+import { swordFollow } from './branches/sword_follow';
 
 // 规则型效果注册表：新增效果写在本目录的独立文件里（分支放 branches/，本命神通放 innate/，联动放 link/），然后加进这个数组。
 // 只在这里登记，不在 GameScene 里接线
@@ -38,5 +39,5 @@ export const EFFECT_FACTORIES: readonly EffectFactory[] = [
   biluoPoisonSword, qianjiBoneNeedle,
   chongjunPozhenSword, jiangangLietianFist,
   fuguHuaxuePalm, wenshenBuhuaiBody,
-  swordChain, swordShadow, swordVolley, swordExecute,
+  swordChain, swordShadow, swordVolley, swordFollow, swordExecute,
 ];

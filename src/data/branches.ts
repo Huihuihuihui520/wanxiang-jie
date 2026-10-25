@@ -70,4 +70,6 @@ export const BRANCH_PARAMS = {
 } as const;
 
 /** 已接入运行时的分支：金丹面板只给出这些（其余随内容任务接入） */
-export const ACTIVE_BRANCH_IDS: readonly string[] = ['sword_chain', 'sword_execute', 'body_aftershock', 'poison_contagion'];
+export const ACTIVE_BRANCH_IDS: readonly string[] = [
+  'sword_chain', 'sword_execute', 'sword_shadow', 'sword_volley', 'sword_follow', 'body_aftershock', 'poison_contagion',
+];
