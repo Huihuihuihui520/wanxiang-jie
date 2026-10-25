@@ -5,6 +5,8 @@ export const LIMITS = {
   maxPoisonDetonations: 15,
   maxPoisonMudPits: 3,
   maxPoisonOverflowsPerSec: 8,
+  /** 周天：跨功法共享的旋转实体数量 */
+  maxZhoutianEntities: 6,
   /** 连击对单个敌人的体修易伤层数 */
   maxBodyComboStacks: 5,
   /** 满劲的拳劲与同时存在的熔岩焦土 */
