@@ -1,4 +1,5 @@
 import type { EffectFactory } from './RunEffect';
+import { bodyCounter } from './branches/body_counter';
 import { fengRui } from './innate/fengRui';
 import { liuyunSword } from './innate/liuyun_sword';
 import { baihongSword } from './innate/baihong_sword';
@@ -25,6 +26,7 @@ import { jiangangLietianFist } from './link/jiangang_lietian_fist';
 // 规则型效果注册表：新增效果写在本目录的独立文件里（分支放 branches/，本命神通放 innate/，联动放 link/），然后加进这个数组。
 // 只在这里登记，不在 GameScene 里接线
 export const EFFECT_FACTORIES: readonly EffectFactory[] = [
+  bodyCounter,
   fengRui,
   liuyunSword, baihongSword, taixuSword, zidianSword, xuanyuanSword,
   ironGauntlet, chitongSeal, qixueDrum, xuanwuArmor, xingtianAxe, panguSeal,
