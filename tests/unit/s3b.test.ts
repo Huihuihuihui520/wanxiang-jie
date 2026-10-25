@@ -76,7 +76,7 @@ describe('换装预览与器灵迁移', () => {
 describe('金丹分支', () => {
   it('面板只给出已接入运行时的分支', () => {
     expect(offeredBranches(swordAt('jindan')).map((b) => b.id)).toEqual(['sword_chain', 'sword_execute']);
-    expect(offeredBranches({ ...swordAt('jindan'), main: 'body' }).map((b) => b.id)).toEqual(['body_aftershock']);
+    expect(offeredBranches({ ...swordAt('jindan'), main: 'body' }).map((b) => b.id)).toEqual(['body_counter', 'body_aftershock', 'body_combo']);
     expect(offeredBranches({ ...swordAt('jindan'), main: 'poison' }).map((b) => b.id)).toEqual(['poison_contagion']);
   });
 

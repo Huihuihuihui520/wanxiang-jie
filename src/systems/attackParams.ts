@@ -26,6 +26,8 @@ export interface AttackExtras {
   aftershock: boolean;
   /** 余震的元婴双段强化；保留 aftershock 布尔接口兼容现有行为 */
   aftershockNascent?: boolean;
+  /** 连击段数由 nascent 决定；每段倍率、暴击及易伤由分支效果处理。 */
+  bodyCombo?: { nascent: boolean };
   /** 金丹·传染：区域内的染毒敌人传毒；null 表示无，nascent 为元婴强化 */
   contagion: { nascent: boolean } | null;
 }
@@ -130,6 +132,10 @@ function applyBranch(p: AttackParams, x: AttackExtras, branch: string, nascent: 
   if (branch === 'body_aftershock' && p.kind === 'sweep') {
     x.aftershock = true;
     x.aftershockNascent = nascent;
+  }
+  if (branch === 'body_combo' && 'cooldownMs' in p) {
+    x.bodyCombo = { nascent };
+    return { ...p, cooldownMs: p.cooldownMs * BRANCH_PARAMS.body_combo.cooldownMul };
   }
   if (branch === 'poison_contagion' && p.kind === 'zone') x.contagion = { nascent };
   if (branch === 'sword_chain') {

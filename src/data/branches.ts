@@ -1,4 +1,5 @@
 import type { BranchDef, School } from './types';
+import { LIMITS } from '../config/limits';
 
 // 金丹进阶分支（docs/techniques-v4.md 1.3、2.3、3.3 节，已确认）
 // 每个主修 4 个通用分支 + 1 个专精分支；参数见 BRANCH_PARAMS，已接入运行时的见 ACTIVE_BRANCH_IDS
@@ -55,6 +56,9 @@ export const BRANCH_PARAMS = {
   /** 反震：受伤与单拳击退共用间隔；元婴回复、减伤走全局入口 */
   body_counter: { intervalMs: 500, knockbackCount: 5, damageMul: 0.7, nascentDamageMul: 1,
     heal: 3, buffMs: 2000, damageReductionPct: 0.1 },
+  /** 连击：段间 120ms 为表现初值；每段独立命中，整套共享一次核心出手。 */
+  body_combo: { cooldownMul: 0.75, damageMul: 0.65, stageDelayMs: 120,
+    vulnerabilityPerStack: 0.08, maxStacks: LIMITS.maxBodyComboStacks, durationMs: 4000, quakeDamage: 120, quakeIntervalMs: 2000 },
   /**
    * 传染：区域内的染毒敌人每 intervalMs 把 stacks 层毒传给 range 内毒层更少的最多 maxTargets 名敌人；
    * 满层敌人每 ringIntervalMs 散发一次毒环（ringDamage 毒伤）。全场每秒次数上限见 limits.ts 与 ringPerSec
@@ -66,4 +70,6 @@ export const BRANCH_PARAMS = {
 } as const;
 
 /** 已接入运行时的分支：金丹面板只给出这些（其余随内容任务接入） */
-export const ACTIVE_BRANCH_IDS: readonly string[] = ['sword_chain', 'sword_execute', 'body_aftershock', 'poison_contagion'];
+export const ACTIVE_BRANCH_IDS: readonly string[] = [
+  'sword_chain', 'sword_execute', 'body_counter', 'body_aftershock', 'body_combo', 'poison_contagion',
+];

@@ -1,6 +1,8 @@
 // 性能上限集中定义（见 docs/design.md 第 12 节），初值需在中端安卓机实测后调整
 
 export const LIMITS = {
+  /** 连击对单个敌人的体修易伤层数 */
+  maxBodyComboStacks: 5,
   /** 本命神通共用的短时圆环显示；满时只替换最旧显示，不丢伤害 */
   maxInnateBursts: 4,
   /** 剑域同一效果最多一个持续区域 */
