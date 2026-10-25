@@ -175,6 +175,8 @@ test('瘟神不坏体：站在任意毒修持续区域内减伤提高；受击�
     // 2. 验证受击引燃周围 140 像素内的毒雾造成毒爆
     scene.player.x = 0;
     scene.player.y = 0;
+    // 屏蔽体修副修的反震伤害（10点，100px），精准验证毒爆自身伤害
+    (scene.stats.counters as unknown as unknown[]).length = 0;
     scene.enemies.spawn(scene.enemies.defaultDef, scene.player.x + 80, scene.player.y, 10000);
     const e1 = scene.enemies.active.at(-1)!;
     e1.hp = 1000;
