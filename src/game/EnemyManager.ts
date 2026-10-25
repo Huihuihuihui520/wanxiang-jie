@@ -36,8 +36,20 @@ export interface Enemy {
 /** 心魔强化的敌人显示为紫色 */
 const DEMON_TINT = 0xc77dff;
 
+/** 冥火引需要覆盖持续毒伤与自然消退；伤害修正不影响其他持续状态。 */
+export interface PoisonEffect {
+  modifyDamage?: (enemy: Enemy, damage: number) => number;
+  preserve?: (enemy: Enemy) => boolean;
+}
+
 // 敌人对象池 + 空间网格
 export class EnemyManager {
+  private readonly poisonEffects = new Set<PoisonEffect>();
+
+  addPoisonEffect(effect: PoisonEffect): () => void {
+    this.poisonEffects.add(effect);
+    return () => { this.poisonEffects.delete(effect); };
+  }
   readonly active: Enemy[] = [];
   readonly grid: SpatialGrid<Enemy>;
   private readonly free: Enemy[] = [];
@@ -138,8 +150,11 @@ export class EnemyManager {
     for (let i = this.active.length - 1; i >= 0; i--) {
       const e = this.active[i];
       tickDebuffs(e.debuffs, dtMs);
-      const dot = tickStatus(e.status, dtMs, statusParams)
-        + tickPoison(e.poison, dtMs, poisonParams) * poison.mul;
+      let preserve = false;
+      for (const effect of this.poisonEffects) if (effect.preserve?.(e)) preserve = true;
+      let poisonDamage = tickPoison(e.poison, dtMs, poisonParams, preserve) * poison.mul;
+      for (const effect of this.poisonEffects) poisonDamage = effect.modifyDamage?.(e, poisonDamage) ?? poisonDamage;
+      const dot = tickStatus(e.status, dtMs, statusParams) + poisonDamage;
       if (dot > 0 && this.damage(e, dot, false)) onKill(e.x, e.y, e.def);
     }
     for (const e of this.active) {

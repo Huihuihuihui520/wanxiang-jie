@@ -33,6 +33,8 @@ export interface CounterSource {
 }
 
 export interface PlayerStatsV4 {
+  /** 厚皮：减伤结算之后的接触伤害固定减免 */
+  contactDamageFlatReduction: number;
   maxHp: number;
   moveSpeed: number;
   critChance: number;
@@ -121,12 +123,14 @@ export function computeStatsV4(base: BaseStatsV4, build: Build, catalog: StatsCa
   const schoolAmp = Object.fromEntries(SCHOOLS.map((s) => [s, 0])) as Record<School, number>;
   for (const slot of [build.treasures.main, build.treasures.sub]) {
     const def = slot ? catalog.treasures[slot.id] : undefined;
+    add(def?.innate?.stats);
     if (def) schoolAmp[def.school] = Math.max(schoolAmp[def.school], TIER_PARAMS[def.tier].amp);
   }
 
   const taken = reductions.reduce((acc, r) => acc * (1 - r), 1);
   return {
-    maxHp: base.maxHp + routeStat(build, build.realm, 'maxHp') + (sum.maxHp ?? 0),
+    maxHp: (base.maxHp + routeStat(build, build.realm, 'maxHp') + (sum.maxHp ?? 0)) * (1 + (sum.maxHpPct ?? 0)),
+    contactDamageFlatReduction: sum.contactDamageFlatReduction ?? 0,
     moveSpeed: base.moveSpeed * (1 + (sum.moveSpeedPct ?? 0) + routeStat(build, build.realm, 'moveSpeedPct')),
     critChance: Math.min(caps.critChance, base.critChance + (sum.critChance ?? 0)),
     critMultiplier: base.critMultiplier,

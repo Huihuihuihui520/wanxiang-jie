@@ -1,6 +1,10 @@
 // 性能上限集中定义（见 docs/design.md 第 12 节），初值需在中端安卓机实测后调整
 
 export const LIMITS = {
+  /** 本命神通共用的短时圆环显示；满时只替换最旧显示，不丢伤害 */
+  maxInnateBursts: 4,
+  /** 剑域同一效果最多一个持续区域 */
+  maxInnateDomains: 1,
   /** 地图目标与目标罗盘箭头的同时存在上限 */
   maxMapObjectives: 4,
   /** 掌门预警圈固定容量，超出时丢弃新预警 */

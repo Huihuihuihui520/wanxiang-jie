@@ -152,6 +152,9 @@ export type AttackKind = AttackParams['kind'];
 /** 被动属性（每层数值；按层数线性叠加或按表取值见 levels） */
 export type StatKeyV4 =
   | 'maxHp'
+  /** 法宝本命神通：总气血上限百分比、接触伤害固定减免 */
+  | 'maxHpPct'
+  | 'contactDamageFlatReduction'
   | 'moveSpeedPct'
   | 'critChance'
   | 'damageReductionPct'
@@ -282,7 +285,7 @@ export interface TreasureDef {
   tier: Tier;
   desc: string;
   /** 本命神通（docs/techniques-v4.md 1.5、2.5、3.5 节）；运行时效果随后续任务接入 */
-  innate: { name: string; desc: string };
+  innate: { name: string; desc: string; stats?: Readonly<Partial<Record<StatKeyV4, number>>> };
 }
 
 /** 通用属性卡（三选一兜底） */

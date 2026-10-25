@@ -40,7 +40,7 @@ export const TREASURES_V4: readonly TreasureDef[] = [
   // —— 体修（docs/techniques-v4.md 2.5 节） ——
   {
     id: 'iron_gauntlet', name: '精铁拳套', school: 'body', tier: 'fan', desc: '前期抗压',
-    innate: { name: '厚皮', desc: '气血上限 +20；每次接触伤害固定减 1（最少 1）' },
+    innate: { name: '厚皮', desc: '气血上限 +20；每次接触伤害固定减 1（最少 1）', stats: { maxHp: 20, contactDamageFlatReduction: 1 } },
   },
   {
     id: 'chitong_seal', name: '赤铜镇山印', school: 'body', tier: 'ling', desc: '控场推怪',
@@ -60,13 +60,13 @@ export const TREASURES_V4: readonly TreasureDef[] = [
   },
   {
     id: 'pangu_seal', name: '盘古开天印', school: 'body', tier: 'shen', desc: '终局肉霸',
-    innate: { name: '不周山倾', desc: '气血上限 +30%；每 6 秒打出半径 220 的震波，伤害 = 当前气血 × 25% + 100（不扣自身气血）' },
+    innate: { name: '不周山倾', desc: '气血上限 +30%；每 6 秒打出半径 220 的震波，伤害 = 当前气血 × 25% + 100（不扣自身气血）', stats: { maxHpPct: 0.3 } },
   },
 
   // —— 毒修（docs/techniques-v4.md 3.5 节） ——
   {
     id: 'qingmu_gourd', name: '青木毒葫芦', school: 'poison', tier: 'fan', desc: '稳定叠毒',
-    innate: { name: '余毒', desc: '毒层持续时间 4 → 5.5 秒' },
+    innate: { name: '余毒', desc: '毒层持续时间 4 → 5.5 秒', stats: { poisonDurationMs: 1500 } },
   },
   {
     id: 'wucai_banner', name: '五彩千蛛幡', school: 'poison', tier: 'ling', desc: '风筝拉扯',

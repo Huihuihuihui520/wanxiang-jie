@@ -46,6 +46,7 @@ export class ContactSystem {
     this.invulnerableUntil = now + PLAYER_BASE.invulnerableMs;
     player.setTint(0xff6666);
     this.scene.time.delayedCall(PLAYER_BASE.invulnerableMs, () => player.clearTint());
-    return contactDamage * (1 - stats.damageReduction);
+    const reduced = contactDamage * (1 - stats.damageReduction);
+    return stats.contactDamageFlatReduction > 0 ? Math.max(1, reduced - stats.contactDamageFlatReduction) : reduced;
   }
 }

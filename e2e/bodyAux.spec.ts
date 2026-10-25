@@ -118,6 +118,8 @@ test('不灭战躯：气血与回复进属性，严格低于40%时仅自身回�
   await install(page);
   const result = await page.evaluate(() => {
     const { scene } = window.__bodySetup__!(['bumie_body'], 5);
+    // 只测不灭战躯，隔离精铁拳套厚皮的额外气血。
+    scene.debugSetBuild({ ...scene.build, treasures: { main: { id: 'chitong_seal', spirits: [] } } });
     const maxHp = scene.stats.maxHp;
     const normal = scene.stats.regenPerSec;
     scene.hp = maxHp * 0.4;
@@ -189,6 +191,8 @@ test('镇狱威压：每跳最多30目标，普通接触减伤与其他来源取
   await install(page);
   const result = await page.evaluate(() => {
     const { scene, spawn } = window.__bodySetup__!(['zhenyu_awe'], 5);
+    // 只测威压的接触减伤，隔离精铁拳套厚皮的固定减伤。
+    scene.debugSetBuild({ ...scene.build, treasures: { main: { id: 'chitong_seal', spirits: [] } } });
     for (let i = 0; i < 35; i++) spawn(20);
     scene.techniques.update(1, scene.combat);
     const count = scene.enemies.active.filter((e) => e.debuffs.vulnPct > 0).length;

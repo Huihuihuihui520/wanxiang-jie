@@ -1,8 +1,28 @@
 import type { EffectFactory } from './RunEffect';
 import { fengRui } from './innate/fengRui';
+import { liuyunSword } from './innate/liuyun_sword';
+import { baihongSword } from './innate/baihong_sword';
+import { taixuSword } from './innate/taixu_sword';
+import { zidianSword } from './innate/zidian_sword';
+import { xuanyuanSword } from './innate/xuanyuan_sword';
+import { ironGauntlet } from './innate/iron_gauntlet';
+import { chitongSeal } from './innate/chitong_seal';
+import { qixueDrum } from './innate/qixue_drum';
+import { xuanwuArmor } from './innate/xuanwu_armor';
+import { xingtianAxe } from './innate/xingtian_axe';
+import { panguSeal } from './innate/pangu_seal';
+import { qingmuGourd } from './innate/qingmu_gourd';
+import { wucaiBanner } from './innate/wucai_banner';
+import { chixieHook } from './innate/chixie_hook';
+import { wanguCauldron } from './innate/wangu_cauldron';
+import { youmingLamp } from './innate/youming_lamp';
+import { shennongWhip } from './innate/shennong_whip';
 
 // 规则型效果注册表：新增效果写在本目录的独立文件里（分支放 branches/，本命神通放 innate/），然后加进这个数组。
 // 只在这里登记，不在 GameScene 里接线
 export const EFFECT_FACTORIES: readonly EffectFactory[] = [
   fengRui,
+  liuyunSword, baihongSword, taixuSword, zidianSword, xuanyuanSword,
+  ironGauntlet, chitongSeal, qixueDrum, xuanwuArmor, xingtianAxe, panguSeal,
+  qingmuGourd, wucaiBanner, chixieHook, wanguCauldron, youmingLamp, shennongWhip,
 ];
