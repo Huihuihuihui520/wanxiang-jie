@@ -9,8 +9,13 @@ import type { Enemy } from './EnemyManager';
 import { missileTexture, TEX } from './textures';
 import { WaveBursts } from './WaveBursts';
 import { GuController, type GuState } from './GuController';
+import { beginSwordReturn, updateSwordReturn, type SwordReturn } from './effects/branches/sword_chain';
+import { swordBounceCount } from '../systems/swordBranches';
+import { rankOf } from '../systems/debuffs';
 
 export interface Projectile {
+  chainReturnMs?: number;
+  swordReturn?: SwordReturn;
   gu?: GuState;
   sprite: Phaser.GameObjects.Image;
   x: number;
@@ -38,6 +43,7 @@ export interface Projectile {
 }
 
 export interface FireOptions {
+  chainReturnMs?: number;
   gu?: GuParams;
   wave?: MissileParams['wave'];
   volley?: VolleyBudget;
@@ -104,7 +110,9 @@ export class ProjectileManager {
     p.range = o.range;
     p.damage = o.damage;
     p.pierceLeft = o.pierce;
-    p.bouncesLeft = o.bounces ?? 0;
+    p.bouncesLeft = swordBounceCount(o.bounces ?? 0);
+    p.chainReturnMs = o.chainReturnMs;
+    p.swordReturn = undefined;
     p.bounceMul = o.bounceDamageMul ?? 1;
     p.bounceRange = o.bounceRange ?? 150;
     p.returnMul = o.returnDamageMul ?? 0;
@@ -125,6 +133,7 @@ export class ProjectileManager {
     for (const p of this.items) if (p.alive) this.processing.push(p);
     for (const p of this.processing) {
       if (!p.alive) continue;
+      if (updateSwordReturn(p, ctx, dtSec, (item) => this.release(item))) continue;
       if (p.gu) { this.guController.update(p, dtSec * 1000, ctx); continue; }
       if (p.wave) { this.updateWave(p, dtSec, ctx); continue; }
       const mx = p.vx * dtSec;
@@ -135,7 +144,7 @@ export class ProjectileManager {
       if (p.travelled >= p.range) {
         // 毒囊飞到尽头也会落地爆开
         if (p.source?.landRadius) this.land(p, ctx);
-        if (!this.turnBack(p, ctx)) this.release(p);
+        if (!beginSwordReturn(p, ctx) && !this.turnBack(p, ctx)) this.release(p);
         continue;
       }
       p.sprite.setPosition(p.x, p.y);
@@ -195,9 +204,10 @@ export class ProjectileManager {
         return;
       }
       if (!p.volley || admitVolleyHit(p.volley, e.id)) ctx.hitEnemy(e, p.damage, p.source!);
+      if (p.chainReturnMs && rankOf(e.def) !== 'normal') p.swordReturn = { target: e, generation: e.generation, firstHitAtMs: ctx.nowMs };
       p.pierceLeft -= 1;
       if (p.pierceLeft < 0) {
-        if (!this.bounce(p, ctx) && !this.turnBack(p, ctx)) this.release(p);
+        if (!this.bounce(p, ctx) && !beginSwordReturn(p, ctx) && !this.turnBack(p, ctx)) this.release(p);
         return;
       }
     }
@@ -260,6 +270,8 @@ export class ProjectileManager {
     p.volley = undefined;
     p.wave = undefined;
     p.gu = undefined;
+    p.chainReturnMs = undefined;
+    p.swordReturn = undefined;
     p.hitRadius = HIT_RADIUS;
     p.scaleY = 1;
     p.sprite.setVisible(false).setActive(false);
