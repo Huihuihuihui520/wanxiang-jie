@@ -16,8 +16,7 @@ const CATALOG: ChoiceCatalogV4 = {
   ...F.CATALOG_V4,
   techniques: {
     ...F.CATALOG_V4.techniques,
-    [FUGU_HUAXUE_PALM.id]: FUGU_HUAXUE_PALM,
-    [WENSHEN_BUHUAI_BODY.id]: WENSHEN_BUHUAI_BODY,
+    ...TECHNIQUES_V4,
   },
 };
 
@@ -105,7 +104,7 @@ describe('联动功法第3批构筑与卡池规则', () => {
   });
 
   it('副修功法达上限（2部）时，不可再选联动功法', () => {
-    let b = makeBuild('body', 'poison');
+    let b = setRealm(makeBuild('body', 'poison'), 'jindan');
     b = {
       ...b,
       techniques: [
