@@ -103,7 +103,7 @@ export class CorpsePlague {
     const zone = this.pool.acquire();
     if (!zone) return;
     Object.assign(zone, { x: corpse.x, y: corpse.y, radius: p.waterRadius,
-      nextTickAt: this.ctx.nowMs + p.waterTickMs, expiresAt: this.ctx.nowMs + p.waterLifetimeMs });
+      nextTickAt: this.ctx.nowMs + p.waterTickMs, expiresAt: this.ctx.nowMs + p.waterLifetimeMs, school: 'poison' });
     zone.graphics.clear().setPosition(zone.x, zone.y).setScale(1).setVisible(true)
       .fillStyle(0x1b5e20, 0.4).fillCircle(0, 0, zone.radius).lineStyle(2, 0xaa00ff, 0.6).strokeCircle(0, 0, zone.radius);
     this.waters.push({ zone, depth: corpse.depth, stacks: corpse.waterStacks, tickMs: p.waterTickMs });

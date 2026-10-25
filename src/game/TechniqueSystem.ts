@@ -26,7 +26,7 @@ export function sourceOf(def: TechniqueDef, level: number, params: AttackParams,
     fromTrigger: data?.poisonBurst ? true : undefined, poisonDamage: !!data?.poisonBurst,
     poisonBurst: data?.poisonBurst ? { ...data.poisonBurst, multiplier: data.poisonBurst.multiplier * (extras?.poisonBurstMul ?? 1) } : undefined,
     id: def.id, school: def.school, source: def.source, color: def.color,
-    hpDamagePct: data?.hpDamagePct ?? 0, poisonStacks: data?.poison?.stacks ?? 0,
+    hpDamagePct: (data?.hpDamagePct ?? 0) + (extras?.extraHpDamagePct ?? 0), poisonStacks: data?.poison?.stacks ?? 0,
     poisonSource: POISON_SOURCE_INDEX[def.id] ?? 0,
     landRadius: params.kind === 'projectile' ? params.landRadius : undefined,
     debuff: data?.debuff,
@@ -44,20 +44,15 @@ export class TechniqueSystem {
     const chongjunOwned = build.techniques.find((t) => t.id === 'chongjun_pozhen_sword');
     const chongjunDef = chongjunOwned ? catalog.techniques.chongjun_pozhen_sword : undefined;
     const chongjun = chongjunOwned && chongjunDef ? chongjunDef.levels[chongjunOwned.level - 1]?.chongjun : undefined;
+    const link = chongjun ? { chongjun: { rangeMul: chongjun.rangeMul, widthMul: chongjun.widthMul, hpRatio: chongjun.hpRatio } } : undefined;
 
     const wanted = new Set<string>();
     for (const owned of build.techniques) {
       const def = catalog.techniques[owned.id];
       if (!def) continue;
       const spirits = spiritsFor(build, def, catalog);
-      const attack = effectiveAttack(def, owned.level, { branch: build.branch, nascent, spirits });
+      const attack = effectiveAttack(def, owned.level, { branch: build.branch, nascent, spirits, link });
       if (!attack) continue;
-      if (chongjun && def.school === 'sword' && attack.params.kind === 'projectile') {
-        attack.params.range = Math.round(attack.params.range * chongjun.rangeMul);
-        attack.params.hitRadius = (attack.params.hitRadius ?? 10) * chongjun.widthMul;
-        attack.params.scaleY = (attack.params.scaleY ?? 1) * chongjun.widthMul;
-        if (attack.params.wave) attack.params.wave.width *= chongjun.widthMul;
-      }
       wanted.add(def.id);
       const signature = JSON.stringify([
         owned.level, build.branch ?? '', nascent, spirits.map((s) => s.id),
@@ -67,9 +62,6 @@ export class TechniqueSystem {
       if (slot?.signature === signature) continue;
       const source = sourceOf(def, owned.level, attack.params, attack.extras);
       source.execute = attack.extras.executePct > 0 ? BRANCH_PARAMS.sword_execute : undefined;
-      if (chongjun && def.school === 'sword' && attack.params.kind === 'projectile') {
-        source.hpDamagePct += chongjun.hpRatio;
-      }
       if (slot && slot.kind === attack.params.kind) {
         Object.assign(slot.source, source);
         slot.signature = signature;

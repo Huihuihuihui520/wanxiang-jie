@@ -26,6 +26,8 @@ export interface AttackExtras {
   aftershock: boolean;
   /** 金丹·传染：区域内的染毒敌人传毒；null 表示无，nascent 为元婴强化 */
   contagion: { nascent: boolean } | null;
+  /** 联动功法额外附加的气血上限比例伤害（如重钧破阵剑） */
+  extraHpDamagePct: number;
 }
 
 export interface EffectiveAttack {
@@ -41,13 +43,21 @@ export interface AttackOptions {
   nascent: boolean;
   /** 所在法宝上的器灵（调用方用 spiritsFor 取得） */
   spirits: readonly SpiritDefV4[];
+  /** 联动功法影响参数（如重钧破阵剑改变剑修投射物） */
+  link?: {
+    chongjun?: {
+      rangeMul: number;
+      widthMul: number;
+      hpRatio: number;
+    };
+  };
 }
 
 function emptyExtras(): AttackExtras {
   return {
     poisonBurstMul: 1,
     bounces: 0, bounceDamageMul: 1, bounceRange: 150, executePct: 0, counterIntervalMs: null,
-    returnDamageMul: 0, doubleSwing: false, aftershock: false, contagion: null,
+    returnDamageMul: 0, doubleSwing: false, aftershock: false, contagion: null, extraHpDamagePct: 0,
   };
 }
 
@@ -136,6 +146,21 @@ function applyBranch(p: AttackParams, x: AttackExtras, branch: string, nascent: 
   return p;
 }
 
+function applyLink(p: AttackParams, x: AttackExtras, def: TechniqueDef, link?: AttackOptions['link']): AttackParams {
+  if (link?.chongjun && def.school === 'sword' && p.kind === 'projectile') {
+    const c = link.chongjun;
+    x.extraHpDamagePct += c.hpRatio;
+    return {
+      ...p,
+      range: Math.round(p.range * c.rangeMul),
+      hitRadius: (p.hitRadius ?? 10) * c.widthMul,
+      scaleY: (p.scaleY ?? 1) * c.widthMul,
+      ...('wave' in p && p.wave ? { wave: { ...p.wave, width: p.wave.width * c.widthMul } } : {}),
+    };
+  }
+  return p;
+}
+
 /** 计算攻击功法在指定层数下的最终参数；辅助功法（没有攻击参数）返回 null */
 export function effectiveAttack(def: TechniqueDef, level: number, opts: AttackOptions): EffectiveAttack | null {
   const base = def.levels[Math.min(level, def.levels.length) - 1]?.attack;
@@ -144,6 +169,7 @@ export function effectiveAttack(def: TechniqueDef, level: number, opts: AttackOp
   let params: AttackParams = { ...base };
   let tags: TechniqueTag[] = [...def.tags];
   if (def.role === 'core' && opts.branch) params = applyBranch(params, extras, opts.branch, opts.nascent);
+  if (opts.link) params = applyLink(params, extras, def, opts.link);
   const compatible = (s: SpiritDefV4) => s.compat.some((t) => tags.includes(t));
   // 主要形态先结算：它决定了后续器灵看到的攻击方式与标签
   const form = opts.spirits.find((s) => s.form && compatible(s));

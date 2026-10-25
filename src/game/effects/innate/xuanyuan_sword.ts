@@ -20,7 +20,7 @@ export function xuanyuanSword(host: EffectHost) {
         const now = host.elapsedMs;
         if (now >= next && LIMITS.maxInnateDomains > 0) {
           next = now + 8000; until = now + 3000; center = { ...host.combat.player };
-          zone ??= pool.acquire();
+          zone ??= pool.acquire(); if (zone) zone.school = 'sword';
         }
         if (until <= now && zone) { pool.release(zone); zone = null; }
         const targets = host.combat.enemies.active.filter(inside);
