@@ -53,7 +53,7 @@ test('锁龙持续区域：连接原功法区域，移除后不再结算', async
   expect(r.damage).toBeCloseTo(r.expected); expect(r.after).toBeCloseTo(r.damage); expect(r.counts.lines).toBe(0);
 });
 
-test('锁龙订阅独立周天PR的节点事件，结束/卸下后清理且不重复注册', async ({ page }) => {
+test('锁龙接入真实限时周天：出手积累节点，结束/卸下后清理且不重复注册', async ({ page }) => {
   await installChainPull(page, 'sword', ['taibai_sword_art'], ['zhoutian', 'suolong']);
   const r = await page.evaluate(() => {
     const s = window.__GAME__!.scene.getScene('GameScene') as GameScene;
@@ -62,15 +62,19 @@ test('锁龙订阅独立周天PR的节点事件，结束/卸下后清理且不�
     const source = s.techniques['slots'].get('taibai_sword_art')!.source;
     const points = [{ x: s.player.x - 100, y: s.player.y }, { x: s.player.x + 100, y: s.player.y }];
     const effect = s.effects.get('spirit:temporary-chains') as unknown as { trackerCount: number };
-    s.events.emit('temporary-orbit-nodes', s.combat, source, points, 14);
+    let endEvents = 0; s.events.on('temporary-orbit-ended', () => endEvents++);
+    s.techniques.update(0, s.combat); s.techniques.advance(Infinity); s.techniques.update(0, s.combat);
     const active = effect.trackerCount, damage = 1e6 - e.hp;
-    s.events.emit('temporary-orbit-ended', source.id); const ended = effect.trackerCount;
-    s.debugSetBuild({ ...s.build, treasures: { main: { id: 'liuyun_sword', spirits: ['zhoutian'] } } });
+    s.elapsedMs += 399; s.techniques.update(0, s.combat); const early = 1e6 - e.hp;
+    s.elapsedMs++; s.techniques.update(0, s.combat); const twice = 1e6 - e.hp;
+    s.debugSetBuild({ ...s.build, treasures: { main: { id: 'liuyun_sword', spirits: [] } } });
+    const ended = effect.trackerCount;
     s.elapsedMs += 400; s.events.emit('temporary-orbit-nodes', s.combat, source, points, 14);
-    return { active, ended, final: effect.trackerCount, damage, after: 1e6 - e.hp,
+    return { active, ended, endEvents, final: effect.trackerCount, damage, early, twice, after: 1e6 - e.hp,
       listeners: s.events.listenerCount('temporary-orbit-nodes') };
   });
-  expect(r).toMatchObject({ active: 1, ended: 0, final: 0, listeners: 1 }); expect(r.damage).toBeGreaterThan(0); expect(r.after).toBe(r.damage);
+  expect(r).toMatchObject({ active: 1, ended: 0, endEvents: 1, final: 0, listeners: 1 }); expect(r.damage).toBeGreaterThan(0);
+  expect(r.early).toBe(r.damage); expect(r.twice).toBeCloseTo(r.damage * 2); expect(r.after).toBe(r.twice);
 });
 
 test('归元扇形取代击退：普通40、精英20、首领0，不吃重压的击退增幅', async ({ page }) => {
