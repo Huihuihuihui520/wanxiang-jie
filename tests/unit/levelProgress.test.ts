@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SPAWN_CURVE } from '../../src/data/enemies';
+import { ENEMY_DEMON_DISCIPLE, SPAWN_CURVE } from '../../src/data/enemies';
 import { KILL_XP_GROWTH_PER_MIN, XP_TO_NEXT } from '../../src/data/progression';
 import { spawnBatchSize, spawnIntervalMs } from '../../src/systems/spawn';
 import {
@@ -63,7 +63,8 @@ describe('v4 修为入账', () => {
 
 /**
  * 节奏估算（已确认目标：约 3 分钟筑基、7 分钟金丹、12 分钟金丹圆满）。
- * 假设：每秒击杀 = min(刷怪速度, 1.5 + 3 × 分钟)，每只修为 1。这是占位模型，需真机试玩修正。
+ * 假设：每秒击杀 = min(刷怪速度, (1.5 + 3 × 分钟) ÷ 2)，每只修为按魔化弟子。这是占位模型，需真机试玩修正。
+ * 2026-10-25 起普通怪约 2 击才死（原为一击），击杀能力按一半估算；刷怪数量减半、单只修为翻倍，节奏与之前一致。
  */
 describe('v4 升级节奏估算', () => {
   function minutesToReach(level: number): number {
@@ -72,8 +73,8 @@ describe('v4 升级节奏估算', () => {
     for (let t = 0; t < 20 * 60_000; t += dtMs) {
       const min = t / 60_000;
       const spawnPerSec = spawnBatchSize(t, SPAWN_CURVE) / (spawnIntervalMs(t, SPAWN_CURVE) / 1000);
-      const kills = Math.min(spawnPerSec, 1.5 + 3 * min) * (dtMs / 1000);
-      state = addXp(state, kills * killXp(1, t), XP_TO_NEXT).state;
+      const kills = Math.min(spawnPerSec, (1.5 + 3 * min) / 2) * (dtMs / 1000);
+      state = addXp(state, kills * killXp(ENEMY_DEMON_DISCIPLE.xpValue, t), XP_TO_NEXT).state;
       if (state.level >= level || (level === 31 && state.ready)) return min;
     }
     return Infinity;
