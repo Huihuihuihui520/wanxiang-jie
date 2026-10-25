@@ -5,7 +5,7 @@ import { WORLD_HEIGHT, WORLD_WIDTH } from '../config/world';
 import { ENEMY_DEMON_DISCIPLE, type EnemyDef } from '../data/enemies';
 import { PLAYER_BASE, STAT_CAPS } from '../data/player';
 import { XP_TO_NEXT } from '../data/progression';
-import { PILLS, type ObjectiveKind } from '../data/run';
+import type { ObjectiveKind } from '../data/run';
 import { STATUS_PARAMS } from '../data/statuses';
 import { CORE_TECHNIQUE } from '../data/techniques';
 import { STARTING_TREASURE } from '../data/treasures';
@@ -36,15 +36,17 @@ import { SwordAux } from '../game/SwordAux';
 import { TechniqueSystem } from '../game/TechniqueSystem';
 import { TribulationSystem } from '../game/TribulationSystem';
 import { EffectSystem } from '../game/effects/EffectSystem';
+import { PlayerVitals } from '../game/PlayerVitals';
 import { ProgressFlow } from '../game/ProgressFlow';
 import type { RunEvents } from '../game/RunEvents';
 import { TEX } from '../game/textures';
 import { createBuild, setRealm, type Build } from '../systems/build';
 import type { ChoiceCatalogV4 } from '../systems/choices';
-import { createPills, maybeTakePill, type PillState } from '../systems/pills';
+import type { PillState } from '../systems/pills';
+import { addBuff, applyBuffs, createBuffs, pruneBuffs, type BuffState, type TimedBuff } from '../systems/timedBuffs';
 import { createProgress, killXp, progressLabel, progressRatioV4, realmOfLevel, type ProgressState } from '../systems/progression';
 import { clearTargetGates } from '../systems/rateLimit';
-import { addShield, createRecoveryBudget, grantRecovery, type RecoveryBudget } from '../systems/recovery';
+import { addShield } from '../systems/recovery';
 import { createRng, type Rng } from '../systems/rng';
 import { computeSettlement } from '../systems/runEnd';
 import { computeStatsV4, type PlayerStatsV4 } from '../systems/stats';
@@ -99,14 +101,13 @@ export class GameScene extends Phaser.Scene {
   hp = 0;
   /** 护盾值（先于气血承伤，总量不超过气血上限 25%） */
   shield = 0;
-  /** 回血丹以外的回复每秒合计上限 */
-  private recovery: RecoveryBudget = createRecoveryBudget();
+  private vitals!: PlayerVitals;
+  /** 限时属性：叠加在 computeStatsV4 的结果上 */
+  private buffs: BuffState = createBuffs();
   elapsedMs = 0;
   kills = 0;
   sectsCleared = 0;
   tribulationsPassed = 0;
-  /** 自动回血丹（design.md 第 9 节） */
-  pills: PillState = createPills(PILLS.count);
   private spawner!: Spawner;
   private contact!: ContactSystem;
 
@@ -122,14 +123,14 @@ export class GameScene extends Phaser.Scene {
     this.kills = 0;
     this.sectsCleared = 0;
     this.tribulationsPassed = 0;
-    this.pills = createPills(PILLS.count);
+    this.vitals = new PlayerVitals(this);
+    this.buffs = createBuffs();
     this.techniqueDefs = { ...CATALOG.techniques };
     this.catalog = { ...CATALOG, techniques: this.techniqueDefs };
     this.build = createBuild(DEFAULT_MAIN, CORE_TECHNIQUE[DEFAULT_MAIN], STARTING_TREASURE[DEFAULT_MAIN]);
     this.refreshStats();
     this.hp = this.stats.maxHp;
     this.shield = 0;
-    this.recovery = createRecoveryBudget();
 
     // 地面只铺一屏大小并跟随镜头滚动纹理，避免超出 WebGL 最大纹理尺寸
     this.ground = this.add.tileSprite(0, 0, GAME_WIDTH, GAME_HEIGHT, TEX.ground).setOrigin(0, 0).setScrollFactor(0).setDepth(0);
@@ -198,6 +199,7 @@ export class GameScene extends Phaser.Scene {
     const dt = dtMs / 1000;
     this.elapsedMs += dtMs;
     if (this.hp <= 0) { this.endRun('dead'); return; }
+    if (pruneBuffs(this.buffs, this.elapsedMs)) this.refreshStats();
 
     const oldX = this.player.x;
     const oldY = this.player.y;
@@ -266,38 +268,20 @@ export class GameScene extends Phaser.Scene {
     return progressLabel(this.progress);
   }
 
-  /** 回复气血（基础回血、功法、分支、法宝）：受每秒回复上限约束（design.md 7.4 节） */
-  healPlayer(amount: number): void {
-    if (!Number.isFinite(amount) || amount <= 0 || this.hp >= this.stats.maxHp) return;
-    this.restoreHp(grantRecovery(this.recovery, Math.min(amount, this.stats.maxHp - this.hp), this.elapsedMs, this.stats.maxHp));
-  }
-
+  // —— 气血与护盾（实现见 PlayerVitals） ——
+  /** 回复气血：受每秒回复上限约束（design.md 7.4 节） */
+  healPlayer(amount: number): void { this.vitals.heal(amount); }
   /** 直接加气血，不占回复上限（回血丹、气血上限提高） */
-  restoreHp(amount: number): void {
-    if (Number.isFinite(amount) && amount > 0) this.hp = Math.min(this.stats.maxHp, this.hp + amount);
-  }
-
+  restoreHp(amount: number): void { this.vitals.restore(amount); }
   /** 增加护盾，不超过气血上限的 25% */
-  gainShield(amount: number): void {
-    this.shield = addShield(this.shield, amount, this.stats.maxHp);
-  }
+  gainShield(amount: number): void { this.vitals.gainShield(amount); }
+  /** 主角扣血的唯一入口；0 伤害不会触发受伤效果 */
+  damagePlayer(amount: number, contact = false): void { this.vitals.damage(amount, contact); }
+  get pills(): PillState { return this.vitals.pills; }
 
-  /** 主角扣血的唯一入口；0 伤害不会触发受伤效果。 */
-  damagePlayer(amount: number, contact = false): void {
-    if (!(amount > 0)) return;
-    // 护盾先承伤；被护盾完全挡下也算受到伤害（会触发反震等受伤效果）
-    const ordinaryShield = Math.max(0, this.shield - this.swordAux.reserved);
-    const absorbed = this.swordAux.absorb(amount, contact);
-    this.shield = absorbed.shield;
-    this.hp = Math.max(0, this.hp - absorbed.damage);
-    this.bodyAux.onShieldDamage(ordinaryShield, Math.max(0, this.shield - this.swordAux.reserved));
-    this.runEvents.emit('hurt', { amount, hpLost: absorbed.damage, contact });
-    // 伤害结算后仍存活才服药：回血丹不能抢在致命伤之前救命，也不占每秒回复上限
-    const pill = maybeTakePill(this.pills, this.hp, this.stats.maxHp, this.elapsedMs, PILLS);
-    this.pills = pill.state;
-    this.restoreHp(pill.heal);
-    this.onPlayerHurt();
-  }
+  // —— 限时属性（src/systems/timedBuffs.ts） ——
+  addTimedBuff(buff: TimedBuff): void { addBuff(this.buffs, buff, this.elapsedMs); this.refreshStats(); }
+  removeTimedBuff(id: string): void { if (this.buffs.delete(id)) this.refreshStats(); }
 
   /** 渡劫期间奖励排队（RunFlow 读取） */
   rewardsDeferred(): boolean {
@@ -316,7 +300,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   refreshStats(): void {
-    this.stats = computeStatsV4(PLAYER_BASE, this.build, this.catalog, STAT_CAPS, this.progress.level);
+    this.stats = applyBuffs(computeStatsV4(PLAYER_BASE, this.build, this.catalog, STAT_CAPS, this.progress.level), this.buffs, STAT_CAPS);
   }
 
   /** 构筑变化后统一刷新：属性、攻击行为、构筑栏 */

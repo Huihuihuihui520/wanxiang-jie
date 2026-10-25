@@ -15,6 +15,9 @@ interface Host {
   gainShield(amount: number): void;
 }
 
+/** 金钟罩护盾刷新间隔的下限（毫秒） */
+export const MIN_SHIELD_INTERVAL_MS = 2000;
+
 /** 体修被动适配：共用全局护盾与回复入口，只保留一个显示对象。 */
 export class BodyAux {
   private shield?: TechniqueLevel['timedShield'];
@@ -23,6 +26,8 @@ export class BodyAux {
   private timerMs = 0;
   private armed = false;
   private flashMs = 0;
+  /** 金钟罩护盾刷新间隔缩短（本命神通“玄武吐息”）；刷新间隔不低于 MIN_SHIELD_INTERVAL_MS */
+  shieldRefreshBonusMs = 0;
   private readonly nearby: Enemy[] = [];
   private readonly graphics: Phaser.GameObjects.Graphics;
 
@@ -51,7 +56,7 @@ export class BodyAux {
     this.graphics.clear();
     if (!p) return;
     const { host } = this;
-    const step = stepShieldTimer(this.timerMs, dtMs, p.intervalMs);
+    const step = stepShieldTimer(this.timerMs, dtMs, Math.max(MIN_SHIELD_INTERVAL_MS, p.intervalMs - this.shieldRefreshBonusMs));
     this.timerMs = step.remainingMs;
     if (step.refresh) {
       const before = host.shield;

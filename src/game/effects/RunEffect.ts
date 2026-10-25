@@ -1,5 +1,6 @@
 import type { Build, BuildCatalog } from '../../systems/build';
 import type { PlayerStatsV4 } from '../../systems/stats';
+import type { TimedBuff } from '../../systems/timedBuffs';
 import type { CombatContext } from '../CombatContext';
 import type { RunEvents } from '../RunEvents';
 import type { TechniqueSystem } from '../TechniqueSystem';
@@ -19,6 +20,13 @@ export interface EffectHost {
   healPlayer(amount: number): void;
   /** 增加护盾：受护盾总量上限约束 */
   gainShield(amount: number): void;
+  /** 限时属性（移速、减伤）：同一 id 刷新持续时间；换装或失效时用 removeTimedBuff 撤销 */
+  addTimedBuff(buff: TimedBuff): void;
+  removeTimedBuff(id: string): void;
+  /** 当前护盾值（含剑罡预留） */
+  readonly shield: number;
+  /** 体修被动：金钟罩护盾刷新间隔修正（毫秒，越大刷新越快） */
+  readonly bodyAux: { shieldRefreshBonusMs: number };
 }
 
 /** 本次构筑下效果是否生效、用哪一档参数 */
