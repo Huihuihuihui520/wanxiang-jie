@@ -5,6 +5,8 @@ import type { DebuffApply } from '../data/types';
 export type EnemyRank = 'normal' | 'elite' | 'boss';
 
 export interface DebuffState {
+  poisonVulnPct: number;
+  poisonVulnMs: number;
   slowPct: number;
   slowMs: number;
   rootMs: number;
@@ -23,7 +25,7 @@ export const DEBUFF_CAPS = {
 } as const;
 
 export function createDebuffs(): DebuffState {
-  return { slowPct: 0, slowMs: 0, rootMs: 0, vulnPct: 0, vulnMs: 0, contactCutPct: 0, contactCutMs: 0 };
+  return { poisonVulnPct: 0, poisonVulnMs: 0, slowPct: 0, slowMs: 0, rootMs: 0, vulnPct: 0, vulnMs: 0, contactCutPct: 0, contactCutMs: 0 };
 }
 
 export function resetDebuffs(s: DebuffState): void {
@@ -38,6 +40,9 @@ function stronger(pct: number, ms: number, curPct: number, curMs: number): [numb
 }
 
 export function applyDebuff(s: DebuffState, d: DebuffApply, rank: EnemyRank): void {
+  if (d.poisonVulnPct && d.poisonVulnMs) {
+    [s.poisonVulnPct, s.poisonVulnMs] = stronger(d.poisonVulnPct, d.poisonVulnMs, s.poisonVulnPct, s.poisonVulnMs);
+  }
   if (d.slowPct && d.slowMs) [s.slowPct, s.slowMs] = stronger(d.slowPct, d.slowMs, s.slowPct, s.slowMs);
   if (d.rootMs) {
     if (rank === 'normal') s.rootMs = Math.max(s.rootMs, d.rootMs);
@@ -50,6 +55,7 @@ export function applyDebuff(s: DebuffState, d: DebuffApply, rank: EnemyRank): vo
 }
 
 export function tickDebuffs(s: DebuffState, dtMs: number): void {
+  s.poisonVulnMs = Math.max(0, s.poisonVulnMs - dtMs);
   s.slowMs = Math.max(0, s.slowMs - dtMs);
   s.rootMs = Math.max(0, s.rootMs - dtMs);
   s.vulnMs = Math.max(0, s.vulnMs - dtMs);
@@ -65,6 +71,11 @@ export function speedMultiplier(s: Readonly<DebuffState>, rank: EnemyRank): numb
 /** 受到伤害的倍率（易伤） */
 export function damageTakenMultiplier(s: Readonly<DebuffState>): number {
   return 1 + (s.vulnMs > 0 ? s.vulnPct : 0);
+}
+
+/** 普通易伤与毒伤易伤分别结算，各自内部仍只取最大值。 */
+export function poisonDamageMultiplier(s: Readonly<DebuffState>): number {
+  return damageTakenMultiplier(s) * (1 + (s.poisonVulnMs > 0 ? s.poisonVulnPct : 0));
 }
 
 /** 接触伤害倍率：减益与主角路线的“染毒敌人接触伤害降低”取最大值，封顶 50% */

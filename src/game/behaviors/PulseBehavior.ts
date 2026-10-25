@@ -40,9 +40,13 @@ export class PulseBehavior implements AttackBehavior {
     const radius = p.radius;
     const padding = ctx.enemies.active.reduce((max, enemy) => Math.max(max, enemy.radius), 0);
     ctx.enemies.grid.queryRadius(x, y, radius + padding, this.nearby);
+    let hits = 0;
     for (const enemy of this.nearby) {
+      if (this.def.poisonBurst && hits >= this.def.poisonBurst.maxTargets) break;
+      if (this.def.poisonBurst && (enemy.poison.stacks <= 0 || enemy.poison.ms <= 0)) continue;
       if (ctx.enemies.isAlive(enemy) && inCircle(x, y, radius, enemy.x, enemy.y, enemy.radius)) {
         ctx.hitEnemy(enemy, p.damage, this.def);
+        hits++;
       }
     }
     this.graphics.clear().setPosition(x, y).setScale(0.3).setAlpha(1).setVisible(true);

@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { findBounceTarget } from '../systems/targeting';
-import type { MissileParams } from '../data/types';
+import type { GuParams, MissileParams } from '../data/types';
 import { waveStep } from '../systems/bodyAux';
 import { onSegment } from '../systems/geometry';
 import { admitVolleyHit, type VolleyBudget } from '../systems/swordAux';
@@ -8,8 +8,10 @@ import type { AttackSource, CombatContext } from './CombatContext';
 import type { Enemy } from './EnemyManager';
 import { missileTexture, TEX } from './textures';
 import { WaveBursts } from './WaveBursts';
+import { GuController, type GuState } from './GuController';
 
-interface Projectile {
+export interface Projectile {
+  gu?: GuState;
   sprite: Phaser.GameObjects.Image;
   x: number;
   y: number;
@@ -34,6 +36,7 @@ interface Projectile {
 }
 
 export interface FireOptions {
+  gu?: GuParams;
   wave?: MissileParams['wave'];
   volley?: VolleyBudget;
   /** 同一来源的同屏实体上限 */
@@ -61,9 +64,11 @@ export class ProjectileManager {
   private readonly landHits: Enemy[] = [];
   private readonly processing: Projectile[] = [];
   private readonly bursts: WaveBursts;
+  private readonly guController: GuController;
 
   constructor(scene: Phaser.Scene, capacity: number) {
     this.bursts = new WaveBursts(scene);
+    this.guController = new GuController(this.items, (p) => this.release(p), (x, y, radius, color) => this.bursts.add(x, y, radius, color));
     for (let i = 0; i < capacity; i++) {
       const sprite = scene.add.image(0, 0, TEX.sword).setVisible(false).setActive(false).setDepth(20).setAlpha(0.85);
       this.items.push({
@@ -75,7 +80,7 @@ export class ProjectileManager {
 
   /** 池已满时返回 false */
   fire(source: AttackSource, x: number, y: number, o: FireOptions): boolean {
-    const maxActive = o.wave?.maxActive ?? o.maxActive;
+    const maxActive = o.gu?.maxActive ?? o.wave?.maxActive ?? o.maxActive;
     if (maxActive !== undefined && this.countSource(source.id) >= maxActive) return false;
     const p = this.items.find((s) => !s.alive);
     if (!p) return false;
@@ -83,6 +88,7 @@ export class ProjectileManager {
     p.source = source;
     p.volley = o.volley;
     p.wave = o.wave;
+    p.gu = o.gu ? { params: o.gu, target: null, generation: 0, flightMs: 0, ageMs: null } : undefined;
     p.x = x;
     p.y = y;
     p.vx = Math.cos(o.angle) * o.speed;
@@ -100,6 +106,7 @@ export class ProjectileManager {
     p.sprite.setTexture(missileTexture(source.school)).setScale(1).setPosition(x, y).setRotation(o.angle).setTint(source.color)
       .setVisible(true).setActive(true);
     if (o.wave) p.sprite.setDisplaySize(24, o.wave.width);
+    if (o.gu) p.sprite.setScale(0.7);
     return true;
   }
 
@@ -109,6 +116,7 @@ export class ProjectileManager {
     for (const p of this.items) if (p.alive) this.processing.push(p);
     for (const p of this.processing) {
       if (!p.alive) continue;
+      if (p.gu) { this.guController.update(p, dtSec * 1000, ctx); continue; }
       if (p.wave) { this.updateWave(p, dtSec, ctx); continue; }
       const mx = p.vx * dtSec;
       const my = p.vy * dtSec;
@@ -241,6 +249,7 @@ export class ProjectileManager {
     p.source = null;
     p.volley = undefined;
     p.wave = undefined;
+    p.gu = undefined;
     p.sprite.setVisible(false).setActive(false);
   }
 

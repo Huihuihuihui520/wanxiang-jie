@@ -91,6 +91,7 @@ export type TechniqueRole = 'core' | 'aux' | 'link';
 
 /** 投射物扩展：索敌方式与落地范围判定（毒囊） */
 export interface MissileParams extends ProjectileParams {
+  gu?: GuParams;
   /** 贴地冲击波：沿途宽判定，尽头独立炸裂；两段各自对每目标一次 */
   wave?: { width: number; burstDamage: number; burstRadius: number; maxActive: number };
   /** 默认 nearest；highestHpElite 优先打气血最高的精英或首领 */
@@ -101,6 +102,17 @@ export interface MissileParams extends ProjectileParams {
   reverseMovement?: boolean;
   /** 一次齐射对同一目标的命中上限（含弹射、折返） */
   volleyHitLimit?: number;
+}
+
+/** 金蚕蛊影：飞行、附着、噬咬与期满炸裂，参数均由功法层数据给出。 */
+export interface GuParams {
+  attachedMs: number;
+  biteIntervalMs: number;
+  burstDamage: number;
+  burstRadius: number;
+  maxActive: number;
+  maxAttached: number;
+  flightLifetimeMs: number;
 }
 
 /** 移动时在身后留下的毒径（每移动 spacing 像素生成一段） */
@@ -115,6 +127,8 @@ export interface TrailParams {
 /** 地面持续区域（瘴气云、毒沼、剑阵、阵图）；可附带移动毒径 */
 export interface ZoneParams {
   kind: 'zone';
+  /** 每块区域每跳最多影响的目标数。 */
+  maxTargets?: number;
   /** 区域内每次结算的伤害（0 表示只叠毒或减益） */
   damage: number;
   cooldownMs: number;
@@ -152,6 +166,9 @@ export type AttackKind = AttackParams['kind'];
 /** 被动属性（每层数值；按层数线性叠加或按表取值见 levels） */
 export type StatKeyV4 =
   | 'maxHp'
+  /** 法宝本命神通：总气血上限百分比、接触伤害固定减免 */
+  | 'maxHpPct'
+  | 'contactDamageFlatReduction'
   | 'moveSpeedPct'
   | 'critChance'
   | 'damageReductionPct'
@@ -167,6 +184,9 @@ export type StatKeyV4 =
 
 /** 命中时施加的减益（design.md 7.4 节：同类取最大值，按敌人等级封顶） */
 export interface DebuffApply {
+  /** 受到的毒伤提高，同类取最大；不提高直接或反震伤害 */
+  poisonVulnPct?: number;
+  poisonVulnMs?: number;
   slowPct?: number;
   slowMs?: number;
   /** 定身：只对普通敌人生效，精英、首领改为减速 */
@@ -184,6 +204,14 @@ export interface PoisonOnHit {
 }
 
 export interface TechniqueLevel {
+  /** 按已有每秒毒伤额外结算；attack.damage 为0，不叠毒、不消耗毒层。 */
+  poisonBurst?: { multiplier: number; threshold: number; bonusMul: number; maxTargets: number };
+  /** 染毒敌人死亡后的受限尸爆与传染 */
+  plague?: { damage: number; perStack: number; spreadRatio: number; radius: number;
+    waterRadius: number; waterLifetimeMs: number; waterTickMs: number; maxWater: number };
+  /** 周围染毒敌人提供生存属性，死亡回复独立间隔 */
+  poisonGuard?: { radius: number; maxCount: number; reductionPerEnemy: number; maxSpeedPct: number;
+    heal: number; healThreshold: number; healIntervalMs: number };
   /** 定时生成普通护盾；共享总上限，破盾时反震 */
   timedShield?: { amount: number; intervalMs: number; breakDamage: number; breakRadius: number; maxTargets: number };
   /** 低于阈值时，仅本功法的每秒回复翻倍 */
@@ -282,7 +310,7 @@ export interface TreasureDef {
   tier: Tier;
   desc: string;
   /** 本命神通（docs/techniques-v4.md 1.5、2.5、3.5 节）；运行时效果随后续任务接入 */
-  innate: { name: string; desc: string };
+  innate: { name: string; desc: string; stats?: Readonly<Partial<Record<StatKeyV4, number>>> };
 }
 
 /** 通用属性卡（三选一兜底） */

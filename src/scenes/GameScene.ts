@@ -13,6 +13,7 @@ import type { School, TechniqueDef } from '../data/types';
 import { Banner } from '../game/Banner';
 import { BuildBar } from '../game/BuildBar';
 import { BodyAux } from '../game/BodyAux';
+import { PoisonAux } from '../game/PoisonAux';
 import { CATALOG } from '../game/catalog';
 import { ChestManager } from '../game/ChestManager';
 import { Combat } from '../game/Combat';
@@ -75,6 +76,7 @@ export class GameScene extends Phaser.Scene {
   techniques!: TechniqueSystem;
   swordAux!: SwordAux;
   bodyAux!: BodyAux;
+  poisonAux!: PoisonAux;
   counters!: CounterSystem;
   combat!: Combat;
   flow!: RunFlow;
@@ -157,6 +159,7 @@ export class GameScene extends Phaser.Scene {
     this.techniques = new TechniqueSystem(this);
     this.swordAux = new SwordAux(this, this);
     this.bodyAux = new BodyAux(this, this);
+    this.poisonAux = new PoisonAux(this, this);
     this.counters = new CounterSystem(this);
     this.hud = new Hud(this);
     this.insightPanel = new InsightPanel(this);
@@ -187,7 +190,7 @@ export class GameScene extends Phaser.Scene {
     this.debug = new GameDebug(this);
     this.buildBar = new BuildBar(this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
-      for (const system of [this.sects, this.compass, this.objectives, this.techniques, this.swordAux, this.bodyAux, this.counters,
+      for (const system of [this.sects, this.compass, this.objectives, this.techniques, this.swordAux, this.bodyAux, this.poisonAux, this.counters,
         this.chests, this.banner, this.tribulation, this.effects]) system.destroy();
     });
     this.applyBuild();
@@ -200,6 +203,7 @@ export class GameScene extends Phaser.Scene {
     this.elapsedMs += dtMs;
     if (this.hp <= 0) { this.endRun('dead'); return; }
     if (pruneBuffs(this.buffs, this.elapsedMs)) this.refreshStats();
+    this.poisonAux.update();
 
     const oldX = this.player.x;
     const oldY = this.player.y;
@@ -300,7 +304,8 @@ export class GameScene extends Phaser.Scene {
   }
 
   refreshStats(): void {
-    this.stats = applyBuffs(computeStatsV4(PLAYER_BASE, this.build, this.catalog, STAT_CAPS, this.progress.level), this.buffs, STAT_CAPS);
+    this.stats = applyBuffs(computeStatsV4(PLAYER_BASE, this.build, this.catalog, STAT_CAPS, this.progress.level,
+      this.poisonAux?.nearbyCount ?? 0), this.buffs, STAT_CAPS);
   }
 
   /** 构筑变化后统一刷新：属性、攻击行为、构筑栏 */
@@ -309,6 +314,7 @@ export class GameScene extends Phaser.Scene {
     this.techniques.sync(this.build, this.catalog, this.build.realm === 'yuanying');
     this.swordAux.sync(this.build, this.catalog);
     this.bodyAux.sync(this.build, this.catalog);
+    this.poisonAux.sync(this.build, this.catalog);
     this.effects?.sync({ build: this.build, catalog: this.catalog, nascent: this.build.realm === 'yuanying' });
     this.buildBar.update(this.build, this.catalog);
   }

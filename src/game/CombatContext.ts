@@ -3,6 +3,8 @@ import type { ExecuteParams } from '../systems/branchRules';
 import type { DamageSource, DebuffApply, School, StatusApply } from '../data/types';
 import type { Rng } from '../systems/rng';
 import type { PlayerStatsV4 } from '../systems/stats';
+import type { Budget } from '../systems/rateLimit';
+import type { TechniqueLevel } from '../data/types';
 import type { Vec2 } from '../systems/vec';
 import type { Enemy, EnemyManager } from './EnemyManager';
 import type { ProjectileManager } from './ProjectileManager';
@@ -10,6 +12,11 @@ import type { RunEvents } from './RunEvents';
 
 /** 一次攻击的来源：由功法（或反震等效果）生成，决定伤害吃哪些加成 */
 export interface AttackSource {
+  /** 受限尸爆链的显式深度；只有瘟疫自身可继续这条链。 */
+  plagueDepth?: number;
+  /** 触发毒伤仍吃毒伤加成，但不暴击或引发其他触发。 */
+  poisonDamage?: boolean;
+  poisonBurst?: TechniqueLevel['poisonBurst'];
   id: string;
   school: School;
   source: DamageSource;
@@ -38,6 +45,7 @@ export interface AttackSource {
  * 新增攻击行为时不需要修改 GameScene。
  */
 export interface CombatContext {
+  readonly poisonBudgets: { spread: Budget; corpse: Budget };
   readonly scene: Phaser.Scene;
   /** 主角当前位置（只读，勿修改） */
   readonly player: Readonly<Vec2>;

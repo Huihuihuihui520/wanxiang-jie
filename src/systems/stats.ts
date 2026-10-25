@@ -5,6 +5,7 @@ import { TIER_PARAMS } from '../data/treasures';
 import type { AttributeCardDef, School, StatKeyV4, TechniqueDef, TreasureDef } from '../data/types';
 import { SCHOOLS } from '../data/types';
 import { subSchool, type Build } from './build';
+import { poisonGuardBonuses } from './poisonAux';
 
 // 主角属性：基础 + 路线（按境界）+ 被动功法 + 通用属性卡 + 法宝本系增幅（design.md 7.1 节）
 // 减伤按乘法合并（收益递减），并受上限约束
@@ -33,6 +34,8 @@ export interface CounterSource {
 }
 
 export interface PlayerStatsV4 {
+  /** 厚皮：减伤结算之后的接触伤害固定减免 */
+  contactDamageFlatReduction: number;
   maxHp: number;
   moveSpeed: number;
   critChance: number;
@@ -89,7 +92,7 @@ export function routeStat(build: Build, realm: RealmV4, stat: RouteStat): number
 }
 
 /** level：总等级 1~40，决定境界伤害倍率 */
-export function computeStatsV4(base: BaseStatsV4, build: Build, catalog: StatsCatalog, caps: StatCapsV4, level = 1): PlayerStatsV4 {
+export function computeStatsV4(base: BaseStatsV4, build: Build, catalog: StatsCatalog, caps: StatCapsV4, level = 1, poisonedNearby = 0): PlayerStatsV4 {
   const sum: Partial<Record<StatKeyV4, number>> = {};
   /** 取最大值而不相加的属性 */
   const maxStat: Partial<Record<StatKeyV4, number>> = {};
@@ -109,6 +112,11 @@ export function computeStatsV4(base: BaseStatsV4, build: Build, catalog: StatsCa
     const { damageReductionPct, ...rest } = level.stats ?? {};
     add(rest);
     if (damageReductionPct) reductions.push(damageReductionPct);
+    if (level.poisonGuard) {
+      const guard = poisonGuardBonuses(level.poisonGuard, poisonedNearby);
+      reductions.push(guard.reduction);
+      add({ moveSpeedPct: guard.speedPct });
+    }
     if (level.counter) counters.push({ id: def.id, ...level.counter });
   }
   for (const card of catalog.attributes) {
@@ -121,12 +129,14 @@ export function computeStatsV4(base: BaseStatsV4, build: Build, catalog: StatsCa
   const schoolAmp = Object.fromEntries(SCHOOLS.map((s) => [s, 0])) as Record<School, number>;
   for (const slot of [build.treasures.main, build.treasures.sub]) {
     const def = slot ? catalog.treasures[slot.id] : undefined;
+    add(def?.innate?.stats);
     if (def) schoolAmp[def.school] = Math.max(schoolAmp[def.school], TIER_PARAMS[def.tier].amp);
   }
 
   const taken = reductions.reduce((acc, r) => acc * (1 - r), 1);
   return {
-    maxHp: base.maxHp + routeStat(build, build.realm, 'maxHp') + (sum.maxHp ?? 0),
+    maxHp: (base.maxHp + routeStat(build, build.realm, 'maxHp') + (sum.maxHp ?? 0)) * (1 + (sum.maxHpPct ?? 0)),
+    contactDamageFlatReduction: sum.contactDamageFlatReduction ?? 0,
     moveSpeed: base.moveSpeed * (1 + (sum.moveSpeedPct ?? 0) + routeStat(build, build.realm, 'moveSpeedPct')),
     critChance: Math.min(caps.critChance, base.critChance + (sum.critChance ?? 0)),
     critMultiplier: base.critMultiplier,
