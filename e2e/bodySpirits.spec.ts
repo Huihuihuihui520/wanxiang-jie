@@ -58,6 +58,21 @@ test('山岳支持圆形范围功法，移除后恢复圆形命中', async ({ pa
   expect(r.first).toEqual([true, false]); expect(r.circular).toBe(true);
 });
 
+test('山岳不增幅同法宝上不兼容的裂地罡风', async ({ page }) => {
+  await install(page, ['shanyue'], ['bengshan_fist', 'liedi_gale']);
+  const r = await page.evaluate(() => {
+    const s = window.__GAME__!.scene.getScene('GameScene') as GameScene;
+    s.enemies.spawn(s.enemies.defaultDef, s.player.x + 200, s.player.y, 10000);
+    const e = s.enemies.active[0]; e.hp = 1e6;
+    const source = s.techniques['slots'].get('liedi_gale')!.source;
+    const expected = (10 + s.stats.maxHp * (source.hpDamagePct + s.stats.bodyHpDamagePct))
+      * (1 + s.stats.schoolAmp.body) * s.stats.levelDamageMul * (1 + s.stats.directDamagePct);
+    s.combat.hitEnemy(e, 10, source);
+    return { damage: 1e6 - e.hp, expected };
+  });
+  expect(r.damage).toBeCloseTo(r.expected);
+});
+
 test('怒目：出手先震慑、反震也震慑；同目标2秒，冲击波60/30且5次预算无递归', async ({ page }) => {
   const errors = collectErrors(page); await install(page, ['numu'], ['bengshan_fist'], 'body_counter');
   const r = await page.evaluate(() => {

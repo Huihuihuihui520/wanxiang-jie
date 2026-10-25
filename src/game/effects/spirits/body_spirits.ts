@@ -1,6 +1,7 @@
 import { SPIRITS_BY_ID } from '../../../data/spirits';
 import { applyDebuff, rankOf } from '../../../systems/debuffs';
 import { spiritsFor } from '../../../systems/build';
+import { effectiveAttack } from '../../../systems/attackParams';
 import { inCircle } from '../../../systems/geometry';
 import { consumeAweBurst } from '../../../systems/bodySpirits';
 import { createBudget } from '../../../systems/rateLimit';
@@ -49,8 +50,11 @@ export function bodySpirits(host: EffectHost): RunEffect {
       if (ctx.build.main === 'body' && ctx.build.second === 'specialist') for (const owned of ctx.build.techniques) {
         const def = ctx.catalog.techniques[owned.id]; if (!def || def.school !== 'body') continue;
         const spirits = spiritsFor(ctx.build, def, ctx.catalog);
-        if (spirits.some(s => s.id === 'shanyue')) stamped.add(def.id);
-        if (spirits.some(s => s.id === 'numu')) { active = true; if (def.tags.includes('area')) area.add(def.id); }
+        const attack = effectiveAttack(def, owned.level, { branch: ctx.build.branch, nascent: ctx.nascent, spirits });
+        if (attack?.extras.stamp) stamped.add(def.id);
+        if (spirits.some(s => s.id === 'numu') && (attack?.tags.includes('area') || def.tags.includes('passive'))) {
+          active = true; if (attack?.tags.includes('area')) area.add(def.id);
+        }
       }
       aweHooks.set(host.combat, (source, counter) => { if (counter || (area.has(source.id) && !source.fromTrigger)) stun(); });
       if (!active) { gates.clear(); marked.clear(); budget.used = 0;
