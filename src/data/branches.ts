@@ -63,6 +63,9 @@ export const BRANCH_PARAMS = {
   body_fullforce: { powerPerSec: 25, powerOnHurt: 15, intervalMs: 2000, refund: 35,
     damageMul: 2.6, range: 240, arcRad: Math.PI, groundMs: 3000, groundTickMs: 500,
     groundDamage: 25, guardMs: 2000, contactDamage: 40, contactKnockback: 45 },
+  /** 血涌：用出拳前气血锁定本拳模式，支付气血不走受伤入口。 */
+  body_bloodsurge: { threshold: 0.5, hpCostPct: 0.03, rangeMul: 1.35, damageMul: 1.45,
+    healPerHit: 2, lowHpCooldownMul: 0.75, flyingRange: 300, flyingDamageMul: 0.8, flyingSpeed: 600 },
   /**
    * 传染：区域内的染毒敌人每 intervalMs 把 stacks 层毒传给 range 内毒层更少的最多 maxTargets 名敌人；
    * 满层敌人每 ringIntervalMs 散发一次毒环（ringDamage 毒伤）。全场每秒次数上限见 limits.ts 与 ringPerSec
@@ -75,5 +78,5 @@ export const BRANCH_PARAMS = {
 
 /** 已接入运行时的分支：金丹面板只给出这些（其余随内容任务接入） */
 export const ACTIVE_BRANCH_IDS: readonly string[] = [
-  'sword_chain', 'sword_execute', 'body_counter', 'body_aftershock', 'body_combo', 'body_fullforce', 'poison_contagion',
+  'sword_chain', 'sword_execute', 'body_counter', 'body_aftershock', 'body_bloodsurge', 'body_combo', 'body_fullforce', 'poison_contagion',
 ];

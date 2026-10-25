@@ -30,6 +30,8 @@ export interface AttackExtras {
   bodyCombo?: { nascent: boolean };
   /** 满劲需要在出拳前决定范围；只有本拳副本可以改写。 */
   bodyFullforce?: boolean;
+  /** 血涌在当前拳判定前读取气血并支付代价。 */
+  bodyBloodsurge?: boolean;
   /** 金丹·传染：区域内的染毒敌人传毒；null 表示无，nascent 为元婴强化 */
   contagion: { nascent: boolean } | null;
   /** 联动功法额外附加的气血上限比例伤害（如重钧破阵剑） */
@@ -150,6 +152,7 @@ function applyBranch(p: AttackParams, x: AttackExtras, branch: string, nascent: 
     return { ...p, cooldownMs: p.cooldownMs * BRANCH_PARAMS.body_combo.cooldownMul };
   }
   if (branch === 'body_fullforce') x.bodyFullforce = true;
+  if (branch === 'body_bloodsurge') x.bodyBloodsurge = true;
   if (branch === 'poison_contagion' && p.kind === 'zone') x.contagion = { nascent };
   if (branch === 'sword_chain') {
     const b = BRANCH_PARAMS.sword_chain;

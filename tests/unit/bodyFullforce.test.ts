@@ -6,9 +6,9 @@ import { offeredBranches } from '../../src/systems/branchRules';
 describe('满劲护栏', () => {
   it('满劲只进入体修专精卡池', () => {
     const build = { ...createBuild('body', 'bengshan_fist', 'iron_gauntlet'), realm: 'jindan' as const };
-    expect(offeredBranches(build).map(b => b.id)).toEqual(['body_counter', 'body_aftershock', 'body_combo']);
+    expect(offeredBranches(build).map(b => b.id)).toEqual(['body_counter', 'body_aftershock', 'body_bloodsurge', 'body_combo']);
     expect(offeredBranches({ ...build, second: 'specialist' }).map(b => b.id))
-      .toEqual(['body_counter', 'body_aftershock', 'body_combo', 'body_fullforce']);
+      .toEqual(['body_counter', 'body_aftershock', 'body_bloodsurge', 'body_combo', 'body_fullforce']);
   });
   it('每秒25、每次受伤15，拳劲最多100，长帧也不积攒多份', () => {
     expect(gainFistPower(0, 1000)).toBe(25);
