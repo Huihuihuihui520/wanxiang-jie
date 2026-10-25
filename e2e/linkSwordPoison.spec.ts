@@ -101,7 +101,7 @@ test('碧落凝毒剑：剑修飞行物命中叠毒；命中10层以上消耗5�
   expect(result.e1Stacks).toBe(2);
   // e2 原有 10 层，叠 2 层变 12 层，消耗 5 层引爆，剩余 7 层
   expect(result.e2StacksAfter).toBe(7);
-  // e3 受到引爆触发伤害（5 * 10 = 50，受剑系法宝 10% 与剑修路线 20% 增幅：50 * 1.1 * 1.2 = 66）
+  // e3 首次受到引爆触发伤害（5 * 10 = 50，受剑系法宝 10% 增幅与青锋铁剑·锋锐满血增益 20%：50 * 1.1 * 1.2 = 66）
   expect(result.e3DamageTaken).toBeCloseTo(66);
   // e3 叠 2 层毒
   expect(result.e3Stacks).toBe(2);
@@ -109,8 +109,8 @@ test('碧落凝毒剑：剑修飞行物命中叠毒；命中10层以上消耗5�
   expect(result.e4DamageTaken).toBe(0);
   // 600ms 门闸内不重复引爆
   expect(result.e3SecondDamage).toBe(0);
-  // 600ms 门闸过后重新引爆
-  expect(result.e3ThirdDamage).toBeCloseTo(66);
+  // 600ms 门闸过后重新引爆（此时 e3 非满血，不再吃锋锐满血增益，为 50 * 1.1 = 55）
+  expect(result.e3ThirdDamage).toBeCloseTo(55);
   expect(errors).toEqual([]);
 });
 
@@ -139,14 +139,15 @@ test('千机蚀骨针：敌人毒层达到或刷新到15层射出紫金毒骨针
       for (const e of scene.enemies.active) scene.enemies.grid.insert(e);
     };
 
-    // 生成一个普通怪和一只精英怪，初始毒层为 0
+    // 普通怪在正东方向 (dx = 100, dy = 0)
     scene.enemies.spawn(scene.enemies.defaultDef, scene.player.x + 100, scene.player.y, 10000);
     const normal = scene.enemies.active.at(-1)!;
     normal.hp = 10000;
     normal.maxHp = 10000;
     normal.poison.stacks = 0;
 
-    scene.enemies.spawn({ ...scene.enemies.defaultDef, rank: 'elite' }, scene.player.x + 120, scene.player.y, 10000);
+    // 精英怪在正南方向 (dx = 0, dy = 120)，避免普通怪在射线上挡住飞针
+    scene.enemies.spawn({ ...scene.enemies.defaultDef, rank: 'elite' }, scene.player.x, scene.player.y + 120, 10000);
     const elite = scene.enemies.active.at(-1)!;
     elite.hp = 10000;
     elite.maxHp = 10000;
@@ -172,7 +173,7 @@ test('千机蚀骨针：敌人毒层达到或刷新到15层射出紫金毒骨针
     normal.poison.ms = 4000;
     scene.effects.update(16);
 
-    // 推进投射物直到命中
+    // 推进投射物直到全部命中并回收
     for (let i = 0; i < 30; i++) {
       grid();
       scene.projectiles.update(0.02, scene.combat);
