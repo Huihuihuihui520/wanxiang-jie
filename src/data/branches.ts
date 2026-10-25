@@ -50,6 +50,14 @@ export const BRANCH_PARAMS = {
   sword_execute: { cooldownMul: 1.5, executePct: 0.25, eliteBonus: 0.35, eliteBonusLowHp: 0.6, bonusCap: 200 },
   /** 连锁：弹射次数、每跳伤害比例、弹射搜索半径 */
   sword_chain: { bounces: 2, nascentBounces: 4, bounceDamageMul: 0.75, range: 180 },
+  sword_execute_nascent: { intervalMs: 300, radius: 70, damageMul: 1 },
+  sword_chain_return: { intervalMs: 250, hitLimit: 2 },
+  sword_shadow: { casts: 3, lifetimeMs: 4000, nascentLifetimeMs: 6000,
+    damageMul: 0.5, nascentDamageMul: 0.75, expireRadius: 90 },
+  sword_volley: { cooldownMul: 1.35, countAdd: 3, curtainCountAdd: 3, curtainEvery: 3,
+    spacing: 18, rootMs: 400, widthMul: 2 },
+  sword_follow: { hits: 8, nascentHits: 6, souls: 3, nascentSouls: 5, intervalMs: 800,
+    soulDelayMs: 100, length: 700, width: 24, damageMul: 1.2, riftMs: 1500, riftTickMs: 500, riftDamageMul: 0.4 },
   /** 余震：延迟、伤害比例、裂地减速带（时长、减速、同屏上限） */
   body_aftershock: { delayMs: 400, damageMul: 0.65, nascentDelayMs: 350, outerDelayMs: 700,
     outerDamageMul: 0.85, outerRangeMul: 1.3, slowZoneMs: 1500, slowPct: 0.3, maxActive: 4 },
@@ -87,6 +95,7 @@ export const BRANCH_PARAMS = {
 
 /** 已接入运行时的分支：金丹面板只给出这些（其余随内容任务接入） */
 export const ACTIVE_BRANCH_IDS: readonly string[] = [
-  'sword_chain', 'sword_execute', 'body_counter', 'body_aftershock', 'body_bloodsurge', 'body_combo', 'body_fullforce',
+  'sword_chain', 'sword_execute', 'sword_shadow', 'sword_volley', 'sword_follow',
+  'body_counter', 'body_aftershock', 'body_bloodsurge', 'body_combo', 'body_fullforce',
   'poison_contagion', 'poison_detonate', 'poison_trail', 'poison_corpse', 'poison_confluence',
 ];
