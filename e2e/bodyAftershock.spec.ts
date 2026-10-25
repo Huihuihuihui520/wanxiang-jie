@@ -66,4 +66,3 @@ test('余震元婴：350ms/65%、700ms/85% 外圈，不暴击或再次触发；�
   expect(result.cleared).toEqual({ pending: 0, belts: 0 });
   expect(errors).toEqual([]);
 });
-

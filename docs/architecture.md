@@ -112,6 +112,13 @@
   - 回复走 `host.healPlayer`、护盾走 `host.gainShield`，都受全局上限约束；持续对象的上限写进 `src/config/limits.ts`。
 - `ProgressFlow`（`src/game/ProgressFlow.ts`）：修为入账、进入新境界、金丹圆满、渡劫成功，从 GameScene 拆出。
 
+### 体修分支接入与边界（#82，部分实现）
+
+- 余震由 `SweepBehavior` 按 `systems/bodyBranches.ts` 的计划结算：金丹 400ms/65%，元婴 350ms/65% 与 700ms/85%（第二段半径 ×1.3）。排队时保存本拳含气血系数的基础伤害；余震为 `fromTrigger`，不暴击、不重新触发。待结算数量沿用 `LIMITS.maxDelayedHits`，裂地带最多四处，替换时归还共用 `ZonePool`；取消分支立即清理。
+- 反震运行时位于 `effects/branches/body_counter.ts`：护盾承伤与同一拳击退第五个不同生命共用 500ms 门闸。金丹为核心基础伤害的 70%，元婴为 100%，并经 `healPlayer` 回复 3 点、经 `addTimedBuff` 施加两秒 10% 减伤。致命伤不通过反震回复复活，取消分支撤销减伤、圆环与计数。
+- 当前反震只通过调试构筑可用，尚未加入 `ACTIVE_BRANCH_IDS`：`tests/unit/s3b.test.ts` 的现有断言固定要求体修卡池只有余震；Issue 同时禁止修改已有断言，两项要求冲突。在解除该冲突前不更改正式卡池。
+- 血涌所需的“支付当前气血 3%”缺少资源消耗接口：`EffectHost.hp` 只读，且没有独立的气血支付方法。`damagePlayer`/`PlayerVitals.damage` 会先扣护盾并派发受伤、判定服药，不能替代支付气血；`healPlayer` 拒绝负数。需要由宿主提供原子扣除气血、保持护盾且不触发受伤/服药的接口，再让血涌在当拳判定前调用。未绕过唯一扣血入口或扩展禁止修改的场景文件；血涌、连击、满劲留待接口与任务边界明确后继续。
+
 ### 斗法法宝本命神通（#84）
 
 - 17 件新增神通各放在 `effects/innate/<法宝 id>.ts`，统一登记在 `EFFECT_FACTORIES`。`shared.innate` 检查主、副法宝槽：卸下时立即退订、清空计数和冷却，撤销限时属性及持续区域；同一装备的升级同步保留进度。原锋锐实现保留。

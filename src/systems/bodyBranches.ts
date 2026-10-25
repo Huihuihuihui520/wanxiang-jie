@@ -15,4 +15,3 @@ export function aftershockSteps(nascent: boolean): readonly AftershockStep[] {
 export function reserveAftershockArea<T>(areas: T[]): T | undefined {
   return areas.length >= BRANCH_PARAMS.body_aftershock.maxActive ? areas.shift() : undefined;
 }
-
