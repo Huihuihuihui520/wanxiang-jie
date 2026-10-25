@@ -65,6 +65,18 @@ export interface CombatContext {
    * 返回值是移除函数
    */
   addDamageModifier(modifier: DamageModifier): () => void;
+  /** 增加一个暴击覆盖：直接伤害结算前调用，任一返回 true 时本次必定暴击（真实暴击，会派发暴击相关回调）。返回移除函数 */
+  addCritOverride(override: CritOverride): () => void;
+  /**
+   * 功法击退的统一入口：按击退修正调整距离，普通敌人全额、精英减半、首领不推；
+   * 推开时派发 knockback 事件。返回实际推开的距离
+   */
+  knockback(enemy: Enemy, source: AttackSource, dirX: number, dirY: number, distance: number): number;
+  /** 增加一个击退距离修正（本命神通“重压”等）。返回移除函数 */
+  addKnockbackModifier(modifier: KnockbackModifier): () => void;
 }
+
+export type CritOverride = (enemy: Enemy, source: AttackSource) => boolean;
+export type KnockbackModifier = (enemy: Enemy, source: AttackSource, distance: number) => number;
 
 export type DamageModifier = (enemy: Enemy, source: AttackSource, damage: number) => number;

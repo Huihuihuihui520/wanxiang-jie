@@ -1,6 +1,8 @@
 import type Phaser from 'phaser';
 import type { AttackParams, AuraParams } from '../../data/types';
 import { inCircle } from '../../systems/geometry';
+import { auraDebuff } from '../../systems/bodyAux';
+import { applyDebuff, rankOf } from '../../systems/debuffs';
 import type { AttackSource, CombatContext } from '../CombatContext';
 import type { Enemy } from '../EnemyManager';
 import type { AttackBehavior } from './AttackBehavior';
@@ -36,9 +38,12 @@ export class AuraBehavior implements AttackBehavior {
     ctx.enemies.grid.queryRadius(x, y, p.radius + ctx.enemies.maxRadius, this.nearby);
     let hits = 0;
     for (const enemy of this.nearby) {
-      if (hits >= MAX_TARGETS) break;
+      if (hits >= (p.maxTargets ?? MAX_TARGETS)) break;
       if (!ctx.enemies.isAlive(enemy) || !inCircle(x, y, p.radius, enemy.x, enemy.y, enemy.radius)) continue;
-      ctx.hitEnemy(enemy, p.damage, this.def);
+      if (p.damage === 0 && this.def.debuff) {
+        const rank = rankOf(enemy.def);
+        applyDebuff(enemy.debuffs, auraDebuff(this.def.debuff, rank, p.bossSlowMul ?? 1), rank);
+      } else ctx.hitEnemy(enemy, p.damage, this.def);
       hits += 1;
     }
   }

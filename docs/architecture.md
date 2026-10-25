@@ -68,6 +68,14 @@
 2. 在 `src/game/behaviors/` 新建一个实现 `AttackBehavior` 的类，并在 `createBehavior` 中加分支。
 3. 几何计算写成 `src/systems/` 下的纯函数并加单元测试；伤害一律走 `ctx.hitEnemy`；持续性显示对象必须有上限（`limits.ts`）。
 
+### 体修辅助功法（#73 第②段）
+- `BodyAux` 管理功法层数据中的 `timedShield` 与 `lowHpRegen`。`GameScene` 只接线：每帧刷新护盾、计算回复，唯一受伤入口在普通护盾池由正变零时通知破盾；纯规则在 `systems/bodyAux.ts`。没有修改效果注册表、雷劫、丹药或构筑规则。
+- 《金钟罩》学会后首次战斗帧就绪，之后按层数据刷新；每帧最多申请一次，无补发债务。护盾通过 `gainShield` 加入普通护盾池，与剑罡共用气血上限 25%。至少成功生成过护盾才会反震，合并的普通护盾池归零时只反震一次（120px，最多 30 目标），再次生成后重新就绪；剑罡单独挡接触不算金钟破盾。伤害 `source: 'counter'`、`fromTrigger: true`，不暴击、不附副修毒、不再次触发。显示只用一个 Graphics，绘制护盾轮廓和短暂破裂环。
+- 《不灭战躯》的普通回复计入 `stats.regenPerSec`；只有气血严格低于 40% 时额外增加本功法的一份回复，基础、路线和其他功法回复不翻倍。合计一次调用 `healPlayer`，继续共用每秒气血上限 4% 的预算；暂停不推进。
+- 《镇狱威压》为 `kind: 'aura'`、`damage: 0`、`tags: ['aura']`，250ms 一跳、最多 30 目标，减益持续 300ms。零伤害且带减益的光环直接走 `applyDebuff`，不制造命中事件、气血系数伤害、暴击或附毒。首领减速先乘 `bossSlowMul: 0.5`，再按全局规则封顶；同类仍取最大。按 Issue 的明确取舍，目录的“反震与范围易伤”暂用通用 `vulnPct`。
+- 《裂地罡风》在共用 `ProjectileManager` 中使用 `MissileParams.wave`：慢速 180px/s（目录未指定速度），宽 70，连续线段判定避免长帧穿透漏判；本帧位移钳制到准确射程尽头 260px，再独立结算半径 75 的炸裂。每道对每个目标沿途一次、炸裂一次；分光也受同来源最多三道约束，沿途和炸裂伤害都乘分光倍率。连珠使用最终命中数与共用弹射入口；归宗保留沿途命中记录，回程不重复命中或再次炸裂。阵图、周天仍按主要形态转换规则替换原攻击。
+- 炸裂表现使用 `WaveBursts` 的一个 Graphics 与 `LIMITS.maxWaveBursts` 条有时限的记录；满预算替换最旧表现，完整伤害判定不受显示预算影响。
+
 ### 新增一种敌人
 1. 在 `src/data/enemies.ts` 定义一个 `EnemyDef`（含修为值 `xpValue`），并加入 `ALL_ENEMIES`（启动时按这张表生成占位纹理）。
 2. 普通敌人加入 `SPAWN_TABLE`：`{ def, fromMs, weight }`。会掉宝箱的精英不进 `SPAWN_TABLE`，按 `ELITE_SCHEDULE` 单独刷新。
@@ -81,6 +89,11 @@
   - `cast`：攻击功法每出手一次（投射物、挥击、脉冲、区域生成）。
   - 嵌套派发最多 `MAX_EVENT_DEPTH` 层；触发伤害仍要标 `fromTrigger`，不再引发触发。
 - **伤害修正** `combat.addDamageModifier(fn)`：在易伤、斩首之后、扣血之前调用，用于“对满血敌人 +20%”“对精英 +30%”这类本命神通。
+- **暴击覆盖** `combat.addCritOverride(fn)`：直接伤害结算前调用，任一返回 true 时本次为真实暴击（“每第 4 拳必暴击”）。
+- **击退** `combat.knockback(enemy, source, dx, dy, distance)`：功法击退的唯一入口（挥击、环绕），先经 `addKnockbackModifier` 修正距离，推开后派发 `knockback` 事件。
+- **限时属性** `host.addTimedBuff({ id, durationMs, moveSpeedPct?, damageReductionPct? })` / `removeTimedBuff(id)`（`src/systems/timedBuffs.ts`）：叠加在 `computeStatsV4` 结果上；移速相加，减伤与常驻减伤按乘法合并，总上限 60%；到期自动移除。
+- **金钟罩刷新修正** `host.bodyAux.shieldRefreshBonusMs`：缩短《金钟罩》定时护盾的刷新间隔（下限 2 秒）。
+- `PlayerVitals`（`src/game/PlayerVitals.ts`）：回复上限、护盾、受伤顺序、自动回血丹，从 GameScene 拆出。
 - **效果** `RunEffect`（`src/game/effects/RunEffect.ts`）：一个文件一个效果，构造时订阅事件，`sync` 时判断当前构筑是否生效，`update` 每帧，`destroy` 退订。
   - 分支放 `src/game/effects/branches/`，本命神通放 `src/game/effects/innate/`，写完加进 `src/game/effects/index.ts` 的 `EFFECT_FACTORIES`；**不在 GameScene 里接线**。
   - 参考写法：`innate/fengRui.ts`（青锋铁剑·锋锐）。

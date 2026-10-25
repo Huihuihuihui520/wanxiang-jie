@@ -102,7 +102,7 @@ export class SweepBehavior implements AttackBehavior {
         if (rankOf(enemy.def) === 'boss') {
           // 首领不吃击退，改为短暂减速
           applyDebuff(enemy.debuffs, BOSS_KNOCKBACK_SLOW, 'boss');
-        } else if (ctx.enemies.push(enemy, dx, dy, p.knockback) > 0 && p.collide) {
+        } else if (ctx.knockback(enemy, this.def, dx, dy, p.knockback) > 0 && p.collide) {
           // 碰撞伤害按拳罡的完整伤害（含气血系数）折算
           const full = attackBase(p.damage, this.def.school, this.def.hpDamagePct, ctx.stats);
           this.collide(enemy, full * p.collide.damageMul, p.collide.radius, ctx);

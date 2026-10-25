@@ -35,4 +35,33 @@ export const HUAXUE_TOXIN: TechniqueDef = {
   levels: layers((i) => ({ stats: { poisonStackDps: at([2.4, 2.8, 3.3, 3.9, 4.6], i) } })),
 };
 
-export const POISON_TECHNIQUES: readonly TechniqueDef[] = [WANZHANG_POISON_ART, BILIN_MIST, HUAXUE_TOXIN];
+export const BAIZU_POISON_RING: TechniqueDef = {
+  id: 'baizu_poison_ring', name: '《百足毒环》', school: 'poison', role: 'aux', tags: ['orbit'], source: 'poison',
+  desc: '毒虫虚影绕身游走，触碰叠毒并减速', color: 0xaa00ff,
+  levels: layers((i) => ({
+    attack: {
+      kind: 'orbit', damage: at([4, 6, 8, 11, 15], i), count: at([3, 3, 4, 4, 5], i),
+      radius: 90, angularSpeed: 150 * DEG, hitIntervalMs: 400,
+    },
+    poison: { stacks: at([2, 2, 3, 3, 4], i) },
+    debuff: { slowPct: at([0.10, 0.13, 0.16, 0.20, 0.25], i), slowMs: 2000 },
+  })),
+};
+
+export const FUGU_POISON_SWAMP: TechniqueDef = {
+  id: 'fugu_poison_swamp', name: '《腐骨毒沼》', school: 'poison', role: 'aux', tags: ['zone'], source: 'poison',
+  desc: '在敌群处开启毒沼，沼内敌人减速并持续叠毒', color: 0x6a1b9a,
+  levels: layers((i) => ({
+    attack: {
+      kind: 'zone', damage: 0, cooldownMs: at([4500, 4200, 4000, 3800, 3500], i),
+      lifetimeMs: 4000, radius: at([95, 105, 115, 130, 145], i),
+      tickMs: 500, placement: 'densest', searchRadius: 300, maxActive: 3,
+    },
+    poison: { stacks: at([1, 2, 2, 3, 3], i) },
+    debuff: { slowPct: 0.35, slowMs: 600 },
+  })),
+};
+
+export const POISON_TECHNIQUES: readonly TechniqueDef[] = [
+  WANZHANG_POISON_ART, BILIN_MIST, HUAXUE_TOXIN, BAIZU_POISON_RING, FUGU_POISON_SWAMP,
+];

@@ -91,6 +91,8 @@ export type TechniqueRole = 'core' | 'aux' | 'link';
 
 /** 投射物扩展：索敌方式与落地范围判定（毒囊） */
 export interface MissileParams extends ProjectileParams {
+  /** 贴地冲击波：沿途宽判定，尽头独立炸裂；两段各自对每目标一次 */
+  wave?: { width: number; burstDamage: number; burstRadius: number; maxActive: number };
   /** 默认 nearest；highestHpElite 优先打气血最高的精英或首领 */
   targeting?: 'nearest' | 'highestHpElite';
   /** 落地（或命中）时对半径内敌人结算一次；毒囊用 */
@@ -138,6 +140,9 @@ export interface AuraParams {
   damage: number;
   tickMs: number;
   radius: number;
+  /** 首领受到本光环减速的倍率（封顶前计算） */
+  bossSlowMul?: number;
+  maxTargets?: number;
 }
 
 /** 攻击参数：投射物、环绕、挥击、脉冲、地面区域、光环 */
@@ -179,6 +184,10 @@ export interface PoisonOnHit {
 }
 
 export interface TechniqueLevel {
+  /** 定时生成普通护盾；共享总上限，破盾时反震 */
+  timedShield?: { amount: number; intervalMs: number; breakDamage: number; breakRadius: number; maxTargets: number };
+  /** 低于阈值时，仅本功法的每秒回复翻倍 */
+  lowHpRegen?: { threshold: number; multiplier: number };
   /** 暴击事件推进所有剑修攻击的剩余冷却（独立全局间隔） */
   critAdvance?: { advanceMs: number; intervalMs: number };
   /** 按实际移动距离触发的剑丝（触发伤害） */
