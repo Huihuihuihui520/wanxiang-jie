@@ -87,6 +87,13 @@ export function qianjiBoneNeedle(host: EffectHost): RunEffect {
     }
   });
 
+  const offKill = host.runEvents.on('kill', ({ enemy }) => {
+    if (enemy) {
+      lastMs.delete(enemy);
+      lastStacks.delete(enemy);
+    }
+  });
+
   return {
     id: 'link:qianji_bone_needle',
     sync(ctx: EffectContext) {
@@ -121,6 +128,7 @@ export function qianjiBoneNeedle(host: EffectHost): RunEffect {
     },
     destroy() {
       offHit();
+      offKill();
       lastMs.clear();
       lastStacks.clear();
     },

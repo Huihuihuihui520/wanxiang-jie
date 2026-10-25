@@ -41,6 +41,10 @@ export class TechniqueSystem {
 
   /** nascent：已进入元婴，金丹分支使用元婴强化 */
   sync(build: Build, catalog: BuildCatalog, nascent = false): void {
+    const chongjunOwned = build.techniques.find((t) => t.id === 'chongjun_pozhen_sword');
+    const chongjunDef = chongjunOwned ? catalog.techniques.chongjun_pozhen_sword : undefined;
+    const chongjun = chongjunOwned && chongjunDef ? chongjunDef.levels[chongjunOwned.level - 1]?.chongjun : undefined;
+
     const wanted = new Set<string>();
     for (const owned of build.techniques) {
       const def = catalog.techniques[owned.id];
@@ -48,12 +52,24 @@ export class TechniqueSystem {
       const spirits = spiritsFor(build, def, catalog);
       const attack = effectiveAttack(def, owned.level, { branch: build.branch, nascent, spirits });
       if (!attack) continue;
+      if (chongjun && def.school === 'sword' && attack.params.kind === 'projectile') {
+        attack.params.range = Math.round(attack.params.range * chongjun.rangeMul);
+        attack.params.hitRadius = (attack.params.hitRadius ?? 10) * chongjun.widthMul;
+        attack.params.scaleY = (attack.params.scaleY ?? 1) * chongjun.widthMul;
+        if (attack.params.wave) attack.params.wave.width *= chongjun.widthMul;
+      }
       wanted.add(def.id);
-      const signature = JSON.stringify([owned.level, build.branch ?? '', nascent, spirits.map((s) => s.id)]);
+      const signature = JSON.stringify([
+        owned.level, build.branch ?? '', nascent, spirits.map((s) => s.id),
+        def.school === 'sword' && attack.params.kind === 'projectile' ? (chongjunOwned?.level ?? 0) : 0,
+      ]);
       const slot = this.slots.get(def.id);
       if (slot?.signature === signature) continue;
       const source = sourceOf(def, owned.level, attack.params, attack.extras);
       source.execute = attack.extras.executePct > 0 ? BRANCH_PARAMS.sword_execute : undefined;
+      if (chongjun && def.school === 'sword' && attack.params.kind === 'projectile') {
+        source.hpDamagePct += chongjun.hpRatio;
+      }
       if (slot && slot.kind === attack.params.kind) {
         Object.assign(slot.source, source);
         slot.signature = signature;

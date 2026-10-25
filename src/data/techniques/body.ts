@@ -65,7 +65,7 @@ export const BUMIE_BODY: TechniqueDef = {
 };
 
 export const ZHENYU_AWE: TechniqueDef = {
-  id: 'zhenyu_awe', name: '《镇狱威压》', school: 'body', role: 'aux', tags: ['aura'], source: 'trigger',
+  id: 'zhenyu_awe', name: '《镇狱威压》', school: 'body', role: 'aura', tags: ['aura'], source: 'trigger',
   desc: '周围 160 像素内减速、降低接触伤害并提高受到的伤害；首领减速减半', color: 0xffb300,
   levels: layers((i) => ({
     attack: { kind: 'aura', damage: 0, tickMs: 250, radius: 160, bossSlowMul: 0.5, maxTargets: 30 },
@@ -99,7 +99,23 @@ export const HONGLU_BLOOD_AURA: TechniqueDef = {
   })),
 };
 
+export const JIANGANG_LIETIAN_FIST: TechniqueDef = {
+  id: 'jiangang_lietian_fist', name: '《剑罡裂天拳》', school: 'body', role: 'link', tags: ['area'], source: 'direct',
+  desc: '崩山拳挥出时边缘射出3道扇形剑芒；拳罡与剑芒每命中同一精英或首领，下一拳对其伤害提高', color: 0xffd54f,
+  link: { main: 'body', sub: 'sword' },
+  levels: layers((i) => ({
+    jiangang: {
+      rayDamage: at([12, 17, 23, 31, 42], i),
+      bonusPerStack: at([0.08, 0.10, 0.12, 0.14, 0.16], i),
+      maxStacks: 8,
+      durationMs: 4000,
+      rayRange: 240,
+      rayCount: 3,
+    },
+  })),
+};
+
 export const BODY_TECHNIQUES: readonly TechniqueDef[] = [
   BENGSHAN_FIST, HANDI_STOMP, JINGJI_ARMOR, JINZHONG_SHIELD, LIEDI_GALE, BUMIE_BODY, ZHENYU_AWE,
-  XUANFENG_HAMMER, HONGLU_BLOOD_AURA,
+  XUANFENG_HAMMER, HONGLU_BLOOD_AURA, JIANGANG_LIETIAN_FIST,
 ];

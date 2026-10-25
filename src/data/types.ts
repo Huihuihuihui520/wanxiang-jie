@@ -32,6 +32,10 @@ export interface ProjectileParams {
   range: number;
   /** 多发之间的散射角（弧度） */
   spreadRad: number;
+  /** 命中半径（默认 10） */
+  hitRadius?: number;
+  /** 垂直于飞行方向的缩放比例（默认 1） */
+  scaleY?: number;
 }
 
 /** 环绕：若干个物体绕主角旋转，碰到敌人造成伤害 */
@@ -226,6 +230,10 @@ export interface TechniqueLevel {
   biluo?: { damagePerStack: number; consumeStacks: number; thresholdStacks: number; radius: number; aoeStacks: number; intervalMs: number };
   /** 千机蚀骨针：敌人毒层达 15 层以上射出紫金毒骨针，直接伤害可暴击并施加毒伤易伤 */
   qianji?: { damage: number; count: number; poisonVulnPct: number; poisonVulnMs: number; thresholdStacks: number; intervalMs: number; targetIntervalMs: number };
+  /** 重钧破阵剑：剑修飞行物射程-30%但宽度翻倍并附带气血伤害；身边有敌人受击或反震时向四周环射6道短距重剑 */
+  chongjun?: { hpRatio: number; swordDamage: number; rangeMul: number; widthMul: number; nearRadius: number; ringSwords: number; ringRange: number; ringKnockback: number; intervalMs: number };
+  /** 剑罡裂天拳：崩山拳挥出时边缘射出3道扇形剑芒；拳罡与剑芒每命中同一精英或首领，下一拳对其伤害提高 */
+  jiangang?: { rayDamage: number; bonusPerStack: number; maxStacks: number; durationMs: number; rayRange: number; rayCount: number };
   /** 攻击功法每层的攻击参数；辅助功法不填 */
   attack?: AttackParams;
   /** 被动属性 */

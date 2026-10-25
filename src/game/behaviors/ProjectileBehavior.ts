@@ -61,7 +61,7 @@ export class ProjectileBehavior implements AttackBehavior {
     for (const a of spreadAngles(angle, p.count, spread)) {
       ctx.projectiles.fire(this.def, px, py, {
         angle: a, speed: p.speed, range: p.range, damage: p.damage, pierce: p.pierce, volley,
-        wave: p.wave, gu: p.gu,
+        wave: p.wave, gu: p.gu, hitRadius: p.hitRadius, scaleY: p.scaleY,
         bounces: x.bounces, bounceDamageMul: x.bounceDamageMul, bounceRange: x.bounceRange, returnDamageMul: x.returnDamageMul,
       });
     }

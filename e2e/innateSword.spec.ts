@@ -175,7 +175,7 @@ test('本命神通生命周期：震波和剑域生效后重开，区域与圆�
   });
   await expect.poll(() => page.evaluate(() => {
     const s = window.__GAME__!.scene.getScene('GameScene') as import('../src/scenes/GameScene').GameScene;
-    return { count: s.effects.ids.length, main: s.build.main,
+    return { count: s.effects.ids.filter(id => id.startsWith('innate:')).length, main: s.build.main,
       domains: s.children.list.filter(c => c.name === 'innate:xuanyuan_sword').length,
       bursts: s.children.list.filter(c => c.name === 'innate-bursts').length };
   })).toEqual({ count: 18, main: 'sword', domains: 0, bursts: 0 });

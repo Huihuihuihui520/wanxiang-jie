@@ -33,6 +33,8 @@ export interface Projectile {
   returned: boolean;
   volley?: VolleyBudget;
   wave?: MissileParams['wave'];
+  hitRadius: number;
+  scaleY: number;
 }
 
 export interface FireOptions {
@@ -47,6 +49,10 @@ export interface FireOptions {
   /** 功法本身伤害（未计算属性加成，结算由 CombatContext 负责） */
   damage: number;
   pierce: number;
+  /** 命中半径（默认 10） */
+  hitRadius?: number;
+  /** 垂直于飞行方向的缩放比例（默认 1） */
+  scaleY?: number;
   /** 命中数用完后的弹射次数、每次的伤害倍率与搜索半径（连锁、连珠） */
   bounces?: number;
   bounceDamageMul?: number;
@@ -74,6 +80,7 @@ export class ProjectileManager {
       this.items.push({
         sprite, x: 0, y: 0, vx: 0, vy: 0, travelled: 0, range: 0, damage: 0, pierceLeft: 0,
         source: null, hit: new Set(), alive: false, bouncesLeft: 0, bounceMul: 1, bounceRange: 0, returnMul: 0, returned: false,
+        hitRadius: HIT_RADIUS, scaleY: 1,
       });
     }
   }
@@ -103,7 +110,9 @@ export class ProjectileManager {
     p.returnMul = o.returnDamageMul ?? 0;
     p.returned = false;
     p.hit.clear();
-    p.sprite.setTexture(missileTexture(source.school)).setScale(1).setPosition(x, y).setRotation(o.angle).setTint(source.color)
+    p.hitRadius = o.hitRadius ?? HIT_RADIUS;
+    p.scaleY = o.scaleY ?? 1;
+    p.sprite.setTexture(missileTexture(source.school)).setScale(1, p.scaleY).setPosition(x, y).setRotation(o.angle).setTint(source.color)
       .setVisible(true).setActive(true);
     if (o.wave) p.sprite.setDisplaySize(24, o.wave.width);
     if (o.gu) p.sprite.setScale(0.7);
@@ -170,10 +179,11 @@ export class ProjectileManager {
   }
 
   private checkHits(p: Projectile, ctx: CombatContext): void {
-    ctx.enemies.grid.queryRadius(p.x, p.y, HIT_RADIUS + 32, this.candidates);
+    const hitRadius = p.hitRadius ?? HIT_RADIUS;
+    ctx.enemies.grid.queryRadius(p.x, p.y, hitRadius + 32, this.candidates);
     for (const e of this.candidates) {
       if (!ctx.enemies.isAlive(e) || p.hit.has(e.id)) continue;
-      const r = e.radius + HIT_RADIUS;
+      const r = e.radius + hitRadius;
       const dx = e.x - p.x;
       const dy = e.y - p.y;
       if (dx * dx + dy * dy > r * r) continue;
@@ -250,6 +260,8 @@ export class ProjectileManager {
     p.volley = undefined;
     p.wave = undefined;
     p.gu = undefined;
+    p.hitRadius = HIT_RADIUS;
+    p.scaleY = 1;
     p.sprite.setVisible(false).setActive(false);
   }
 

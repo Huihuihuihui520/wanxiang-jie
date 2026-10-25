@@ -115,8 +115,28 @@ export const BILUO_POISON_SWORD: TechniqueDef = {
   })),
 };
 
+export const CHONGJUN_POZHEN_SWORD: TechniqueDef = {
+  id: 'chongjun_pozhen_sword', name: '《重钧破阵剑》', school: 'sword', role: 'link', tags: ['passive'], source: 'direct',
+  desc: '剑修飞行物射程-30%但宽度翻倍并附带气血伤害；身边有敌人受击或反震时向四周环射6道短距重剑', color: 0xc67c26,
+  link: { main: 'sword', sub: 'body' },
+  levels: layers((i) => ({
+    chongjun: {
+      hpRatio: at([0.06, 0.07, 0.08, 0.09, 0.10], i),
+      swordDamage: at([14, 20, 28, 38, 50], i),
+      rangeMul: 0.7,
+      widthMul: 2,
+      nearRadius: 130,
+      ringSwords: 6,
+      ringRange: 150,
+      ringKnockback: 25,
+      intervalMs: 600,
+    },
+  })),
+};
+
 export const SWORD_TECHNIQUES: readonly TechniqueDef[] = [
   TAIBAI_SWORD_ART, YOULONG_SWORD_GUARD, YUEHUA_SLASH, LIEKONG_SWORD_QI,
   MINGJING_SWORD_HEART, DUANSHUI_FLOW, JIANGANG_GUARD,
   LUOXING_SWORD_ARRAY, WUYING_SOUL_SWORD, BILUO_POISON_SWORD,
+  CHONGJUN_POZHEN_SWORD,
 ];
