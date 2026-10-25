@@ -57,4 +57,32 @@ describe('v4 攻击参数', () => {
     const r = effectiveAttack(F.BODY_AUX1, 1, { nascent: false, spirits: [F.SP_ENLARGE] })!;
     expect(r.params).toMatchObject({ kind: 'sweep', range: 200, cooldownMs: 1500 });
   });
+
+  it('联动功法（重钧破阵剑）：改变剑修飞行物射程、判定宽度并复制 wave 对象，设置 extraHpDamagePct', () => {
+    const waveAttack = {
+      kind: 'projectile' as const,
+      damage: 10,
+      cooldownMs: 1000,
+      count: 1,
+      pierce: 0,
+      speed: 300,
+      range: 200,
+      spreadRad: 0,
+      wave: { width: 40, burstDamage: 20, burstRadius: 50, maxActive: 3 },
+    };
+    const waveProj = {
+      ...F.SWORD_CORE,
+      levels: [{ attack: waveAttack }],
+    };
+    const r = effectiveAttack(waveProj, 1, {
+      nascent: false,
+      spirits: [],
+      link: { chongjun: { rangeMul: 0.7, widthMul: 2, hpRatio: 0.06 } },
+    })!;
+    expect(r.params).toMatchObject({ range: 140, hitRadius: 20, scaleY: 2 });
+    expect(r.extras.extraHpDamagePct).toBe(0.06);
+    expect('wave' in r.params && (r.params as { wave?: { width: number } }).wave?.width).toBe(80);
+    // 验证原功法数据的 wave 未被就地修改
+    expect(waveAttack.wave.width).toBe(40);
+  });
 });

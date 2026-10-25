@@ -115,7 +115,26 @@ export const JIANGANG_LIETIAN_FIST: TechniqueDef = {
   })),
 };
 
+export const FUGU_HUAXUE_PALM: TechniqueDef = {
+  id: 'fugu_huaxue_palm', name: '《腐骨化血掌》', school: 'body', role: 'link', tags: ['passive'], source: 'trigger',
+  desc: '体修范围与反震功法命中时叠毒；拳罡击退敌人在滑行路径上留下毒液带；站在毒液带或周围有染毒敌人每秒回复气血', color: 0x7cb342,
+  link: { main: 'body', sub: 'poison' },
+  levels: layers((i) => ({
+    poison: { stacks: at([2, 3, 3, 4, 5], i) },
+    fuguPalm: {
+      poisonStacks: at([2, 3, 3, 4, 5], i),
+      trailDamage: at([8, 12, 16, 22, 30], i),
+      trailDurationMs: 2500,
+      trailTickMs: 500,
+      trailRadius: 35,
+      maxTrailsPerWave: 4,
+      healPerSec: at([1.0, 1.5, 2.0, 2.5, 3.5], i),
+      healRadius: 180,
+    },
+  })),
+};
+
 export const BODY_TECHNIQUES: readonly TechniqueDef[] = [
   BENGSHAN_FIST, HANDI_STOMP, JINGJI_ARMOR, JINZHONG_SHIELD, LIEDI_GALE, BUMIE_BODY, ZHENYU_AWE,
-  XUANFENG_HAMMER, HONGLU_BLOOD_AURA, JIANGANG_LIETIAN_FIST,
+  XUANFENG_HAMMER, HONGLU_BLOOD_AURA, JIANGANG_LIETIAN_FIST, FUGU_HUAXUE_PALM,
 ];
