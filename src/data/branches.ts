@@ -1,4 +1,5 @@
 import type { BranchDef, School } from './types';
+import { LIMITS } from '../config/limits';
 
 // 金丹进阶分支（docs/techniques-v4.md 1.3、2.3、3.3 节，已确认）
 // 每个主修 4 个通用分支 + 1 个专精分支；参数见 BRANCH_PARAMS，已接入运行时的见 ACTIVE_BRANCH_IDS
@@ -59,7 +60,18 @@ export const BRANCH_PARAMS = {
     intervalMs: 600, stacks: 3, nascentStacks: 5, range: 100, nascentRange: 135, maxTargets: 3,
     ringDamage: 20, ringRadius: 70, ringIntervalMs: 1000, nascentRingIntervalMs: 600, ringPerSec: 8,
   },
+  poison_detonate: { intervalMs: 2500, range: 220, threshold: 8, nascentThreshold: 6,
+    consumeRatio: 0.5, nascentEliteRatio: 0.25, damagePerStack: 12, nascentDamagePerStack: 18,
+    radius: 60, slowPct: 0.3, slowMs: 1000 },
+  poison_corpse: { radius: 90, damagePerStack: 10, spreadStacks: 4, fullMs: 2000, bossIntervalMs: 2500 },
+  poison_confluence: { overflowThreshold: 5, overflowDamagePerStack: 4, overflowRadius: 60, spreadStacks: 3,
+    organsIntervalMs: 1500, organsDamagePerStack: 8, bossSlowPct: 0.25 },
+  poison_trail: { radius: 40, lifetimeMs: 6000, maxSegments: LIMITS.maxPoisonTrails,
+    moveSpeedPct: 0.15, damageReductionPct: 0.25, healPerSec: 2, growthPerSec: 5,
+    loopAgeMs: 2000, closeDistance: 50, mudMs: 3000, mudIntervalMs: 2000, mudDamage: 35, mudStacks: 6 },
 } as const;
 
 /** 已接入运行时的分支：金丹面板只给出这些（其余随内容任务接入） */
-export const ACTIVE_BRANCH_IDS: readonly string[] = ['sword_chain', 'sword_execute', 'body_aftershock', 'poison_contagion'];
+export const ACTIVE_BRANCH_IDS: readonly string[] = [
+  'sword_chain', 'sword_execute', 'body_aftershock', 'poison_contagion', 'poison_detonate', 'poison_trail', 'poison_corpse', 'poison_confluence',
+];
