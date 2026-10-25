@@ -66,7 +66,7 @@ test('碧落凝毒剑：剑修飞行物命中叠毒；命中10层以上消耗5�
     const e3HpBefore = e3.hp;
     const e4HpBefore = e4.hp;
 
-    // 命中 e2，触发引爆：e2 叠 2 层（12），消耗 5 层（留 7 层），5 * 10 = 50 伤害
+    // 命中 e2，触发引爆：e2 先叠 2 层（12），消耗 5 层（留 7 层），5 * 10 = 50 伤害
     scene.combat.hitEnemy(e2, 10, swordSource);
     const e2StacksAfter = e2.poison.stacks;
     const e3DamageTaken = e3HpBefore - e3.hp;
@@ -101,8 +101,8 @@ test('碧落凝毒剑：剑修飞行物命中叠毒；命中10层以上消耗5�
   expect(result.e1Stacks).toBe(2);
   // e2 原有 10 层，叠 2 层变 12 层，消耗 5 层引爆，剩余 7 层
   expect(result.e2StacksAfter).toBe(7);
-  // e3 受到引爆触发伤害（5 * 10 = 50）
-  expect(result.e3DamageTaken).toBeCloseTo(50);
+  // e3 受到引爆触发伤害（5 * 10 = 50，受剑系法宝 10% 与剑修路线 20% 增幅：50 * 1.1 * 1.2 = 66）
+  expect(result.e3DamageTaken).toBeCloseTo(66);
   // e3 叠 2 层毒
   expect(result.e3Stacks).toBe(2);
   // e4 距离 150px 在引爆半径 70 之外，不受伤害
@@ -110,7 +110,7 @@ test('碧落凝毒剑：剑修飞行物命中叠毒；命中10层以上消耗5�
   // 600ms 门闸内不重复引爆
   expect(result.e3SecondDamage).toBe(0);
   // 600ms 门闸过后重新引爆
-  expect(result.e3ThirdDamage).toBeCloseTo(50);
+  expect(result.e3ThirdDamage).toBeCloseTo(66);
   expect(errors).toEqual([]);
 });
 
@@ -188,8 +188,9 @@ test('千机蚀骨针：敌人毒层达到或刷新到15层射出紫金毒骨针
     scene.effects.update(16);
     const hitCountInCooldown = hits.length;
 
-    // 3. 过 400ms 后更新，同时有普通怪和精英怪，优先射向精英怪
+    // 3. 过 400ms 后，刷新精英怪毒层时间（测试“刷新到 15 层以上”触发且优先锁定精英怪）
     scene.elapsedMs += 401;
+    elite.poison.ms = 4500;
     scene.effects.update(16);
     for (let i = 0; i < 30; i++) {
       grid();
@@ -218,7 +219,7 @@ test('千机蚀骨针：敌人毒层达到或刷新到15层射出紫金毒骨针
   expect(result.firstHitVuln).toBeCloseTo(0.20);
   // 400ms 冷却内不发射
   expect(result.hitCountInCooldown).toBe(result.firstHitCount);
-  // 冷却过后优先锁定精英怪
+  // 冷却过后刷新毒层优先锁定精英怪
   expect(result.secondHitTarget).toBe(result.eliteId);
   expect(errors).toEqual([]);
 });
