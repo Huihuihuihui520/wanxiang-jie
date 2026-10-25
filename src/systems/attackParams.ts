@@ -6,6 +6,10 @@ import type { AttackParams, SpiritDefV4, TechniqueDef, TechniqueTag, ZoneParams 
 
 /** 参数之外、运行时才生效的效果（由攻击行为与投射物读取） */
 export interface AttackExtras {
+  poisonTrail?: { nascent: boolean };
+  stamp?: Extract<SpiritDefV4['rule'], { kind: 'stamp' }>;
+  chain?: Extract<SpiritDefV4['rule'], { kind: 'chain' }>;
+  pull?: Extract<SpiritDefV4['rule'], { kind: 'pull' }>;
   zhoutian?: { lifetimeMs: number; cooldownMs: number; zoneRadius?: number; searchRange: number; requiresTarget: boolean };
   flash?: { holdMs: number };
   swordChainNascent?: boolean;
@@ -89,6 +93,7 @@ function footprint(p: AttackParams): number {
 
 function applyForm(p: AttackParams, tags: TechniqueTag[], spirit: SpiritDefV4, x: AttackExtras): { p: AttackParams; tags: TechniqueTag[] } {
   const rule = spirit.rule;
+  if (rule.kind === 'stamp' && (p.kind === 'sweep' || p.kind === 'pulse')) { x.stamp = { ...rule }; return { p, tags }; }
   if (rule.kind === 'toOrbit' && (p.kind === 'projectile' || p.kind === 'zone')) {
     x.zhoutian = { lifetimeMs: rule.lifetimeMs ?? 4000, cooldownMs: p.cooldownMs,
       zoneRadius: p.kind === 'zone' ? p.radius : undefined,
@@ -120,6 +125,10 @@ function applyModifier(p: AttackParams, x: AttackExtras, spirit: SpiritDefV4): A
   switch (rule.kind) {
     case 'swarm': if (p.kind === 'zone') x.swarm = rule; return p;
     case 'dew': if (p.kind === 'zone' || p.kind === 'sweep' || p.kind === 'pulse') x.dew = rule; return p;
+    case 'stamp':
+      return p;
+    case 'chain': if (p.kind === 'orbit' || p.kind === 'zone') x.chain = rule; return p;
+    case 'pull': if (p.kind === 'sweep' || p.kind === 'pulse' || p.kind === 'zone') x.pull = rule; return p;
     case 'split':
       if (p.kind === 'projectile' || p.kind === 'orbit') return {
         ...p, count: p.count + rule.countAdd, damage: p.damage * rule.damageMul,
@@ -129,6 +138,7 @@ function applyModifier(p: AttackParams, x: AttackExtras, spirit: SpiritDefV4): A
       if (p.kind === 'sweep') { x.doubleSwing = true; return { ...p, damage: p.damage * rule.damageMul }; }
       return p;
     case 'enlarge':
+      if (x.stamp) x.stamp = { ...x.stamp, size: x.stamp.size * rule.areaMul };
       switch (p.kind) {
         case 'sweep': return { ...p, range: p.range * rule.areaMul, cooldownMs: p.cooldownMs * rule.cooldownMul };
         case 'pulse':
@@ -173,6 +183,11 @@ function applyBranch(p: AttackParams, x: AttackExtras, branch: string, nascent: 
   if (branch === 'body_fullforce' && p.kind === 'sweep') x.bodyFullforce = { baseRange: p.range };
   if (branch === 'body_bloodsurge') x.bodyBloodsurge = true;
   if (branch === 'poison_contagion' && p.kind === 'zone') x.contagion = { nascent };
+  if (branch === 'poison_trail' && p.kind === 'zone' && p.trail) {
+    const b = BRANCH_PARAMS.poison_trail;
+    x.poisonTrail = { nascent };
+    return { ...p, trail: { ...p.trail, radius: b.radius, lifetimeMs: b.lifetimeMs, maxActive: b.maxSegments } };
+  }
   if (branch === 'sword_chain') {
     const b = BRANCH_PARAMS.sword_chain;
     x.bounces += nascent ? b.nascentBounces : b.bounces;

@@ -1,6 +1,16 @@
 // 性能上限集中定义（见 docs/design.md 第 12 节），初值需在中端安卓机实测后调整
 
 export const LIMITS = {
+  /** 毒修分支单波/同时存在/每秒触发上限 */
+  maxPoisonDetonations: 15,
+  maxPoisonMudPits: 3,
+  maxPoisonOverflowsPerSec: 8,
+  /** 怒目死亡冲击波全场每秒上限 */
+  maxAweBurstsPerSec: 5,
+  /** 锁龙每功法节点/线段；归元跨功法每帧唯一吸引目标 */
+  maxChainNodes: 5,
+  maxChainLines: 5,
+  maxPullTargetsPerFrame: 30,
   /** 周天：跨功法共享的旋转实体数量 */
   maxZhoutianEntities: 6,
   /** 噬魂母云跨功法共享；凝露毒珠/待结束记录容量 */

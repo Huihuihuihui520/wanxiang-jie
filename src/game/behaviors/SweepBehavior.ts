@@ -15,6 +15,9 @@ import type { Enemy } from '../EnemyManager';
 import { zonePoolOf, type Zone, type ZonePool } from '../ZonePool';
 import type { AttackBehavior } from './AttackBehavior';
 import { poisonAreaEnds } from '../effects/spirits/dewHooks';
+import { inStamp, stampCorners } from '../../systems/bodySpirits';
+import { beforeAweArea } from '../effects/spirits/aweHooks';
+import { pullArea } from './Pull';
 
 const RETARGET_MS = 100;
 const DOUBLE_SWING_RAD = Math.PI / 4;
@@ -27,6 +30,7 @@ const BELT_SLOW = { slowPct: AFTERSHOCK.slowPct, slowMs: 400 } as const;
 
 /** 一次挥击的扇形范围（余震按原扇形再判定） */
 interface Strike {
+  stampSize?: number;
   x: number;
   y: number;
   angles: number[];
@@ -98,7 +102,8 @@ export class SweepBehavior implements AttackBehavior {
     if (this.timerMs > 0) return;
     const p = this.params;
     const { x, y } = ctx.player;
-    const range = this.extras.bodyFullforce ? Math.max(p.range, BRANCH_PARAMS.body_fullforce.range * p.range / this.extras.bodyFullforce.baseRange)
+    const range = this.extras.stamp ? Math.hypot(this.extras.stamp.size, this.extras.stamp.size / 2)
+      : this.extras.bodyFullforce ? Math.max(p.range, BRANCH_PARAMS.body_fullforce.range * p.range / this.extras.bodyFullforce.baseRange)
       : this.extras.bodyBloodsurge ? p.range * BRANCH_PARAMS.body_bloodsurge.rangeMul : p.range;
     const padding = ctx.enemies.active.reduce((max, enemy) => Math.max(max, enemy.radius), 0);
     ctx.enemies.grid.queryRadius(x, y, range + padding, this.nearby);
@@ -109,10 +114,11 @@ export class SweepBehavior implements AttackBehavior {
     }
     const base = Math.atan2(target.y - y, target.x - x);
     const strike = prepareBodyStrike(ctx, p, this.def, x, y, base);
-    if ((target.x - x) ** 2 + (target.y - y) ** 2 > strike.params.range ** 2) {
+    if (!this.extras.stamp && (target.x - x) ** 2 + (target.y - y) ** 2 > strike.params.range ** 2) {
       this.timerMs = RETARGET_MS;
       return;
     }
+    beforeAweArea(ctx, strike.source);
     this.swing(strike, ctx);
     this.timerMs = strike.params.cooldownMs;
     ctx.events.emit('cast', { source: strike.source, x, y, angle: base });
@@ -124,11 +130,11 @@ export class SweepBehavior implements AttackBehavior {
       this.combos.sort((a, b) => a.atMs - b.atMs);
     }
     if (this.extras.aftershock) {
-      const full = attackBase(p.damage, this.def.school, this.def.hpDamagePct, ctx.stats);
+      const full = attackBase(p.damage, this.def.school, this.def.hpDamagePct, ctx.stats) * (this.extras.stamp?.damageMul ?? 1);
       const angles = this.extras.doubleSwing ? [base - DOUBLE_SWING_RAD / 2, base + DOUBLE_SWING_RAD / 2] : [base];
       for (const step of aftershockSteps(!!this.extras.aftershockNascent)) {
         if (this.shocks.length >= LIMITS.maxDelayedHits) break;
-        this.shocks.push({ x, y, angles, range: range * step.rangeMul, arcRad: p.arcRad,
+        this.shocks.push({ x, y, angles, range: range * step.rangeMul, arcRad: p.arcRad, stampSize: this.extras.stamp ? this.extras.stamp.size * step.rangeMul : undefined,
           atMs: ctx.nowMs + step.delayMs, damage: full * step.damageMul });
       }
       this.shocks.sort((a, b) => a.atMs - b.atMs);
@@ -144,7 +150,8 @@ export class SweepBehavior implements AttackBehavior {
 
   private swing(strike: BodyStrike, ctx: CombatContext): void {
     const { params: p, source, x, y, angle: base, power } = strike;
-    const range = p.range;
+    const stamp = this.extras.stamp;
+    const range = stamp ? Math.hypot(stamp.size, stamp.size / 2) : p.range;
     ctx.enemies.grid.queryRadius(x, y, range + ctx.enemies.maxRadius, this.nearby);
     // 分光：左右各挥一次（夹角 45°）；同一敌人每次出手只吃一刀
     const angles = this.extras.doubleSwing ? [base - DOUBLE_SWING_RAD / 2, base + DOUBLE_SWING_RAD / 2] : [base];
@@ -153,11 +160,15 @@ export class SweepBehavior implements AttackBehavior {
     for (const angle of angles) {
       for (const enemy of this.nearby) {
         if (this.struck.has(enemy.id) || !ctx.enemies.isAlive(enemy)) continue;
-        if (!inSector(x, y, angle, p.arcRad, range, enemy.x, enemy.y, enemy.radius)) continue;
+        if (!(stamp ? inStamp(x, y, angle, stamp.size, enemy.x, enemy.y, enemy.radius)
+          : inSector(x, y, angle, p.arcRad, range, enemy.x, enemy.y, enemy.radius))) continue;
         this.struck.add(enemy.id);
         const dx = enemy.x - x || Math.cos(angle);
         const dy = enemy.y - y || Math.sin(angle);
         ctx.hitEnemy(enemy, p.damage, source);
+        if (stamp && ctx.enemies.isAlive(enemy) && ctx.passGate(enemy.id, `${source.id}:stamp`, stamp.intervalMs))
+          applyDebuff(enemy.debuffs, { rootMs: stamp.rootMs }, rankOf(enemy.def));
+        if (this.extras.pull && ctx.enemies.isAlive(enemy)) { pullArea(ctx, source, enemy, this.extras.pull); continue; }
         if (!ctx.enemies.isAlive(enemy) || p.knockback <= 0) continue;
         if (rankOf(enemy.def) === 'boss') {
           // 首领不吃击退，改为短暂减速
@@ -171,6 +182,7 @@ export class SweepBehavior implements AttackBehavior {
     }
     this.graphics.clear().setPosition(x, y).setAlpha(0.35).setVisible(true);
     for (const angle of angles) {
+      if (stamp) { this.graphics.fillStyle(this.def.color).fillPoints(stampCorners(angle, stamp.size), true); continue; }
       this.graphics.fillStyle(this.def.color).beginPath().moveTo(0, 0);
       this.graphics.arc(0, 0, range, angle - p.arcRad / 2, angle + p.arcRad / 2);
       this.graphics.closePath().fillPath();
@@ -195,6 +207,7 @@ export class SweepBehavior implements AttackBehavior {
       Object.assign(zone, { x: shock.x, y: shock.y, radius: shock.range, expiresAt: now + AFTERSHOCK.slowZoneMs, nextTickAt: now, school: 'body' });
       const g = zone.graphics.clear().setPosition(shock.x, shock.y).setVisible(true).setScale(1);
       for (const angle of shock.angles) {
+        if (shock.stampSize) { g.fillStyle(0x8d6e63, 0.3).fillPoints(stampCorners(angle, shock.stampSize), true); continue; }
         g.fillStyle(0x8d6e63, 0.3).beginPath().moveTo(0, 0);
         g.arc(0, 0, shock.range, angle - shock.arcRad / 2, angle + shock.arcRad / 2).closePath().fillPath();
       }
@@ -216,7 +229,8 @@ export class SweepBehavior implements AttackBehavior {
     ctx.enemies.grid.queryRadius(strike.x, strike.y, strike.range + ctx.enemies.maxRadius, this.contacts);
     for (const enemy of this.contacts) {
       if (!ctx.enemies.isAlive(enemy)) continue;
-      const inside = strike.angles.some((a) => inSector(strike.x, strike.y, a, strike.arcRad, strike.range, enemy.x, enemy.y, enemy.radius));
+      const inside = strike.angles.some((a) => strike.stampSize ? inStamp(strike.x, strike.y, a, strike.stampSize, enemy.x, enemy.y, enemy.radius)
+        : inSector(strike.x, strike.y, a, strike.arcRad, strike.range, enemy.x, enemy.y, enemy.radius));
       if (inside) fn(enemy);
     }
   }

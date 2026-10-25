@@ -20,11 +20,11 @@ export function createBehavior(scene: Phaser.Scene, source: AttackSource, params
       return new ProjectileBehavior(source, params, extras);
     case 'orbit':
       if (extras.zhoutian) return new TemporaryOrbitBehavior(scene, source, params, extras);
-      return new OrbitBehavior(scene, source, params);
+      return new OrbitBehavior(scene, source, params, extras);
     case 'sweep':
       return new SweepBehavior(scene, source, params, extras);
     case 'pulse':
-      return new PulseBehavior(scene, source, params);
+      return new PulseBehavior(scene, source, params, extras);
     case 'zone':
       return new ZoneBehavior(scene, source, params, extras);
     case 'aura':
