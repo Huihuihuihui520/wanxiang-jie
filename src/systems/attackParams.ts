@@ -28,6 +28,8 @@ export interface AttackExtras {
   aftershockNascent?: boolean;
   /** 连击段数由 nascent 决定；每段倍率、暴击及易伤由分支效果处理。 */
   bodyCombo?: { nascent: boolean };
+  /** 满劲需要在出拳前决定范围；只有本拳副本可以改写。 */
+  bodyFullforce?: boolean;
   /** 金丹·传染：区域内的染毒敌人传毒；null 表示无，nascent 为元婴强化 */
   contagion: { nascent: boolean } | null;
 }
@@ -137,6 +139,7 @@ function applyBranch(p: AttackParams, x: AttackExtras, branch: string, nascent: 
     x.bodyCombo = { nascent };
     return { ...p, cooldownMs: p.cooldownMs * BRANCH_PARAMS.body_combo.cooldownMul };
   }
+  if (branch === 'body_fullforce') x.bodyFullforce = true;
   if (branch === 'poison_contagion' && p.kind === 'zone') x.contagion = { nascent };
   if (branch === 'sword_chain') {
     const b = BRANCH_PARAMS.sword_chain;

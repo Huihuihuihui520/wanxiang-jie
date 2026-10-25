@@ -3,6 +3,9 @@
 export const LIMITS = {
   /** 连击对单个敌人的体修易伤层数 */
   maxBodyComboStacks: 5,
+  /** 满劲的拳劲与同时存在的熔岩焦土 */
+  maxFistPower: 100,
+  maxScorchedEarth: 2,
   /** 本命神通共用的短时圆环显示；满时只替换最旧显示，不丢伤害 */
   maxInnateBursts: 4,
   /** 剑域同一效果最多一个持续区域 */

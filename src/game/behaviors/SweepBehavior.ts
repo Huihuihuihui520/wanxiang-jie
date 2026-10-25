@@ -97,7 +97,7 @@ export class SweepBehavior implements AttackBehavior {
     if (this.timerMs > 0) return;
     const p = this.params;
     const { x, y } = ctx.player;
-    const range = p.range;
+    const range = this.extras.bodyFullforce ? Math.max(p.range, BRANCH_PARAMS.body_fullforce.range) : p.range;
     const padding = ctx.enemies.active.reduce((max, enemy) => Math.max(max, enemy.radius), 0);
     ctx.enemies.grid.queryRadius(x, y, range + padding, this.nearby);
     const target = findNearest(x, y, this.nearby.filter((enemy) => ctx.enemies.isAlive(enemy)), range);

@@ -59,6 +59,10 @@ export const BRANCH_PARAMS = {
   /** 连击：段间 120ms 为表现初值；每段独立命中，整套共享一次核心出手。 */
   body_combo: { cooldownMul: 0.75, damageMul: 0.65, stageDelayMs: 120,
     vulnerabilityPerStack: 0.08, maxStacks: LIMITS.maxBodyComboStacks, durationMs: 4000, quakeDamage: 120, quakeIntervalMs: 2000 },
+  /** 满劲：攒劲、碎星拳、焦土与元婴金刚不坏。 */
+  body_fullforce: { powerPerSec: 25, powerOnHurt: 15, intervalMs: 2000, refund: 35,
+    damageMul: 2.6, range: 240, arcRad: Math.PI, groundMs: 3000, groundTickMs: 500,
+    groundDamage: 25, guardMs: 2000, contactDamage: 40, contactKnockback: 45 },
   /**
    * 传染：区域内的染毒敌人每 intervalMs 把 stacks 层毒传给 range 内毒层更少的最多 maxTargets 名敌人；
    * 满层敌人每 ringIntervalMs 散发一次毒环（ringDamage 毒伤）。全场每秒次数上限见 limits.ts 与 ringPerSec
@@ -71,5 +75,5 @@ export const BRANCH_PARAMS = {
 
 /** 已接入运行时的分支：金丹面板只给出这些（其余随内容任务接入） */
 export const ACTIVE_BRANCH_IDS: readonly string[] = [
-  'sword_chain', 'sword_execute', 'body_counter', 'body_aftershock', 'body_combo', 'poison_contagion',
+  'sword_chain', 'sword_execute', 'body_counter', 'body_aftershock', 'body_combo', 'body_fullforce', 'poison_contagion',
 ];
