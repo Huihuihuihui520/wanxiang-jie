@@ -1,5 +1,6 @@
 import type { EffectFactory } from './RunEffect';
 import { ninglu } from './spirits/ninglu';
+import { bodySpirits } from './spirits/body_spirits';
 import { bodyCounter } from './branches/body_counter';
 import { bodyCombo } from './branches/body_combo';
 import { bodyFullforce } from './branches/body_fullforce';
@@ -42,6 +43,7 @@ import { swordFollow } from './branches/sword_follow';
 // 只在这里登记，不在 GameScene 里接线
 export const EFFECT_FACTORIES: readonly EffectFactory[] = [
   ninglu,
+  bodySpirits,
   bodyCounter, bodyCombo, bodyFullforce, bodyBloodsurge,
   fengRui,
   liuyunSword, baihongSword, taixuSword, zidianSword, xuanyuanSword,

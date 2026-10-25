@@ -7,6 +7,7 @@ import type { AttackParams, SpiritDefV4, TechniqueDef, TechniqueTag, ZoneParams 
 /** 参数之外、运行时才生效的效果（由攻击行为与投射物读取） */
 export interface AttackExtras {
   poisonTrail?: { nascent: boolean };
+  stamp?: Extract<SpiritDefV4['rule'], { kind: 'stamp' }>;
   zhoutian?: { lifetimeMs: number; cooldownMs: number; zoneRadius?: number; searchRange: number; requiresTarget: boolean };
   flash?: { holdMs: number };
   swordChainNascent?: boolean;
@@ -90,6 +91,7 @@ function footprint(p: AttackParams): number {
 
 function applyForm(p: AttackParams, tags: TechniqueTag[], spirit: SpiritDefV4, x: AttackExtras): { p: AttackParams; tags: TechniqueTag[] } {
   const rule = spirit.rule;
+  if (rule.kind === 'stamp' && (p.kind === 'sweep' || p.kind === 'pulse')) { x.stamp = { ...rule }; return { p, tags }; }
   if (rule.kind === 'toOrbit' && (p.kind === 'projectile' || p.kind === 'zone')) {
     x.zhoutian = { lifetimeMs: rule.lifetimeMs ?? 4000, cooldownMs: p.cooldownMs,
       zoneRadius: p.kind === 'zone' ? p.radius : undefined,
@@ -121,6 +123,8 @@ function applyModifier(p: AttackParams, x: AttackExtras, spirit: SpiritDefV4): A
   switch (rule.kind) {
     case 'swarm': if (p.kind === 'zone') x.swarm = rule; return p;
     case 'dew': if (p.kind === 'zone' || p.kind === 'sweep' || p.kind === 'pulse') x.dew = rule; return p;
+    case 'stamp':
+      return p;
     case 'split':
       if (p.kind === 'projectile' || p.kind === 'orbit') return {
         ...p, count: p.count + rule.countAdd, damage: p.damage * rule.damageMul,
@@ -130,6 +134,7 @@ function applyModifier(p: AttackParams, x: AttackExtras, spirit: SpiritDefV4): A
       if (p.kind === 'sweep') { x.doubleSwing = true; return { ...p, damage: p.damage * rule.damageMul }; }
       return p;
     case 'enlarge':
+      if (x.stamp) x.stamp = { ...x.stamp, size: x.stamp.size * rule.areaMul };
       switch (p.kind) {
         case 'sweep': return { ...p, range: p.range * rule.areaMul, cooldownMs: p.cooldownMs * rule.cooldownMul };
         case 'pulse':

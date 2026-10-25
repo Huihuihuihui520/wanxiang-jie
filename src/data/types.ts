@@ -289,8 +289,8 @@ export type SpiritRule =
   | { kind: 'counter'; intervalMs: number; cooldownMul: number }
   | { kind: 'returning'; damageMul: number }
   | { kind: 'flash'; pierceAdd: number; cooldownMul: number; holdMs: number; speedMul: number }
-  | { kind: 'stamp'; damageMul: number; rootMs: number }
-  | { kind: 'awe'; stunMs: number; burstDamage: number }
+  | { kind: 'stamp'; damageMul: number; rootMs: number; size: number; intervalMs: number }
+  | { kind: 'awe'; stunMs: number; burstDamage: number; radius: number; burstRadius: number; intervalMs: number }
   | { kind: 'swarm'; speed: number; radiusMul: number; frequencyMul: number }
   | { kind: 'dew'; lifetimeMs: number; stacks: number; refreshRadius: number; radius: number }
   | { kind: 'chain'; damageMul: number }

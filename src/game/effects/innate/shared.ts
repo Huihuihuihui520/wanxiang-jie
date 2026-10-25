@@ -8,6 +8,7 @@ import type { Vec2 } from '../../../systems/vec';
 import type { AttackSource } from '../../CombatContext';
 import type { Enemy } from '../../EnemyManager';
 import type { EffectContext, EffectHost, RunEffect } from '../RunEffect';
+import { beforeAweCounter } from '../spirits/aweHooks';
 
 interface Running {
   sync?(ctx: EffectContext): void;
@@ -37,6 +38,7 @@ export function innateSource(id: string, school: School, source: AttackSource['s
 
 /** 战斗中敌人池本身有限；快照防止结算死亡交换 active 下标而漏判。 */
 export function blast(host: EffectHost, center: Vec2, radius: number, damage: number, source: AttackSource): void {
+  beforeAweCounter(host.combat, source);
   for (const enemy of [...host.combat.enemies.active]) {
     if (host.combat.enemies.isAlive(enemy) && inCircle(center.x, center.y, radius, enemy.x, enemy.y, enemy.radius)) {
       host.combat.hitEnemy(enemy, damage, source);
