@@ -121,7 +121,9 @@ export class MapObjectiveSystem {
       if (result.reward) {
         // 先移除，确保同帧多个击杀也只发一次奖励。
         this.remove(objective);
-        this.host.openChest();
+        // RunFlow监听场景事件，保留原有Host接口，不要求GameScene增加奖励转发。
+        if (this.scene.events.listenerCount('vault-spirit-chest') > 0) this.scene.events.emit('vault-spirit-chest');
+        else this.host.openChest();
         continue;
       }
       this.updateLabel(objective, nowMs);

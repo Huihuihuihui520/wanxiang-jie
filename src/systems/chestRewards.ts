@@ -32,8 +32,10 @@ export function listChestOffers(build: Build, catalog: BuildCatalog): { offer: C
 }
 
 /** 按权重不放回地抽取；没有任何法宝或器灵可给时返回空数组（调用方改发普通三选一） */
-export function rollChestOffers(build: Build, catalog: BuildCatalog, rng: Rng, count: number = CHEST_V4.offers): ChestOffer[] {
-  const pool = listChestOffers(build, catalog);
+export function rollChestOffers(build: Build, catalog: BuildCatalog, rng: Rng, count: number = CHEST_V4.offers, spiritsOnly = false): ChestOffer[] {
+  const all = listChestOffers(build, catalog);
+  const spirits = all.filter(c => c.offer.kind === 'spirit');
+  const pool = spiritsOnly && spirits.length ? spirits : all;
   const picked: ChestOffer[] = [];
   while (picked.length < count && pool.length > 0) {
     const total = pool.reduce((sum, c) => sum + c.weight, 0);

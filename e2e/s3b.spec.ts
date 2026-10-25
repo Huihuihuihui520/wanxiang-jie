@@ -217,10 +217,10 @@ test('进入金丹弹出分支面板，选择后写入构筑', async ({ page }) 
   expect(panel?.[0]).toBe('金丹 · 选择核心功法分支');
   expect(panel).toContain('连锁');
   expect(panel).toContain('斩首');
-  // 两张卡片：纵坐标 580、780（见 InsightPanel 的居中规则）
+  // 五张卡片：纵坐标 280、480、680、880、1080；仍选择第二项“斩首”。
   const box = (await page.locator('#game canvas').boundingBox())!;
   await expect.poll(async () => {
-    await page.mouse.click(box.x + box.width / 2, box.y + box.height * (780 / 1280));
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height * (480 / 1280));
     return (await readState(page)).build.branch;
   }).toBe('sword_execute');
   expect(errors).toEqual([]);

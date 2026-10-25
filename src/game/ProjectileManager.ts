@@ -9,8 +9,14 @@ import type { Enemy } from './EnemyManager';
 import { missileTexture, TEX } from './textures';
 import { WaveBursts } from './WaveBursts';
 import { GuController, type GuState } from './GuController';
+import { beginSwordReturn, updateSwordReturn, type SwordReturn } from './effects/branches/sword_chain';
+import { swordBounceCount } from '../systems/swordBranches';
+import { rankOf } from '../systems/debuffs';
 
 export interface Projectile {
+  flashHoldMs?: number;
+  chainReturnMs?: number;
+  swordReturn?: SwordReturn;
   gu?: GuState;
   sprite: Phaser.GameObjects.Image;
   x: number;
@@ -38,6 +44,8 @@ export interface Projectile {
 }
 
 export interface FireOptions {
+  flashHoldMs?: number;
+  chainReturnMs?: number;
   gu?: GuParams;
   wave?: MissileParams['wave'];
   volley?: VolleyBudget;
@@ -71,8 +79,10 @@ export class ProjectileManager {
   private readonly processing: Projectile[] = [];
   private readonly bursts: WaveBursts;
   private readonly guController: GuController;
+  private readonly flashGraphics: Phaser.GameObjects.Graphics;
 
   constructor(scene: Phaser.Scene, capacity: number) {
+    this.flashGraphics = scene.add.graphics().setDepth(22);
     this.bursts = new WaveBursts(scene);
     this.guController = new GuController(this.items, (p) => this.release(p), (x, y, radius, color) => this.bursts.add(x, y, radius, color));
     for (let i = 0; i < capacity; i++) {
@@ -92,6 +102,7 @@ export class ProjectileManager {
     const p = this.items.find((s) => !s.alive);
     if (!p) return false;
     p.alive = true;
+    p.flashHoldMs = o.flashHoldMs;
     p.source = source;
     p.volley = o.volley;
     p.wave = o.wave;
@@ -104,7 +115,9 @@ export class ProjectileManager {
     p.range = o.range;
     p.damage = o.damage;
     p.pierceLeft = o.pierce;
-    p.bouncesLeft = o.bounces ?? 0;
+    p.bouncesLeft = swordBounceCount(o.bounces ?? 0);
+    p.chainReturnMs = o.chainReturnMs;
+    p.swordReturn = undefined;
     p.bounceMul = o.bounceDamageMul ?? 1;
     p.bounceRange = o.bounceRange ?? 150;
     p.returnMul = o.returnDamageMul ?? 0;
@@ -120,11 +133,14 @@ export class ProjectileManager {
   }
 
   update(dtSec: number, ctx: CombatContext): void {
+    this.flashGraphics.clear();
     this.bursts.update(dtSec * 1000);
     this.processing.length = 0;
     for (const p of this.items) if (p.alive) this.processing.push(p);
     for (const p of this.processing) {
       if (!p.alive) continue;
+      if (p.flashHoldMs !== undefined) { this.updateFlash(p, dtSec * 1000, ctx); continue; }
+      if (updateSwordReturn(p, ctx, dtSec, (item) => this.release(item))) continue;
       if (p.gu) { this.guController.update(p, dtSec * 1000, ctx); continue; }
       if (p.wave) { this.updateWave(p, dtSec, ctx); continue; }
       const mx = p.vx * dtSec;
@@ -135,12 +151,40 @@ export class ProjectileManager {
       if (p.travelled >= p.range) {
         // 毒囊飞到尽头也会落地爆开
         if (p.source?.landRadius) this.land(p, ctx);
-        if (!this.turnBack(p, ctx)) this.release(p);
+        if (!beginSwordReturn(p, ctx) && !this.turnBack(p, ctx)) this.release(p);
         continue;
       }
       p.sprite.setPosition(p.x, p.y);
       this.checkHits(p, ctx);
     }
+  }
+
+  /** 悬停后一次结算完整线段，按沿线距离消耗穿透预算，避免敌人数组顺序决定命中。 */
+  private updateFlash(p: Projectile, dtMs: number, ctx: CombatContext): void {
+    if (p.flashHoldMs! > 0) {
+      p.x = ctx.player.x; p.y = ctx.player.y;
+      p.sprite.setPosition(p.x, p.y);
+      p.flashHoldMs = Math.max(0, p.flashHoldMs! - dtMs);
+      if (p.flashHoldMs > 0) return;
+    }
+    const ax = p.x, ay = p.y, speed = Math.hypot(p.vx, p.vy);
+    const ux = speed > 0 ? p.vx / speed : 1, uy = speed > 0 ? p.vy / speed : 0;
+    const bx = ax + ux * p.range, by = ay + uy * p.range;
+    const targets = ctx.enemies.active.filter(e => ctx.enemies.isAlive(e) && !p.hit.has(e.id)
+      && onSegment(ax, ay, bx, by, p.hitRadius, e.x, e.y, e.radius))
+      .sort((a, b) => ((a.x - ax) * ux + (a.y - ay) * uy) - ((b.x - ax) * ux + (b.y - ay) * uy));
+    this.flashGraphics.lineStyle(5, p.source!.color, 0.9).lineBetween(ax, ay, bx, by);
+    for (const enemy of targets) {
+      if (!ctx.enemies.isAlive(enemy)) continue;
+      p.hit.add(enemy.id); p.x = enemy.x; p.y = enemy.y;
+      if (!p.volley || admitVolleyHit(p.volley, enemy.id)) ctx.hitEnemy(enemy, p.damage, p.source!);
+      if (--p.pierceLeft < 0) {
+        if (!this.bounce(p, ctx) && !this.turnBack(p, ctx)) this.release(p);
+        return;
+      }
+    }
+    p.x = bx; p.y = by; p.travelled = p.range;
+    if (!this.turnBack(p, ctx)) this.release(p);
   }
 
   private updateWave(p: Projectile, dtSec: number, ctx: CombatContext): void {
@@ -195,9 +239,10 @@ export class ProjectileManager {
         return;
       }
       if (!p.volley || admitVolleyHit(p.volley, e.id)) ctx.hitEnemy(e, p.damage, p.source!);
+      if (p.chainReturnMs && rankOf(e.def) !== 'normal') p.swordReturn = { target: e, generation: e.generation, firstHitAtMs: ctx.nowMs };
       p.pierceLeft -= 1;
       if (p.pierceLeft < 0) {
-        if (!this.bounce(p, ctx) && !this.turnBack(p, ctx)) this.release(p);
+        if (!this.bounce(p, ctx) && !beginSwordReturn(p, ctx) && !this.turnBack(p, ctx)) this.release(p);
         return;
       }
     }
@@ -256,10 +301,13 @@ export class ProjectileManager {
 
   private release(p: Projectile): void {
     p.alive = false;
+    p.flashHoldMs = undefined;
     p.source = null;
     p.volley = undefined;
     p.wave = undefined;
     p.gu = undefined;
+    p.chainReturnMs = undefined;
+    p.swordReturn = undefined;
     p.hitRadius = HIT_RADIUS;
     p.scaleY = 1;
     p.sprite.setVisible(false).setActive(false);

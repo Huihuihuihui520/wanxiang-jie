@@ -43,24 +43,32 @@ export function createPlaceholderTextures(scene: Phaser.Scene): void {
   }
 
   // 飞剑朝右绘制，发射时按飞行方向旋转
-  g.fillStyle(0xbff7c8).fillRect(0, 3, 26, 4);
-  g.fillStyle(0x7ee0a0).fillTriangle(26, 0, 34, 5, 26, 10);
-  g.generateTexture(TEX.sword, 34, 10);
-  g.clear();
+  if (!has(TEX.sword)) {
+    g.fillStyle(0xbff7c8).fillRect(0, 3, 26, 4);
+    g.fillStyle(0x7ee0a0).fillTriangle(26, 0, 34, 5, 26, 10);
+    g.generateTexture(TEX.sword, 34, 10);
+    g.clear();
+  }
 
   // 剑修：细长菱形（长宽比约 5:1），朝右绘制
-  g.fillStyle(0xffffff).fillPoints([{ x: 0, y: 4 }, { x: 14, y: 0 }, { x: 40, y: 4 }, { x: 14, y: 8 }], true);
-  g.generateTexture(TEX.missileSword, 40, 8);
-  g.clear();
+  if (!has(TEX.missileSword)) {
+    g.fillStyle(0xffffff).fillPoints([{ x: 0, y: 4 }, { x: 14, y: 0 }, { x: 40, y: 4 }, { x: 14, y: 8 }], true);
+    g.generateTexture(TEX.missileSword, 40, 8);
+    g.clear();
+  }
   // 体修：厚重月牙
-  g.fillStyle(0xffffff).slice(4, 16, 16, -Math.PI / 2, Math.PI / 2, false).fillPath();
-  g.generateTexture(TEX.missileBody, 24, 32);
-  g.clear();
+  if (!has(TEX.missileBody)) {
+    g.fillStyle(0xffffff).slice(4, 16, 16, -Math.PI / 2, Math.PI / 2, false).fillPath();
+    g.generateTexture(TEX.missileBody, 24, 32);
+    g.clear();
+  }
   // 毒修：带尾迹的圆点
-  g.fillStyle(0xffffff, 0.5).fillCircle(6, 8, 5);
-  g.fillStyle(0xffffff).fillCircle(14, 8, 7);
-  g.generateTexture(TEX.missilePoison, 22, 16);
-  g.clear();
+  if (!has(TEX.missilePoison)) {
+    g.fillStyle(0xffffff, 0.5).fillCircle(6, 8, 5);
+    g.fillStyle(0xffffff).fillCircle(14, 8, 7);
+    g.generateTexture(TEX.missilePoison, 22, 16);
+    g.clear();
+  }
 
   // 地面网格，便于看出移动
   if (!has(TEX.ground)) {
