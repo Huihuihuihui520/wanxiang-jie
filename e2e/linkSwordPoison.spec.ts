@@ -12,6 +12,8 @@ test('碧落凝毒剑：剑修飞行物命中叠毒；命中10层以上消耗5�
     scene.scene.pause();
     scene.debugKillAll();
     scene.stats.critChance = 0;
+    // 独立测试功法自身叠毒，屏蔽副修直接命中附带的 1 层副修毒
+    scene.stats.subPoison = null;
     scene.elapsedMs = 1000;
 
     scene.debugSetBuild({
@@ -23,6 +25,7 @@ test('碧落凝毒剑：剑修飞行物命中叠毒；命中10层以上消耗5�
         { id: 'biluo_poison_sword', level: 1 },
       ],
     });
+    scene.stats.subPoison = null;
 
     const grid = () => {
       scene.enemies.grid.clear();
@@ -63,7 +66,7 @@ test('碧落凝毒剑：剑修飞行物命中叠毒；命中10层以上消耗5�
     const e3HpBefore = e3.hp;
     const e4HpBefore = e4.hp;
 
-    // 命中 e2，触发引爆：e2 先叠 2 层（12），消耗 5 层（留 7 层），5 * 10 = 50 伤害
+    // 命中 e2，触发引爆：e2 叠 2 层（12），消耗 5 层（留 7 层），5 * 10 = 50 伤害
     scene.combat.hitEnemy(e2, 10, swordSource);
     const e2StacksAfter = e2.poison.stacks;
     const e3DamageTaken = e3HpBefore - e3.hp;
@@ -76,7 +79,7 @@ test('碧落凝毒剑：剑修飞行物命中叠毒；命中10层以上消耗5�
     scene.combat.hitEnemy(e2, 10, swordSource);
     const e3SecondDamage = e3HpSecond - e3.hp;
 
-    // 4. 0.6 秒过后（+600ms），门闸解开，应可再次引爆
+    // 4. 0.6 秒过后（+601ms），门闸解开，应可再次引爆
     scene.elapsedMs += 601;
     e2.poison.stacks = 10;
     const e3HpThird = e3.hp;
@@ -136,7 +139,7 @@ test('千机蚀骨针：敌人毒层达到或刷新到15层射出紫金毒骨针
       for (const e of scene.enemies.active) scene.enemies.grid.insert(e);
     };
 
-    // 生成一个普通怪和一只精英怪
+    // 生成一个普通怪和一只精英怪，初始毒层为 0
     scene.enemies.spawn(scene.enemies.defaultDef, scene.player.x + 100, scene.player.y, 10000);
     const normal = scene.enemies.active.at(-1)!;
     normal.hp = 10000;
@@ -149,6 +152,9 @@ test('千机蚀骨针：敌人毒层达到或刷新到15层射出紫金毒骨针
     elite.maxHp = 10000;
     elite.poison.stacks = 0;
     grid();
+
+    // 初始同步一次让 effect 记录初值
+    scene.effects.update(16);
 
     const hits: { targetId: number; damage: number; poisonVulnPct: number }[] = [];
     scene.runEvents.on('hit', (e) => {

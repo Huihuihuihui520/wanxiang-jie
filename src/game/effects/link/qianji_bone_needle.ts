@@ -11,6 +11,7 @@ export function qianjiBoneNeedle(host: EffectHost): RunEffect {
   let level = 1;
   let readyAtMs = 0;
   const lastMs = new Map<Enemy, number>();
+  const lastStacks = new Map<Enemy, number>();
 
   function fireNeedles(target: Enemy, qianji: { damage: number; count: number; poisonVulnPct: number; poisonVulnMs: number }) {
     const angle = Math.atan2(target.y - host.combat.player.y, target.x - host.combat.player.x);
@@ -79,7 +80,11 @@ export function qianjiBoneNeedle(host: EffectHost): RunEffect {
   const offHit = host.runEvents.on('hit', ({ enemy }) => {
     if (!active || !host.combat.enemies.isAlive(enemy)) return;
     const threshold = currentCtx?.catalog.techniques.qianji_bone_needle?.levels[level - 1]?.qianji?.thresholdStacks ?? 15;
-    if (enemy.poison.stacks >= threshold) tryTrigger(enemy);
+    if (enemy.poison.stacks >= threshold) {
+      tryTrigger(enemy);
+      lastStacks.set(enemy, enemy.poison.stacks);
+      lastMs.set(enemy, enemy.poison.ms);
+    }
   });
 
   return {
@@ -89,26 +94,35 @@ export function qianjiBoneNeedle(host: EffectHost): RunEffect {
       const owned = ctx.build.techniques.find((t) => t.id === 'qianji_bone_needle');
       active = owned !== undefined;
       level = owned?.level ?? 1;
-      if (!active) lastMs.clear();
+      if (!active) {
+        lastMs.clear();
+        lastStacks.clear();
+      }
     },
     update() {
       if (!active) return;
       const threshold = currentCtx?.catalog.techniques.qianji_bone_needle?.levels[level - 1]?.qianji?.thresholdStacks ?? 15;
       for (const e of host.combat.enemies.active) {
-        if (!host.combat.enemies.isAlive(e) || e.poison.stacks < threshold) {
+        if (!host.combat.enemies.isAlive(e)) {
           lastMs.delete(e);
+          lastStacks.delete(e);
           continue;
         }
-        const prev = lastMs.get(e);
-        if (prev !== undefined && e.poison.ms > prev) {
+        const prevStacks = lastStacks.get(e) ?? 0;
+        const prevMs = lastMs.get(e) ?? 0;
+        const reached = prevStacks < threshold && e.poison.stacks >= threshold;
+        const refreshed = prevStacks >= threshold && e.poison.ms > prevMs;
+        if (reached || refreshed) {
           tryTrigger(e);
         }
+        lastStacks.set(e, e.poison.stacks);
         lastMs.set(e, e.poison.ms);
       }
     },
     destroy() {
       offHit();
       lastMs.clear();
+      lastStacks.clear();
     },
   };
 }
