@@ -1,8 +1,23 @@
 import { expect, test } from '@playwright/test';
+import type { AttackSource } from '../src/game/CombatContext';
 import type { GameScene } from '../src/scenes/GameScene';
 import { collectErrors, openGame, reportFailures } from './helpers';
 
 reportFailures();
+
+interface SlotWithParams {
+  source: AttackSource;
+  behavior: {
+    params: { range: number; hitRadius?: number; scaleY?: number };
+  };
+}
+
+interface ProjectileItem {
+  alive: boolean;
+  source: AttackSource | null;
+  range?: number;
+  damage?: number;
+}
 
 test('重钧破阵剑：剑修飞行物射程-30%、宽度翻倍附带气血伤害；身边有敌人时受击或反震四周环射6道短距重剑', async ({ page }) => {
   const errors = collectErrors(page);
@@ -29,9 +44,12 @@ test('重钧破阵剑：剑修飞行物射程-30%、宽度翻倍附带气血伤�
       for (const e of scene.enemies.active) scene.enemies.grid.insert(e);
     };
 
+    const techSystem = scene.techniques as unknown as { slots: Map<string, SlotWithParams> };
+    const projSystem = scene.projectiles as unknown as { items: ProjectileItem[] };
+
     // 1. 验证太白剑诀参数受重钧破阵剑修正（射程 420 * 0.7 = 294，宽度翻倍 hitRadius: 20, scaleY: 2，附加气血比例 0.06）
-    const slot = (scene.techniques as any)['slots'].get('taibai_sword_art')!;
-    const params = (slot.behavior as any)['params'];
+    const slot = techSystem.slots.get('taibai_sword_art')!;
+    const params = slot.behavior.params;
     const source = slot.source;
 
     const modifiedRange = params.range;
@@ -41,7 +59,7 @@ test('重钧破阵剑：剑修飞行物射程-30%、宽度翻倍附带气血伤�
 
     // 2. 身边 130px 无敌人时受到伤害：不发射环射重剑
     scene.damagePlayer(10, true);
-    const countWithoutNear = (scene.projectiles as any)['items'].filter((p: any) => p.alive && p.source?.id === 'chongjun_heavy_sword').length;
+    const countWithoutNear = projSystem.items.filter((p) => p.alive && p.source?.id === 'chongjun_heavy_sword').length;
 
     // 3. 身边 80px 有敌人时受到伤害：向四周环射 6 道短距重剑
     scene.enemies.spawn(scene.enemies.defaultDef, scene.player.x + 80, scene.player.y, 10000);
@@ -53,7 +71,7 @@ test('重钧破阵剑：剑修飞行物射程-30%、宽度翻倍附带气血伤�
     // 推进 600ms 避开上一轮冷却
     scene.elapsedMs += 700;
     scene.damagePlayer(10, true);
-    const ringSwordsFired = (scene.projectiles as any)['items'].filter((p: any) => p.alive && p.source?.id === 'chongjun_heavy_sword').length;
+    const ringSwordsFired = projSystem.items.filter((p) => p.alive && p.source?.id === 'chongjun_heavy_sword').length;
 
     // 推进投射物命中敌人
     const prevEnemyX = nearEnemy.x;
@@ -66,7 +84,7 @@ test('重钧破阵剑：剑修飞行物射程-30%、宽度翻倍附带气血伤�
 
     // 4. 0.6 秒门闸内再次受击：不重复环射
     scene.damagePlayer(10, true);
-    const secondRingFired = (scene.projectiles as any)['items'].filter((p: any) => p.alive && p.source?.id === 'chongjun_heavy_sword').length;
+    const secondRingFired = projSystem.items.filter((p) => p.alive && p.source?.id === 'chongjun_heavy_sword').length;
 
     // 5. 门闸过后触发反震（source: 'counter'）：再次环射 6 道重剑
     scene.elapsedMs += 700;
@@ -79,7 +97,7 @@ test('重钧破阵剑：剑修飞行物射程-30%、宽度翻倍附带气血伤�
       poisonStacks: 0,
       poisonSource: 0,
     });
-    const counterRingFired = (scene.projectiles as any)['items'].filter((p: any) => p.alive && p.source?.id === 'chongjun_heavy_sword').length;
+    const counterRingFired = projSystem.items.filter((p) => p.alive && p.source?.id === 'chongjun_heavy_sword').length;
 
     return {
       modifiedRange,
@@ -133,17 +151,20 @@ test('剑罡裂天拳：崩山拳挥出射出3道扇形剑芒；命中精英首�
       for (const e of scene.enemies.active) scene.enemies.grid.insert(e);
     };
 
+    const techSystem = scene.techniques as unknown as { slots: Map<string, SlotWithParams> };
+    const projSystem = scene.projectiles as unknown as { items: ProjectileItem[]; release: (p: ProjectileItem) => void };
+
     // 1. 崩山拳挥出时（cast 事件），边缘射出 3 道扇形剑芒（射程 240，伤害 12）
-    const bengshanSource = (scene.techniques as any)['slots'].get('bengshan_fist')!.source;
+    const bengshanSource = techSystem.slots.get('bengshan_fist')!.source;
     scene.runEvents.emit('cast', { source: bengshanSource, x: scene.player.x, y: scene.player.y, angle: 0 });
 
-    const raysFired = (scene.projectiles as any)['items'].filter((p: any) => p.alive && p.source?.id === 'jiangang_lietian_ray');
+    const raysFired = projSystem.items.filter((p) => p.alive && p.source?.id === 'jiangang_lietian_ray');
     const rayCount = raysFired.length;
     const rayRange = raysFired[0]?.range;
     const rayDamage = raysFired[0]?.damage;
 
     // 清理生成的投射物以便后续测试
-    for (const p of raysFired) (scene.projectiles as any)['release'](p);
+    for (const p of raysFired) projSystem.release(p);
 
     // 2. 生成精英怪和普通怪测试印记叠加
     scene.enemies.spawn({ ...scene.enemies.defaultDef, rank: 'elite' }, scene.player.x + 80, scene.player.y, 10000);
