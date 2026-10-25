@@ -74,7 +74,32 @@ export const JIANGANG_GUARD: TechniqueDef = {
   } })),
 };
 
+export const LUOXING_SWORD_ARRAY: TechniqueDef = {
+  id: 'luoxing_sword_array', name: '《落星剑阵》', school: 'sword', role: 'aux', tags: ['zone'], source: 'direct',
+  desc: '在敌群处降下剑阵，每 0.5 秒切割阵内敌人', color: 0x00e5ff,
+  levels: layers((i) => ({
+    attack: {
+      kind: 'zone', damage: at([7, 10, 14, 19, 25], i), cooldownMs: at([4500, 4200, 4000, 3800, 3500], i),
+      lifetimeMs: at([3000, 3000, 3500, 3500, 4000], i), radius: at([80, 90, 100, 110, 125], i),
+      tickMs: 500, placement: 'densest', searchRadius: 300, maxActive: 2,
+    },
+  })),
+};
+
+export const WUYING_SOUL_SWORD: TechniqueDef = {
+  id: 'wuying_soul_sword', name: '《无影追魂剑》', school: 'sword', role: 'aux', tags: ['missile'], source: 'direct',
+  desc: '锁定气血最高的精英或首领，从空中刺下细剑', color: 0xe0f7fa,
+  levels: layers((i) => ({
+    attack: {
+      kind: 'projectile', damage: at([22, 32, 45, 62, 85], i), cooldownMs: at([2600, 2400, 2200, 2000, 1800], i),
+      count: at([1, 1, 1, 2, 2], i), pierce: 0, speed: 1400, range: 450, spreadRad: 0,
+      targeting: 'highestHpElite', landRadius: 24,
+    },
+  })),
+};
+
 export const SWORD_TECHNIQUES: readonly TechniqueDef[] = [
   TAIBAI_SWORD_ART, YOULONG_SWORD_GUARD, YUEHUA_SLASH, LIEKONG_SWORD_QI,
   MINGJING_SWORD_HEART, DUANSHUI_FLOW, JIANGANG_GUARD,
+  LUOXING_SWORD_ARRAY, WUYING_SOUL_SWORD,
 ];
