@@ -284,11 +284,11 @@ export type SpiritRule =
   | { kind: 'split'; countAdd: number; damageMul: number }
   | { kind: 'enlarge'; areaMul: number; cooldownMul: number }
   | { kind: 'toZone'; lifetimeMs: number; tickMs: number; damageMul: number }
-  | { kind: 'toOrbit'; radius: number; angularSpeed: number; hitIntervalMs: number }
+  | { kind: 'toOrbit'; radius: number; angularSpeed: number; hitIntervalMs: number; lifetimeMs?: number }
   | { kind: 'bounce'; bounces: number; damageMul: number }
   | { kind: 'counter'; intervalMs: number; cooldownMul: number }
   | { kind: 'returning'; damageMul: number }
-  | { kind: 'flash'; pierceAdd: number; cooldownMul: number }
+  | { kind: 'flash'; pierceAdd: number; cooldownMul: number; holdMs: number; speedMul: number }
   | { kind: 'stamp'; damageMul: number; rootMs: number }
   | { kind: 'awe'; stunMs: number; burstDamage: number }
   | { kind: 'swarm'; speed: number }

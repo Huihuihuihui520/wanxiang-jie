@@ -1,6 +1,8 @@
 // 性能上限集中定义（见 docs/design.md 第 12 节），初值需在中端安卓机实测后调整
 
 export const LIMITS = {
+  /** 周天：跨功法共享的旋转实体数量 */
+  maxZhoutianEntities: 6,
   /** 连击对单个敌人的体修易伤层数 */
   maxBodyComboStacks: 5,
   /** 满劲的拳劲与同时存在的熔岩焦土 */

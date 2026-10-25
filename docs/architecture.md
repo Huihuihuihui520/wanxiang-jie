@@ -43,6 +43,10 @@
 2. 参数类规则在 `attackParams.ts` 的 `applyForm` / `applyModifier` 中实现；运行时规则（弹射、重放等）写入 `AttackExtras`，再由行为读取。
 3. 规则接入运行时后，把 id 加入 `ACTIVE_SPIRIT_IDS`，否则不会进入卡池。
 
+- #95 第一部分：周天保留原功法出手冷却，经 `AttackExtras.zhoutian` 转入 `TemporaryOrbitBehavior`；每次生成的飞剑或区域按真实局内时间存在4秒，同场景跨功法共用6实体上限，超额回收最旧实体。区域仍占 `ZonePool` 的60容量，原生环绕行为保持独立。移除或关场释放自身实体。
+- 惊鸿经主要形态传入350ms悬停，速度参数乘3、穿透+2、冷却乘1.2；仍由 `ProjectileManager` 分配实体，悬停期间跟随玩家，结束后以当前玩家位置、出手时方向做完整射程的瞬发线段，按沿线距离依序消耗穿透。连珠仍在参数最终阶段覆盖命中数；弹射/折返沿用共用入口，后续线段不重复悬停。单个Graphics绘制当帧闪线，不新增无界持续对象。
+- 护宝阵移除目标后派发场景事件 `vault-spirit-chest`；`RunFlow`监听并进入 `openSpiritChest`，场景SHUTDOWN退订，不需要修改GameScene已有Host转发。宝箱队列保留每个奖励的器灵限定标记，延期及重抽均保留；无器灵可选时退回原普通宝箱逻辑。`MapObjectiveSystem`无监听器的独立宿主仍使用既有openChest回调。
+
 ### 现有攻击方式
 | `kind` | 行为 | 说明 |
 |---|---|---|
