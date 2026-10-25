@@ -5,6 +5,13 @@ export const LIMITS = {
   maxPoisonDetonations: 15,
   maxPoisonMudPits: 3,
   maxPoisonOverflowsPerSec: 8,
+  /** 连击对单个敌人的体修易伤层数 */
+  maxBodyComboStacks: 5,
+  /** 满劲的拳劲与同时存在的熔岩焦土 */
+  maxFistPower: 100,
+  maxScorchedEarth: 2,
+  /** 血涌单拳所有目标合计的回复申请上限，仍须走全局回复预算 */
+  maxBloodsurgeHealPerPunch: 4,
   /** 本命神通共用的短时圆环显示；满时只替换最旧显示，不丢伤害 */
   maxInnateBursts: 4,
   /** 剑域同一效果最多一个持续区域 */
