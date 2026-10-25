@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import type { AttackSource } from '../src/game/CombatContext';
 import type { GameScene } from '../src/scenes/GameScene';
+import type { BuildCatalog } from '../src/systems/build';
 import { collectErrors, openGame, reportFailures } from './helpers';
 
 reportFailures();
@@ -9,8 +10,9 @@ interface TechSystemWithSlots {
   slots: Map<string, { source: AttackSource }>;
 }
 
-interface VitalsWithBuffs {
-  timedBuffs?: Map<string, { id: string; damageReductionPct?: number }>;
+interface SceneWithPrivate {
+  catalog: BuildCatalog;
+  vitals: { timedBuffs?: Map<string, { id: string; damageReductionPct?: number }> };
 }
 
 test('腐骨化血掌：体修范围与反震功法命中叠毒；击退敌人留下毒液带；站在毒液带或周围有染毒敌人每秒回血', async ({ page }) => {
@@ -93,21 +95,21 @@ test('腐骨化血掌：体修范围与反震功法命中叠毒；击退敌人�
     // 3. 气血回复：站在毒液带上每秒回复 1.0 点
     scene.player.x = e2.x;
     scene.player.y = e2.y;
-    scene.vitals.hp = 50;
-    const hpBeforeHeal = scene.vitals.hp;
+    scene.hp = 50;
+    const hpBeforeHeal = scene.hp;
 
     scene.elapsedMs += 1000;
     scene.effects.update(1000);
-    const hpAfterHeal = scene.vitals.hp;
+    const hpAfterHeal = scene.hp;
 
     // 清空靶子与毒液带，远离现场
     scene.debugKillAll();
     scene.player.x = 2000;
     scene.player.y = 2000;
-    scene.vitals.hp = 50;
+    scene.hp = 50;
     scene.elapsedMs += 1000;
     scene.effects.update(1000);
-    const hpNoTargetGain = scene.vitals.hp - 50;
+    const hpNoTargetGain = scene.hp - 50;
 
     return {
       stacksAfterFist,
@@ -154,19 +156,20 @@ test('瘟神不坏体：站在任意毒修持续区域内减伤提高；受击�
       for (const e of scene.enemies.active) scene.enemies.grid.insert(e);
     };
 
+    const scenePriv = scene as unknown as SceneWithPrivate;
+
     // 1. 验证站在毒修持续区域内获得 12% 减伤 buff
-    scene.techniques.sync(scene.build, scene.catalog, false);
+    scene.techniques.sync(scene.build, scenePriv.catalog, false);
     scene.techniques.advance(Infinity);
     scene.techniques.update(1, scene.combat);
 
     scene.effects.update(100);
-    const vitals = scene.vitals as unknown as VitalsWithBuffs;
-    const hasBuffInZone = (vitals.timedBuffs?.get('wenshen_buhuai_body')?.damageReductionPct ?? 0) > 0;
+    const hasBuffInZone = (scenePriv.vitals.timedBuffs?.get('wenshen_buhuai_body')?.damageReductionPct ?? 0) > 0;
 
     // 移出毒区后减伤 buff 移除
     scene.player.x += 2000;
     scene.effects.update(100);
-    const hasBuffOutOfZone = vitals.timedBuffs?.has('wenshen_buhuai_body') ?? false;
+    const hasBuffOutOfZone = scenePriv.vitals.timedBuffs?.has('wenshen_buhuai_body') ?? false;
 
     // 2. 验证受击引燃周围 140 像素内的毒雾造成毒爆
     scene.player.x = 0;

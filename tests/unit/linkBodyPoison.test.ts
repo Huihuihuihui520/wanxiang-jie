@@ -62,11 +62,12 @@ describe('联动功法第3批纯规则计算', () => {
 });
 
 describe('联动功法第3批构筑与卡池规则', () => {
-  function makeBuild(main: 'sword' | 'body' | 'poison', sub?: 'sword' | 'body' | 'poison'): Build {
-    let b = createBuild(main);
-    if (sub) {
-      b = setRealm(b, 'zhuji');
-      b = chooseSecond(b, sub);
+  function makeBuild(main: 'sword' | 'body' | 'poison', second?: 'sword' | 'body' | 'poison' | 'specialist'): Build {
+    const core = main === 'sword' ? F.SWORD_CORE.id : main === 'body' ? 'bengshan_fist' : 'wanzhang_poison_art';
+    let b = createBuild(main, core, F.TR_SWORD_FAN.id);
+    b = setRealm(b, 'zhuji');
+    if (second) {
+      b = chooseSecond(b, second, second === 'specialist' ? undefined : F.TR_BODY_FAN.id);
     }
     return b;
   }
