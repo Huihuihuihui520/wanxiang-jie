@@ -13,14 +13,22 @@ test('周天：跨两个功法共享6实体，4秒消失；原生游龙环绕保
     s.enemies.spawn(s.enemies.defaultDef, s.player.x + 200, s.player.y, 100000);
     s.enemies.active[0].hp = 1e9;
     const slots = s.techniques['slots'];
+    let published = 0, radiusValid = true; const ended: string[] = [];
+    s.events.on('temporary-orbit-nodes', (_ctx: unknown, _source: unknown, points: { x: number; y: number }[]) => {
+      published++; radiusValid &&= points.length <= 6 && points.every(p => Math.abs(Math.hypot(p.x - s.player.x, p.y - s.player.y) - 110) < 1e-6);
+    });
+    s.events.on('temporary-orbit-ended', (id: string) => ended.push(id));
     const count = () => ['taibai_sword_art', 'liekong_sword_qi'].reduce((n, id) => n + (slots.get(id)!.behavior as unknown as { count: number }).count, 0);
     s.techniques.update(1, s.combat); const first = count();
     for (let i = 0; i < 10; i++) { s.techniques.advance(Infinity); s.techniques.update(1, s.combat); }
     const capped = count(); s.debugKillAll(); s.elapsedMs += 3999; s.techniques.update(1, s.combat); const alive = count();
     s.elapsedMs++; s.techniques.update(1, s.combat);
-    return { first, capped, alive, expired: count(), native: slots.get('youlong_sword_guard')!.kind };
+    const expired = count(), native = slots.get('youlong_sword_guard')!.kind;
+    s.debugSetBuild({ ...s.build, treasures: { main: { id: 'liuyun_sword', spirits: [] } } });
+    return { first, capped, alive, expired, native, published, radiusValid, ended };
   });
-  expect(r).toEqual({ first: 6, capped: 6, alive: 6, expired: 0, native: 'orbit' }); expect(errors).toEqual([]);
+  expect(r).toMatchObject({ first: 6, capped: 6, alive: 6, expired: 0, native: 'orbit', radiusValid: true });
+  expect(r.published).toBeGreaterThan(0); expect(r.ended.sort()).toEqual(['liekong_sword_qi', 'taibai_sword_art']); expect(errors).toEqual([]);
 });
 
 test('周天持续区域：旋转毒云伤害、共用ZonePool、4秒回收且移除恢复原形态', async ({ page }) => {
