@@ -9,13 +9,8 @@ export class EffectSystem {
     this.effects = EFFECT_FACTORIES.map((create) => create(host));
   }
 
-  /** 当前本命神通效果 id（e2e 读取） */
+  /** 全部效果 id（e2e 读取） */
   get ids(): string[] {
-    return this.effects.filter((e) => e.id.startsWith('innate:')).map((e) => e.id);
-  }
-
-  /** 全部效果 id */
-  get allIds(): string[] {
     return this.effects.map((e) => e.id);
   }
 

@@ -11,7 +11,6 @@ test('碧落凝毒剑：剑修飞行物命中叠毒；命中10层以上消耗5�
     const scene = window.__GAME__!.scene.getScene('GameScene') as GameScene;
     scene.scene.pause();
     scene.debugKillAll();
-    scene.stats.critChance = 0;
     // 独立测试功法自身叠毒，屏蔽副修直接命中附带的 1 层副修毒
     scene.stats.subPoison = null;
     scene.elapsedMs = 1000;
@@ -25,6 +24,7 @@ test('碧落凝毒剑：剑修飞行物命中叠毒；命中10层以上消耗5�
         { id: 'biluo_poison_sword', level: 1 },
       ],
     });
+    scene.stats.critChance = 0;
     scene.stats.subPoison = null;
 
     const grid = () => {
@@ -133,6 +133,7 @@ test('千机蚀骨针：敌人毒层达到或刷新到15层射出紫金毒骨针
         { id: 'qianji_bone_needle', level: 1 },
       ],
     });
+    scene.stats.critChance = 0;
 
     const grid = () => {
       scene.enemies.grid.clear();

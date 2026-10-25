@@ -53,3 +53,39 @@ export function selectQianjiTarget<T extends QianjiCandidate>(candidates: readon
     })[0] ?? null
   );
 }
+
+/** 重钧破阵剑：飞行物射程计算（默认 -30%） */
+export function calculateChongjunRange(range: number, rangeMul = 0.7): number {
+  return Math.round(range * rangeMul);
+}
+
+/** 重钧破阵剑：飞行物判定宽度/半径翻倍 */
+export function calculateChongjunHitRadius(baseRadius = 10, widthMul = 2): number {
+  return baseRadius * widthMul;
+}
+
+/** 重钧破阵剑：附加气血伤害计算 */
+export function calculateChongjunExtraHpDamage(maxHp: number, hpRatio: number): number {
+  return maxHp * hpRatio;
+}
+
+/** 重钧破阵剑：判断敌人是否处于身边近距离判定范围内（默认 130 像素） */
+export function isChongjunNearEnemy(distSq: number, nearRadius = 130, enemyRadius = 0): boolean {
+  const r = nearRadius + enemyRadius;
+  return distSq <= r * r;
+}
+
+/** 剑罡裂天拳：判断是否为精英或首领目标 */
+export function isJiangangTarget(rank: EnemyRank): boolean {
+  return rank === 'elite' || rank === 'boss';
+}
+
+/** 剑罡裂天拳：累加印记层数（最多 8 层） */
+export function addJiangangStack(currentStacks: number, maxStacks = 8): number {
+  return Math.min(maxStacks, Math.max(0, currentStacks) + 1);
+}
+
+/** 剑罡裂天拳：下一拳对目标的伤害增幅计算 */
+export function calculateJiangangBonus(stacks: number, bonusPerStack: number, maxStacks = 8): number {
+  return Math.min(maxStacks, Math.max(0, stacks)) * bonusPerStack;
+}
