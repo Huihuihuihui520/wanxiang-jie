@@ -89,3 +89,35 @@ export function addJiangangStack(currentStacks: number, maxStacks = 8): number {
 export function calculateJiangangBonus(stacks: number, bonusPerStack: number, maxStacks = 8): number {
   return Math.min(maxStacks, Math.max(0, stacks)) * bonusPerStack;
 }
+
+/** 腐骨化血掌：判断是否为体修范围功法命中或反震命中 */
+export function isFuguPoisonTrigger(
+  source: { school?: string; kind?: string; source?: string; fromTrigger?: boolean },
+  tags?: readonly string[],
+): boolean {
+  if (source.source === 'counter') return true;
+  if (source.school !== 'body' || source.fromTrigger) return false;
+  if (tags && tags.length > 0) return tags.includes('area');
+  return (
+    source.kind === undefined ||
+    source.kind === 'sweep' ||
+    source.kind === 'pulse' ||
+    source.kind === 'aura' ||
+    source.kind === 'zone'
+  );
+}
+
+/** 腐骨化血掌：回复计算，站在毒液带或周围有染毒敌人时返回回复量，否则为 0 */
+export function calculateFuguHeal(healPerSec: number, standingOnTrail: boolean, hasNearbyPoisoned: boolean): number {
+  return standingOnTrail || hasNearbyPoisoned ? healPerSec : 0;
+}
+
+/** 瘟神不坏体：毒爆伤害计算，基础伤害 + 气血上限 × 8% */
+export function calculateWenshenBurstDamage(baseDamage: number, maxHp: number, hpRatio = 0.08): number {
+  return baseDamage + Math.floor(maxHp * hpRatio);
+}
+
+/** 瘟神不坏体：减伤计算，站在毒修持续区域内返回减伤率，否则为 0 */
+export function calculateWenshenDr(damageReductionPct: number, standingInPoisonZone: boolean): number {
+  return standingInPoisonZone ? damageReductionPct : 0;
+}

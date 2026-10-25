@@ -234,6 +234,10 @@ export interface TechniqueLevel {
   chongjun?: { hpRatio: number; swordDamage: number; rangeMul: number; widthMul: number; nearRadius: number; ringSwords: number; ringRange: number; ringKnockback: number; intervalMs: number };
   /** 剑罡裂天拳：崩山拳挥出时边缘射出3道扇形剑芒；拳罡与剑芒每命中同一精英或首领，下一拳对其伤害提高 */
   jiangang?: { rayDamage: number; bonusPerStack: number; maxStacks: number; durationMs: number; rayRange: number; rayCount: number };
+  /** 腐骨化血掌：体修范围与反震功法命中叠毒；拳罡击退敌人留下毒液带；站在毒液带或周围有染毒敌人每秒回血 */
+  fuguPalm?: { poisonStacks: number; trailDamage: number; trailDurationMs: number; trailTickMs: number; trailRadius: number; maxTrailsPerWave: number; healPerSec: number; healRadius: number };
+  /** 瘟神不坏体：站在任意毒修持续区域减伤提高；受击引燃周围毒雾造成基础加气血上限8%毒爆并叠4层 */
+  wenshen?: { damageReductionPct: number; burstDamage: number; hpRatio: number; burstRadius: number; burstPoisonStacks: number; burstIntervalMs: number };
   /** 攻击功法每层的攻击参数；辅助功法不填 */
   attack?: AttackParams;
   /** 被动属性 */

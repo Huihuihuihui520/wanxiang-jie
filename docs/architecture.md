@@ -104,6 +104,7 @@
 - **暴击覆盖** `combat.addCritOverride(fn)`：直接伤害结算前调用，任一返回 true 时本次为真实暴击（“每第 4 拳必暴击”）。
 - **击退** `combat.knockback(enemy, source, dx, dy, distance)`：功法击退的唯一入口（挥击、环绕），先经 `addKnockbackModifier` 修正距离，推开后派发 `knockback` 事件。
 - **限时属性** `host.addTimedBuff({ id, durationMs, moveSpeedPct?, damageReductionPct? })` / `removeTimedBuff(id)`（`src/systems/timedBuffs.ts`）：叠加在 `computeStatsV4` 结果上；移速相加，减伤与常驻减伤按乘法合并，总上限 60%；到期自动移除。
+- **主动耗血** `host.payHp(amount)`：血涌等“代价”扣血，只扣气血、不经护盾、不派发 `hurt`、不触发反震与自动服药，至少保留 1 点气血，返回实际消耗量（规则 `payHpCost` 在 `src/systems/recovery.ts`）。受到伤害仍只走 `damagePlayer`。
 - **金钟罩刷新修正** `host.bodyAux.shieldRefreshBonusMs`：缩短《金钟罩》定时护盾的刷新间隔（下限 2 秒）。
 - `PlayerVitals`（`src/game/PlayerVitals.ts`）：回复上限、护盾、受伤顺序、自动回血丹，从 GameScene 拆出。
 - **效果** `RunEffect`（`src/game/effects/RunEffect.ts`）：一个文件一个效果，构造时订阅事件，`sync` 时判断当前构筑是否生效，`update` 每帧，`destroy` 退订。
@@ -139,6 +140,8 @@
 - 《千机蚀骨针》（qianji_bone_needle，主毒副剑）：监听 hit 与每帧 update；任意敌人毒层达到或刷新到 15 层以上时，在通过 1200ms 目标间隔门闸且距上一轮发射已过 400ms 全局冷却后，从主角背后射出紫金毒骨针刺向目标（优先首领、精英，同级选触发者或更近者）。造成直接伤害（20/28/38/50/65，可暴击），每轮 2/2/3/3/4 枚，并施加 3 秒毒伤易伤（poisonVulnPct: 20/25/30/35/40%）。
 - 《重钧破阵剑》（chongjun_pozhen_sword，主剑副体）：剑修飞行物射程 −30%，宽度翻倍（hitRadius: 20, scaleY: 2），并附带气血上限比例伤害（hpDamagePct: 6/7/8/9/10%）；身边 130 像素内有敌人时，每次受击或触发反震，向四周环射 6 道短距重剑（射程 150，伤害 14/20/28/38/50，带 25px 小幅击退，间隔 0.6 秒）。
 - 《剑罡裂天拳》（jiangang_lietian_fist，主体副剑）：崩山拳挥出（cast 事件）时边缘同时射出 3 道扇形剑芒（射程 240，伤害 12/17/23/31/42，直接伤害可暴击）；拳罡与剑芒每命中同一精英或首领 1 次叠 1 层印记，使下一拳对该目标的伤害提高（每层 +8/10/12/14/16%，最多 8 层，持续 4 秒）。
+- 《腐骨化血掌》（fugu_huaxue_palm，主体副毒）：体修范围与反震功法命中时叠毒（2/3/3/4/5 层）；被拳罡击退的敌人在滑行路径上留下 2.5 秒毒液带（每 0.5 秒毒伤 8/12/16/22/30，每波最多 4 条，计入毒迹上限）；站在毒液带上或周围 180 像素内有染毒敌人时每秒回复气血（1.0/1.5/2.0/2.5/3.5），回复受全局上限约束。
+- 《瘟神不坏体》（wenshen_buhuai_body，主毒副体）：站在自己的任意毒修持续区域内时减伤提高（12/15/18/22/26%，走 host.addTimedBuff，计入减伤上限 60%）；每次受到伤害，引燃周围 140 像素内的毒雾，造成“基础伤害（12/18/25/34/45） + 气血上限 × 8%”的毒爆并叠 4 层（间隔 0.5 秒）。
 
 ## 平衡护栏
 - 能力估算模型 `src/systems/balance.ts`：按参考进度（`src/data/balance.ts`：各时刻的等级、核心层数、法宝品阶）算纯主修核心功法打死普通怪、铁甲魔卫要几击（毒修按瘴气云内的击杀秒数）。不计暴击与辅助功法，是保守的下限估计。

@@ -189,7 +189,7 @@ export class SweepBehavior implements AttackBehavior {
       if (retired) this.pool.release(retired.zone);
       const zone = this.pool.acquire();
       if (!zone) continue;
-      Object.assign(zone, { x: shock.x, y: shock.y, radius: shock.range, expiresAt: now + AFTERSHOCK.slowZoneMs, nextTickAt: now });
+      Object.assign(zone, { x: shock.x, y: shock.y, radius: shock.range, expiresAt: now + AFTERSHOCK.slowZoneMs, nextTickAt: now, school: 'body' });
       const g = zone.graphics.clear().setPosition(shock.x, shock.y).setVisible(true).setScale(1);
       for (const angle of shock.angles) {
         g.fillStyle(0x8d6e63, 0.3).beginPath().moveTo(0, 0);

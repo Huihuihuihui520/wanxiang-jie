@@ -102,7 +102,7 @@ export class ZoneBehavior implements AttackBehavior {
     if (list.length >= max) this.pool.release(list.shift()!);
     const zone = this.pool.acquire();
     if (!zone) return null;
-    Object.assign(zone, { x, y, radius, expiresAt: now + lifetimeMs, nextTickAt: now });
+    Object.assign(zone, { x, y, radius, expiresAt: now + lifetimeMs, nextTickAt: now, school: this.def.school });
     const g = zone.graphics.clear().setPosition(x, y).setVisible(true).setScale(1);
     if (cloud) {
       const points = Array.from({ length: 8 }, (_, i) => ({ x: Math.cos((i * Math.PI) / 4) * radius, y: Math.sin((i * Math.PI) / 4) * radius }));

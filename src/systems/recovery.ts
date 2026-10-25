@@ -36,3 +36,9 @@ export function absorbDamage(shield: number, damage: number): { shield: number; 
   const left = shield - absorbed;
   return { shield: left, damage: damage - absorbed, broke: left === 0 };
 }
+
+/** 主动消耗气血（血涌等代价）：不扣护盾、不算受伤；至少保留 1 点气血，返回实际消耗量 */
+export function payHpCost(hp: number, amount: number): number {
+  if (!Number.isFinite(amount) || amount <= 0) return 0;
+  return Math.max(0, Math.min(amount, hp - 1));
+}

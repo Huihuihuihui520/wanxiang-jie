@@ -1,6 +1,6 @@
 import { PILLS } from '../data/run';
 import { createPills, maybeTakePill, type PillState } from '../systems/pills';
-import { addShield, createRecoveryBudget, grantRecovery, type RecoveryBudget } from '../systems/recovery';
+import { addShield, createRecoveryBudget, grantRecovery, payHpCost, type RecoveryBudget } from '../systems/recovery';
 import type { PlayerStatsV4 } from '../systems/stats';
 import type { RunEvents } from './RunEvents';
 
@@ -43,6 +43,16 @@ export class PlayerVitals {
   /** 增加护盾，不超过气血上限的 25% */
   gainShield(amount: number): void {
     this.host.shield = addShield(this.host.shield, amount, this.host.stats.maxHp);
+  }
+
+  /**
+   * 主动消耗气血（血涌每拳耗血）：不经护盾、不派发 hurt、不触发反震与自动服药；
+   * 至少保留 1 点气血，返回实际消耗量。受到伤害仍只走 damage
+   */
+  pay(amount: number): number {
+    const paid = payHpCost(this.host.hp, amount);
+    this.host.hp -= paid;
+    return paid;
   }
 
   /** 主角扣血的唯一入口；0 伤害不会触发受伤效果 */

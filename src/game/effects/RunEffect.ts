@@ -18,6 +18,8 @@ export interface EffectHost {
   readonly hp: number;
   /** 回复气血：受每秒回复上限约束 */
   healPlayer(amount: number): void;
+  /** 主动消耗气血（血涌等代价）：不扣护盾、不算受伤、不触发服药；至少保留 1 点，返回实际消耗量 */
+  payHp(amount: number): number;
   /** 增加护盾：受护盾总量上限约束 */
   gainShield(amount: number): void;
   /** 限时属性（移速、减伤）：同一 id 刷新持续时间；换装或失效时用 removeTimedBuff 撤销 */
