@@ -1,6 +1,9 @@
 // 性能上限集中定义（见 docs/design.md 第 12 节），初值需在中端安卓机实测后调整
 
 export const LIMITS = {
+  /** 噬魂母云跨功法共享；凝露毒珠/待结束记录容量 */
+  maxMotherClouds: 3,
+  maxPoisonPearls: 6,
   /** 连击对单个敌人的体修易伤层数 */
   maxBodyComboStacks: 5,
   /** 满劲的拳劲与同时存在的熔岩焦土 */

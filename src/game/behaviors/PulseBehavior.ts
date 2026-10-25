@@ -4,6 +4,7 @@ import { inCircle } from '../../systems/geometry';
 import type { AttackSource, CombatContext } from '../CombatContext';
 import type { Enemy } from '../EnemyManager';
 import type { AttackBehavior } from './AttackBehavior';
+import { poisonAreaEnds } from '../effects/spirits/dewHooks';
 
 const FADE_MS = 250;
 
@@ -52,6 +53,7 @@ export class PulseBehavior implements AttackBehavior {
     this.graphics.clear().setPosition(x, y).setScale(0.3).setAlpha(1).setVisible(true);
     this.graphics.lineStyle(3, this.def.color).strokeCircle(0, 0, radius);
     this.fadeMs = FADE_MS;
+    poisonAreaEnds(ctx, this.def, { x, y }, FADE_MS);
     this.timerMs = p.cooldownMs;
     ctx.events.emit('cast', { source: this.def, x, y, angle: 0 });
   }

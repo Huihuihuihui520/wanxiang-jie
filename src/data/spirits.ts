@@ -29,9 +29,9 @@ export const SPIRITS_V4: readonly SpiritDefV4[] = [
   { id: 'numu', name: '怒目', desc: '释放范围功法或反震时，周围普通敌人停顿 0.3 秒；它们死亡时迸发冲击波', compat: ['area', 'passive'], form: false,
     specialistOf: 'body', rule: { kind: 'awe', stunMs: 300, burstDamage: 30 } },
   { id: 'shihun', name: '噬魂', desc: '区域缓慢蠕动向毒层最高的敌人，两团接触时融合为母云', compat: ['zone'], form: true,
-    specialistOf: 'poison', rule: { kind: 'swarm', speed: 75 } },
+    specialistOf: 'poison', rule: { kind: 'swarm', speed: 75, radiusMul: 1.4, frequencyMul: 1.3 } },
   { id: 'ninglu', name: '凝露', desc: '区域或范围功法结束时凝出毒珠，敌人踩中叠 10 层毒', compat: ['zone', 'area'], form: false,
-    specialistOf: 'poison', rule: { kind: 'dew' } },
+    specialistOf: 'poison', rule: { kind: 'dew', lifetimeMs: 5000, stacks: 10, refreshRadius: 150, radius: 10 } },
 ];
 
 export const SPIRITS_BY_ID: Readonly<Record<string, SpiritDefV4>> = Object.fromEntries(SPIRITS_V4.map((s) => [s.id, s]));
@@ -40,4 +40,4 @@ export const SPIRITS_BY_ID: Readonly<Record<string, SpiritDefV4>> = Object.fromE
  * 已接入运行时的器灵：分光、巨阙、阵图、周天只改攻击参数；连珠、归宗用投射物的弹射与折返；逆鳞用受伤重放。
  * 其余器灵的运行时效果随内容任务接入，接入前不进卡池。
  */
-export const ACTIVE_SPIRIT_IDS: readonly string[] = ['fenguang', 'juque', 'zhentu', 'zhoutian', 'lianzhu', 'nilin', 'guizong'];
+export const ACTIVE_SPIRIT_IDS: readonly string[] = ['fenguang', 'juque', 'zhentu', 'zhoutian', 'lianzhu', 'nilin', 'guizong', 'shihun', 'ninglu'];

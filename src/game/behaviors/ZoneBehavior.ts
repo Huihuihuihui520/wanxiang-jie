@@ -13,6 +13,8 @@ import type { AttackSource, CombatContext } from '../CombatContext';
 import type { Enemy } from '../EnemyManager';
 import { zonePoolOf, type Zone, type ZonePool } from '../ZonePool';
 import type { AttackBehavior } from './AttackBehavior';
+import { PoisonSwarm } from './PoisonSwarm';
+import { poisonAreaEnds } from '../effects/spirits/dewHooks';
 
 const RETARGET_MS = 100;
 const DEFAULT_SEARCH = 400;
@@ -36,15 +38,19 @@ export class ZoneBehavior implements AttackBehavior {
   private readonly ringBudget = createBudget();
   /** 满层毒环：触发伤害，不再叠毒 */
   private ring!: AttackSource;
+  private readonly swarm: PoisonSwarm;
+  private lastContext?: CombatContext;
 
   constructor(scene: Phaser.Scene, private readonly def: AttackSource, params: AttackParams, extras?: AttackExtras) {
     this.pool = zonePoolOf(scene);
+    this.swarm = new PoisonSwarm(scene, this.pool, this.def.color);
     this.configure(params, extras);
   }
 
   configure(params: AttackParams, extras?: AttackExtras): void {
     if (params.kind !== 'zone') throw new Error(`参数类型不匹配: ${params.kind}`);
     this.params = params;
+    this.swarm.configure(extras?.swarm);
     this.contagion = extras?.contagion ?? null;
     this.ring = { ...this.def, id: `${this.def.id}:ring`, fromTrigger: true, poisonStacks: 0, debuff: undefined };
   }
@@ -61,9 +67,11 @@ export class ZoneBehavior implements AttackBehavior {
   update(dtMs: number, ctx: CombatContext): void {
     const p = this.params;
     const now = ctx.nowMs;
+    this.lastContext = ctx;
     this.updateTrail(ctx, now);
     this.timerMs -= dtMs;
     if (this.timerMs <= 0) this.timerMs = this.spawnCloud(ctx, now) ? p.cooldownMs : RETARGET_MS;
+    this.swarm.update(ctx, this.clouds);
     this.tickAll(this.clouds, ctx, now, true);
     this.tickAll(this.trail, ctx, now, false);
     if (this.contagion) this.emitRings(ctx);
@@ -99,7 +107,11 @@ export class ZoneBehavior implements AttackBehavior {
 
   /** 放一块区域；本功法的区域到上限时回收最旧的一块 */
   private place(list: Zone[], max: number, x: number, y: number, radius: number, lifetimeMs: number, now: number, cloud: boolean): Zone | null {
-    if (list.length >= max) this.pool.release(list.shift()!);
+    if (list.length >= max) {
+      const old = list.shift()!, at = { x: old.x, y: old.y };
+      this.swarm.forget(old); this.pool.release(old);
+      if (this.lastContext) poisonAreaEnds(this.lastContext, this.def, at);
+    }
     const zone = this.pool.acquire();
     if (!zone) return null;
     Object.assign(zone, { x, y, radius, expiresAt: now + lifetimeMs, nextTickAt: now, school: this.def.school });
@@ -118,13 +130,16 @@ export class ZoneBehavior implements AttackBehavior {
     for (let i = list.length - 1; i >= 0; i--) {
       const zone = list[i];
       if (now >= zone.expiresAt) {
+        const at = { x: zone.x, y: zone.y };
+        this.swarm.forget(zone);
         this.pool.release(zone);
         list.splice(i, 1);
+        poisonAreaEnds(ctx, this.def, at);
         continue;
       }
       if (breathe) zone.graphics.setScale(1 + 0.04 * Math.sin(now / 250));
       if (now < zone.nextTickAt) continue;
-      zone.nextTickAt = now + this.params.tickMs;
+      zone.nextTickAt = now + this.swarm.interval(zone, this.params.tickMs);
       this.hitInside(zone, this.params.damage, ctx);
     }
   }
@@ -137,7 +152,7 @@ export class ZoneBehavior implements AttackBehavior {
       if (this.def.poisonBurst && (enemy.poison.stacks <= 0 || enemy.poison.ms <= 0)) continue;
       if (!ctx.enemies.isAlive(enemy) || !inCircle(zone.x, zone.y, zone.radius, enemy.x, enemy.y, enemy.radius)) continue;
       if (this.contagion) this.spread(enemy, ctx);
-      if (!ctx.passGate(enemy.id, this.def.id, this.params.tickMs)) continue;
+      if (!ctx.passGate(enemy.id, this.def.id, this.swarm.interval(zone, this.params.tickMs))) continue;
       ctx.hitEnemy(enemy, damage, this.def);
       hits++;
     }
@@ -177,6 +192,7 @@ export class ZoneBehavior implements AttackBehavior {
   }
 
   destroy(): void {
+    this.swarm.clear();
     for (const zone of [...this.clouds, ...this.trail]) this.pool.release(zone);
     this.clouds.length = 0;
     this.trail.length = 0;

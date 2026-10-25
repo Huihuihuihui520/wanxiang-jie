@@ -14,6 +14,7 @@ import type { AttackSource, CombatContext } from '../CombatContext';
 import type { Enemy } from '../EnemyManager';
 import { zonePoolOf, type Zone, type ZonePool } from '../ZonePool';
 import type { AttackBehavior } from './AttackBehavior';
+import { poisonAreaEnds } from '../effects/spirits/dewHooks';
 
 const RETARGET_MS = 100;
 const DOUBLE_SWING_RAD = Math.PI / 4;
@@ -175,6 +176,7 @@ export class SweepBehavior implements AttackBehavior {
       this.graphics.closePath().fillPath();
     }
     this.fadeMs = FADE_MS;
+    poisonAreaEnds(ctx, source, { x, y }, FADE_MS);
   }
 
   /** 余震：到时在原扇形内再结算一次（不击退），并留下裂地减速带 */

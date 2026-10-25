@@ -6,6 +6,8 @@ import type { AttackParams, SpiritDefV4, TechniqueDef, TechniqueTag, ZoneParams 
 
 /** 参数之外、运行时才生效的效果（由攻击行为与投射物读取） */
 export interface AttackExtras {
+  swarm?: Extract<SpiritDefV4['rule'], { kind: 'swarm' }>;
+  dew?: Extract<SpiritDefV4['rule'], { kind: 'dew' }>;
   /** 按已有毒伤结算的攻击在主要形态转换后仍应用伤害倍率。 */
   poisonBurstMul: number;
   /** 命中数用完后的弹射次数（同一目标不重复） */
@@ -102,6 +104,8 @@ function applyForm(p: AttackParams, tags: TechniqueTag[], spirit: SpiritDefV4): 
 function applyModifier(p: AttackParams, x: AttackExtras, spirit: SpiritDefV4): AttackParams {
   const rule = spirit.rule;
   switch (rule.kind) {
+    case 'swarm': if (p.kind === 'zone') x.swarm = rule; return p;
+    case 'dew': if (p.kind === 'zone' || p.kind === 'sweep' || p.kind === 'pulse') x.dew = rule; return p;
     case 'split':
       if (p.kind === 'projectile' || p.kind === 'orbit') return {
         ...p, count: p.count + rule.countAdd, damage: p.damage * rule.damageMul,
