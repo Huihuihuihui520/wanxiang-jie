@@ -102,7 +102,24 @@ export const BAIDU_GUARD: TechniqueDef = {
     maxSpeedPct: at([0.10, 0.12, 0.15, 0.18, 0.22], i), heal: at([1, 1.5, 2, 2.5, 3], i), healThreshold: 10, healIntervalMs: 1000 } })),
 };
 
+export const QIANJI_BONE_NEEDLE: TechniqueDef = {
+  id: 'qianji_bone_needle', name: '《千机蚀骨针》', school: 'poison', role: 'link', tags: ['passive'], source: 'direct',
+  desc: '敌人毒层达到或刷新到十五层以上时，射出紫金毒骨针造成直接伤害（可暴击）并提高受到的毒伤', color: 0xba68c8,
+  link: { main: 'poison', sub: 'sword' },
+  levels: layers((i) => ({
+    qianji: {
+      damage: at([20, 28, 38, 50, 65], i),
+      count: at([2, 2, 3, 3, 4], i),
+      poisonVulnPct: at([0.20, 0.25, 0.30, 0.35, 0.40], i),
+      poisonVulnMs: 3000,
+      thresholdStacks: 15,
+      intervalMs: 400,
+      targetIntervalMs: 1200,
+    },
+  })),
+};
+
 export const POISON_TECHNIQUES: readonly TechniqueDef[] = [
   WANZHANG_POISON_ART, BILIN_MIST, HUAXUE_TOXIN, BAIZU_POISON_RING, FUGU_POISON_SWAMP,
-  DUANCHANG_CURSE, JINCAN_GU, FUSHI_PLAGUE, BAIDU_GUARD,
+  DUANCHANG_CURSE, JINCAN_GU, FUSHI_PLAGUE, BAIDU_GUARD, QIANJI_BONE_NEEDLE,
 ];

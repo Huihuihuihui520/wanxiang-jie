@@ -222,6 +222,10 @@ export interface TechniqueLevel {
   distanceShot?: { spacing: number; intervalMs: number; damage: number; count: number; range: number; speed: number; maxActive: number };
   /** 剑修非触发击杀凝出剑罡；每层按当前接触伤害折算护盾 */
   swordGuard?: { kills: number; maxLayers: number; damage: number; count: number; range: number; speed: number; intervalMs: number };
+  /** 碧落凝毒剑：剑修飞行物命中叠毒，命中 10 层以上消耗 5 层引爆十字翠绿剑花 */
+  biluo?: { damagePerStack: number; consumeStacks: number; thresholdStacks: number; radius: number; aoeStacks: number; intervalMs: number };
+  /** 千机蚀骨针：敌人毒层达 15 层以上射出紫金毒骨针，直接伤害可暴击并施加毒伤易伤 */
+  qianji?: { damage: number; count: number; poisonVulnPct: number; poisonVulnMs: number; thresholdStacks: number; intervalMs: number; targetIntervalMs: number };
   /** 攻击功法每层的攻击参数；辅助功法不填 */
   attack?: AttackParams;
   /** 被动属性 */
