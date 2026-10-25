@@ -100,7 +100,7 @@ export const HONGLU_BLOOD_AURA: TechniqueDef = {
 };
 
 export const JIANGANG_LIETIAN_FIST: TechniqueDef = {
-  id: 'jiangang_lietian_fist', name: '《剑罡裂天拳》', school: 'body', role: 'link', tags: ['area'], source: 'direct',
+  id: 'jiangang_lietian_fist', name: '《剑罡裂天拳》', school: 'body', role: 'link', tags: ['passive'], source: 'direct',
   desc: '崩山拳挥出时边缘射出3道扇形剑芒；拳罡与剑芒每命中同一精英或首领，下一拳对其伤害提高', color: 0xffd54f,
   link: { main: 'body', sub: 'sword' },
   levels: layers((i) => ({
