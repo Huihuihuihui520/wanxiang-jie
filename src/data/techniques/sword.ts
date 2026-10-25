@@ -98,8 +98,25 @@ export const WUYING_SOUL_SWORD: TechniqueDef = {
   })),
 };
 
+export const BILUO_POISON_SWORD: TechniqueDef = {
+  id: 'biluo_poison_sword', name: '《碧落凝毒剑》', school: 'sword', role: 'link', tags: ['passive'], source: 'trigger',
+  desc: '剑修飞行物命中叠毒；命中十层以上消耗五层炸开十字翠绿剑花，每层造成触发伤害并给周围叠毒', color: 0x00e676,
+  link: { main: 'sword', sub: 'poison' },
+  levels: layers((i) => ({
+    poison: { stacks: at([2, 2, 3, 3, 4], i) },
+    biluo: {
+      damagePerStack: at([10, 13, 16, 20, 25], i),
+      consumeStacks: 5,
+      thresholdStacks: 10,
+      radius: 70,
+      aoeStacks: 2,
+      intervalMs: 600,
+    },
+  })),
+};
+
 export const SWORD_TECHNIQUES: readonly TechniqueDef[] = [
   TAIBAI_SWORD_ART, YOULONG_SWORD_GUARD, YUEHUA_SLASH, LIEKONG_SWORD_QI,
   MINGJING_SWORD_HEART, DUANSHUI_FLOW, JIANGANG_GUARD,
-  LUOXING_SWORD_ARRAY, WUYING_SOUL_SWORD,
+  LUOXING_SWORD_ARRAY, WUYING_SOUL_SWORD, BILUO_POISON_SWORD,
 ];

@@ -17,12 +17,15 @@ import { chixieHook } from './innate/chixie_hook';
 import { wanguCauldron } from './innate/wangu_cauldron';
 import { youmingLamp } from './innate/youming_lamp';
 import { shennongWhip } from './innate/shennong_whip';
+import { biluoPoisonSword } from './link/biluo_poison_sword';
+import { qianjiBoneNeedle } from './link/qianji_bone_needle';
 
-// 规则型效果注册表：新增效果写在本目录的独立文件里（分支放 branches/，本命神通放 innate/），然后加进这个数组。
+// 规则型效果注册表：新增效果写在本目录的独立文件里（分支放 branches/，本命神通放 innate/，联动放 link/），然后加进这个数组。
 // 只在这里登记，不在 GameScene 里接线
 export const EFFECT_FACTORIES: readonly EffectFactory[] = [
   fengRui,
   liuyunSword, baihongSword, taixuSword, zidianSword, xuanyuanSword,
   ironGauntlet, chitongSeal, qixueDrum, xuanwuArmor, xingtianAxe, panguSeal,
   qingmuGourd, wucaiBanner, chixieHook, wanguCauldron, youmingLamp, shennongWhip,
+  biluoPoisonSword, qianjiBoneNeedle,
 ];

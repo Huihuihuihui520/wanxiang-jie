@@ -122,6 +122,13 @@
 - `EnemyManager.addPoisonEffect` 为冥火引提供持续毒伤修正与自然消退覆盖；`tickPoison` 的可选 `preserve` 参数默认 false。卸下幽冥灯后恢复自然计时。万毒归源复用持续毒伤修正；引爆来源以 `poison_detonate` 标识识别。炼蛊记住持续毒伤致命的一跳，毒层在该跳到期也计为染毒死亡。
 - 星落、炼蛊计数在冷却期间最多保留一个触发阈值，不积累补发债务。所有短时圆环共用一个 Graphics，记录上限 `LIMITS.maxInnateBursts`，超额只替换最旧显示，不丢弃伤害。剑域复用全场 `ZonePool`，单效果上限 `LIMITS.maxInnateDomains`；首个周期从装备时开始计时，暂停不推进。
 
+### 联动功法（#73 第④段）
+
+- 联动功法（role: 'link'）只在对应主副组合下进入选卡池（choices.ts），占副修功法槽（上限 2 部），器灵按副修流派兼容（build.ts）。
+- 运行时规则优先写成 src/game/effects/link/<id>.ts，统一登记在 EFFECT_FACTORIES（effects/index.ts），纯规则计算写在 src/systems/linkTechniques.ts。不在 GameScene 中接线。
+- 《碧落凝毒剑》（biluo_poison_sword，主剑副毒）：监听 hit 事件；仅剑修飞行物（非触发、kind: 'projectile'）直接命中时叠毒（2/2/3/3/4 层）。目标毒层达到 10 层以上且通过 600ms 目标间隔门闸时，消耗 5 层引爆十字翠绿剑花；触发伤害 = 5 × (10/13/16/20/25)，半径 70，给范围内敌人施加触发伤害并叠 2 层毒。
+- 《千机蚀骨针》（qianji_bone_needle，主毒副剑）：监听 hit 与每帧 update；任意敌人毒层达到或刷新到 15 层以上时，在通过 1200ms 目标间隔门闸且距上一轮发射已过 400ms 全局冷却后，从主角背后射出紫金毒骨针刺向目标（优先首领、精英，同级选触发者或更近者）。造成直接伤害（20/28/38/50/65，可暴击），每轮 2/2/3/3/4 枚，并施加 3 秒毒伤易伤（poisonVulnPct: 20/25/30/35/40%）。
+
 ## 平衡护栏
 - 能力估算模型 `src/systems/balance.ts`：按参考进度（`src/data/balance.ts`：各时刻的等级、核心层数、法宝品阶）算纯主修核心功法打死普通怪、铁甲魔卫要几击（毒修按瘴气云内的击杀秒数）。不计暴击与辅助功法，是保守的下限估计。
 - 护栏测试 `tests/unit/balance.test.ts`：改怪物曲线（`SPAWN_CURVE`）、核心功法、法宝增幅或境界伤害（`LEVEL_DAMAGE_PCT`）后，CI 会指出哪个时间点、哪一系失衡。
