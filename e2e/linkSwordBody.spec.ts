@@ -38,6 +38,7 @@ test('重钧破阵剑：剑修飞行物射程-30%、宽度翻倍附带气血伤�
         { id: 'chongjun_pozhen_sword', level: 1 },
       ],
     });
+    scene.stats.critChance = 0;
 
     const grid = () => {
       scene.enemies.grid.clear();
@@ -145,6 +146,7 @@ test('剑罡裂天拳：崩山拳挥出射出3道扇形剑芒；命中精英首�
         { id: 'jiangang_lietian_fist', level: 1 },
       ],
     });
+    scene.stats.critChance = 0;
 
     const grid = () => {
       scene.enemies.grid.clear();
