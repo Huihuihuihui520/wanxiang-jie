@@ -293,8 +293,8 @@ export type SpiritRule =
   | { kind: 'awe'; stunMs: number; burstDamage: number; radius: number; burstRadius: number; intervalMs: number }
   | { kind: 'swarm'; speed: number; radiusMul: number; frequencyMul: number }
   | { kind: 'dew'; lifetimeMs: number; stacks: number; refreshRadius: number; radius: number }
-  | { kind: 'chain'; damageMul: number }
-  | { kind: 'pull'; distance: number }
+  | { kind: 'chain'; damageMul: number; intervalMs: number; width: number }
+  | { kind: 'pull'; distance: number; zoneSpeed: number; edgeWidth: number }
   | { kind: 'serpent'; widthMul: number; speedMul: number }
   | { kind: 'mirror'; sideDamageMul: number }
   | { kind: 'pin'; durationMs: number; intervalMs: number }

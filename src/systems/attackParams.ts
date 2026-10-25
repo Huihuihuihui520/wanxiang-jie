@@ -8,6 +8,8 @@ import type { AttackParams, SpiritDefV4, TechniqueDef, TechniqueTag, ZoneParams 
 export interface AttackExtras {
   poisonTrail?: { nascent: boolean };
   stamp?: Extract<SpiritDefV4['rule'], { kind: 'stamp' }>;
+  chain?: Extract<SpiritDefV4['rule'], { kind: 'chain' }>;
+  pull?: Extract<SpiritDefV4['rule'], { kind: 'pull' }>;
   zhoutian?: { lifetimeMs: number; cooldownMs: number; zoneRadius?: number; searchRange: number; requiresTarget: boolean };
   flash?: { holdMs: number };
   swordChainNascent?: boolean;
@@ -125,6 +127,8 @@ function applyModifier(p: AttackParams, x: AttackExtras, spirit: SpiritDefV4): A
     case 'dew': if (p.kind === 'zone' || p.kind === 'sweep' || p.kind === 'pulse') x.dew = rule; return p;
     case 'stamp':
       return p;
+    case 'chain': if (p.kind === 'orbit' || p.kind === 'zone') x.chain = rule; return p;
+    case 'pull': if (p.kind === 'sweep' || p.kind === 'pulse' || p.kind === 'zone') x.pull = rule; return p;
     case 'split':
       if (p.kind === 'projectile' || p.kind === 'orbit') return {
         ...p, count: p.count + rule.countAdd, damage: p.damage * rule.damageMul,

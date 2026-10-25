@@ -16,9 +16,9 @@ export const SPIRITS_V4: readonly SpiritDefV4[] = [
   { id: 'nilin', name: '逆鳞', desc: '冷却 +20%；受到伤害时立即重放一次（间隔 1 秒）', compat: ['area', 'missile', 'zone'], form: false,
     rule: { kind: 'counter', intervalMs: 1000, cooldownMul: 1.2 } },
   { id: 'suolong', name: '锁龙', desc: '同一功法的多个环绕物或区域之间拉出气链，每 0.4 秒造成 35% 伤害', compat: ['orbit', 'zone'], form: false,
-    rule: { kind: 'chain', damageMul: 0.35 } },
+    rule: { kind: 'chain', damageMul: 0.35, intervalMs: 400, width: 12 } },
   { id: 'guiyuan', name: '归元', desc: '范围攻击改为把普通敌人拉近 40 像素；区域把边缘敌人吸向中心', compat: ['area', 'zone'], form: false,
-    rule: { kind: 'pull', distance: 40 } },
+    rule: { kind: 'pull', distance: 40, zoneSpeed: 25, edgeWidth: 25 } },
   // —— 专精器灵 ——
   { id: 'jinghong', name: '惊鸿', desc: '飞行物悬停 0.35 秒后瞬间划过整条直线，可命中数 +2，冷却 +20%', compat: ['missile'], form: true,
     specialistOf: 'sword', rule: { kind: 'flash', pierceAdd: 2, cooldownMul: 1.2, holdMs: 350, speedMul: 3 } },
@@ -40,4 +40,7 @@ export const SPIRITS_BY_ID: Readonly<Record<string, SpiritDefV4>> = Object.fromE
  * 已接入运行时的器灵：分光、巨阙、阵图、周天只改攻击参数；连珠、归宗用投射物的弹射与折返；逆鳞用受伤重放。
  * 其余器灵的运行时效果随内容任务接入，接入前不进卡池。
  */
-export const ACTIVE_SPIRIT_IDS: readonly string[] = ['fenguang', 'juque', 'zhentu', 'zhoutian', 'lianzhu', 'nilin', 'guizong', 'jinghong', 'shanyue', 'numu', 'shihun', 'ninglu'];
+export const ACTIVE_SPIRIT_IDS: readonly string[] = [
+  'fenguang', 'juque', 'zhentu', 'zhoutian', 'lianzhu', 'nilin', 'guizong', 'jinghong',
+  'shanyue', 'numu', 'shihun', 'ninglu', 'suolong', 'guiyuan',
+];

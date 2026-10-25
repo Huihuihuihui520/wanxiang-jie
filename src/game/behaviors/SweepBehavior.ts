@@ -17,6 +17,7 @@ import type { AttackBehavior } from './AttackBehavior';
 import { poisonAreaEnds } from '../effects/spirits/dewHooks';
 import { inStamp, stampCorners } from '../../systems/bodySpirits';
 import { beforeAweArea } from '../effects/spirits/aweHooks';
+import { pullArea } from './Pull';
 
 const RETARGET_MS = 100;
 const DOUBLE_SWING_RAD = Math.PI / 4;
@@ -167,6 +168,7 @@ export class SweepBehavior implements AttackBehavior {
         ctx.hitEnemy(enemy, p.damage, source);
         if (stamp && ctx.enemies.isAlive(enemy) && ctx.passGate(enemy.id, `${source.id}:stamp`, stamp.intervalMs))
           applyDebuff(enemy.debuffs, { rootMs: stamp.rootMs }, rankOf(enemy.def));
+        if (this.extras.pull && ctx.enemies.isAlive(enemy)) { pullArea(ctx, source, enemy, this.extras.pull); continue; }
         if (!ctx.enemies.isAlive(enemy) || p.knockback <= 0) continue;
         if (rankOf(enemy.def) === 'boss') {
           // 首领不吃击退，改为短暂减速

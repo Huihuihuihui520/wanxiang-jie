@@ -16,6 +16,8 @@ import type { AttackBehavior } from './AttackBehavior';
 import { PoisonSwarm } from './PoisonSwarm';
 import { poisonAreaEnds } from '../effects/spirits/dewHooks';
 import { placedPoisonTrail, updatePoisonTrail } from '../effects/branches/poison_trail';
+import { ChainLinks } from './ChainLinks';
+import { pullZones } from './Pull';
 
 const RETARGET_MS = 100;
 const DEFAULT_SEARCH = 400;
@@ -42,10 +44,14 @@ export class ZoneBehavior implements AttackBehavior {
   private readonly swarm: PoisonSwarm;
   private lastContext?: CombatContext;
   private trailBranch: AttackExtras['poisonTrail'];
+  private readonly links: ChainLinks;
+  private pull?: AttackExtras['pull'];
+  private lastPullAt?: number;
 
   constructor(scene: Phaser.Scene, private readonly def: AttackSource, params: AttackParams, extras?: AttackExtras) {
     this.pool = zonePoolOf(scene);
     this.swarm = new PoisonSwarm(scene, this.pool, this.def.color);
+    this.links = new ChainLinks(scene, this.def);
     this.configure(params, extras);
   }
 
@@ -62,6 +68,8 @@ export class ZoneBehavior implements AttackBehavior {
           .fillStyle(this.def.color, 0.28).fillCircle(0, 0, zone.radius);
       }
     }
+    this.links.configure(extras?.chain); this.pull = extras?.pull;
+    if (!this.pull) this.lastPullAt = undefined;
     this.contagion = extras?.contagion ?? null;
     this.ring = { ...this.def, id: `${this.def.id}:ring`, fromTrigger: true, poisonStacks: 0, debuff: undefined };
   }
@@ -86,6 +94,12 @@ export class ZoneBehavior implements AttackBehavior {
     if (this.trailBranch) updatePoisonTrail(ctx, this.clouds, this.trail);
     this.tickAll(this.clouds, ctx, now, true);
     this.tickAll(this.trail, ctx, now, false);
+    const zones = [...this.clouds, ...this.trail].filter(z => z.active && z.expiresAt > now);
+    this.links.update(ctx, zones, p.damage);
+    if (this.pull) {
+      pullZones(ctx, this.def, zones, this.pull, this.lastPullAt === undefined ? 0 : Math.max(0, now - this.lastPullAt));
+      this.lastPullAt = now;
+    }
     if (this.contagion) this.emitRings(ctx);
   }
 
@@ -208,6 +222,7 @@ export class ZoneBehavior implements AttackBehavior {
 
   destroy(): void {
     this.swarm.clear();
+    this.links.destroy();
     for (const zone of [...this.clouds, ...this.trail]) this.pool.release(zone);
     this.clouds.length = 0;
     this.trail.length = 0;

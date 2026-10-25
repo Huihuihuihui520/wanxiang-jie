@@ -1,6 +1,7 @@
 import type { EffectFactory } from './RunEffect';
 import { ninglu } from './spirits/ninglu';
 import { bodySpirits } from './spirits/body_spirits';
+import { temporaryChains } from './spirits/temporaryChains';
 import { bodyCounter } from './branches/body_counter';
 import { bodyCombo } from './branches/body_combo';
 import { bodyFullforce } from './branches/body_fullforce';
@@ -44,6 +45,7 @@ import { swordFollow } from './branches/sword_follow';
 export const EFFECT_FACTORIES: readonly EffectFactory[] = [
   ninglu,
   bodySpirits,
+  temporaryChains,
   bodyCounter, bodyCombo, bodyFullforce, bodyBloodsurge,
   fengRui,
   liuyunSword, baihongSword, taixuSword, zidianSword, xuanyuanSword,

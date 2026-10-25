@@ -57,7 +57,6 @@ export class TemporaryOrbitBehavior implements AttackBehavior {
         ctx.hitEnemy(enemy, this.params.damage, this.source);
       }
     });
-    // 同一Issue后续的锁龙通过场景事件接入，当前PR不依赖其实现。
     this.scene.events.emit('temporary-orbit-nodes', ctx, this.source, positions, this.params.damage);
   }
   private spawn(ctx: CombatContext): void {

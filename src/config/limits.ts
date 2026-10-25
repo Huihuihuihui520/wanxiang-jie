@@ -7,6 +7,10 @@ export const LIMITS = {
   maxPoisonOverflowsPerSec: 8,
   /** 怒目死亡冲击波全场每秒上限 */
   maxAweBurstsPerSec: 5,
+  /** 锁龙每功法节点/线段；归元跨功法每帧唯一吸引目标 */
+  maxChainNodes: 5,
+  maxChainLines: 5,
+  maxPullTargetsPerFrame: 30,
   /** 周天：跨功法共享的旋转实体数量 */
   maxZhoutianEntities: 6,
   /** 噬魂母云跨功法共享；凝露毒珠/待结束记录容量 */

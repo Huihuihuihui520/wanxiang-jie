@@ -10,6 +10,7 @@ import { inStamp, stampCorners } from '../../systems/bodySpirits';
 import { applyDebuff, rankOf } from '../../systems/debuffs';
 import { findNearest } from '../../systems/targeting';
 import { beforeAweArea } from '../effects/spirits/aweHooks';
+import { pullArea } from './Pull';
 
 const FADE_MS = 250;
 
@@ -17,6 +18,7 @@ export class PulseBehavior implements AttackBehavior {
   private params!: PulseParams;
   private timerMs = 0;
   private stamp?: AttackExtras['stamp'];
+  private pull?: AttackExtras['pull'];
   private fadeMs = 0;
   private readonly nearby: Enemy[] = [];
   // 圆环仅分配一次；缩放和透明度由行为更新时间驱动，不累积 tween。
@@ -31,6 +33,7 @@ export class PulseBehavior implements AttackBehavior {
     if (params.kind !== 'pulse') throw new Error(`参数类型不匹配: ${params.kind}`);
     this.params = params;
     this.stamp = extras?.stamp;
+    this.pull = extras?.pull;
   }
 
   advance(ms: number): void {
@@ -61,6 +64,7 @@ export class PulseBehavior implements AttackBehavior {
         ctx.hitEnemy(enemy, p.damage, this.def);
         if (stamp && ctx.enemies.isAlive(enemy) && ctx.passGate(enemy.id, `${this.def.id}:stamp`, stamp.intervalMs))
           applyDebuff(enemy.debuffs, { rootMs: stamp.rootMs }, rankOf(enemy.def));
+        if (this.pull && ctx.enemies.isAlive(enemy)) pullArea(ctx, this.def, enemy, this.pull);
         hits++;
       }
     }
