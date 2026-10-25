@@ -33,7 +33,6 @@ export class ZoneBehavior implements AttackBehavior {
   private readonly neighbors: Enemy[] = [];
   /** 金丹·传染：null 表示没有该分支 */
   private contagion: AttackExtras['contagion'] = null;
-  private readonly spreadBudget = createBudget();
   private readonly ringBudget = createBudget();
   /** 满层毒环：触发伤害，不再叠毒 */
   private ring!: AttackSource;
@@ -132,11 +131,15 @@ export class ZoneBehavior implements AttackBehavior {
 
   private hitInside(zone: Zone, damage: number, ctx: CombatContext): void {
     ctx.enemies.grid.queryRadius(zone.x, zone.y, zone.radius + ctx.enemies.maxRadius, this.nearby);
+    let hits = 0;
     for (const enemy of this.nearby) {
+      if (hits >= (this.def.poisonBurst?.maxTargets ?? this.params.maxTargets ?? Infinity)) break;
+      if (this.def.poisonBurst && (enemy.poison.stacks <= 0 || enemy.poison.ms <= 0)) continue;
       if (!ctx.enemies.isAlive(enemy) || !inCircle(zone.x, zone.y, zone.radius, enemy.x, enemy.y, enemy.radius)) continue;
       if (this.contagion) this.spread(enemy, ctx);
       if (!ctx.passGate(enemy.id, this.def.id, this.params.tickMs)) continue;
       ctx.hitEnemy(enemy, damage, this.def);
+      hits++;
     }
   }
 
@@ -150,7 +153,7 @@ export class ZoneBehavior implements AttackBehavior {
       .map((e) => ({ id: e.id, stacks: e.poison.stacks, dist: Math.hypot(e.x - source.x, e.y - source.y), enemy: e }));
     const ids = contagionTargets(source.poison.stacks, candidates, range, CONTAGION.maxTargets);
     for (const id of ids) {
-      if (!consumeBudget(this.spreadBudget, ctx.nowMs, LIMITS.maxContagionPerSec)) return;
+      if (!consumeBudget(ctx.poisonBudgets.spread, ctx.nowMs, LIMITS.maxContagionPerSec)) return;
       const target = candidates.find((c) => c.id === id)!.enemy;
       applyPoison(target.poison, stacks, this.def.poisonSource, POISON_V4, ctx.stats.poisonDurationBonusMs);
     }

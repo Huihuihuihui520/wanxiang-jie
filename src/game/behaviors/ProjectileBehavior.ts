@@ -50,7 +50,7 @@ export class ProjectileBehavior implements AttackBehavior {
     ctx.enemies.grid.queryRadius(px, py, p.range, this.nearby);
     const alive = this.nearby.filter((e) => ctx.enemies.isAlive(e));
     const target = p.targeting === 'highestHpElite' ? highestHpElite(px, py, alive, p.range) : findNearest(px, py, alive, p.range);
-    const angle = p.reverseMovement ? reverseShotAngle(ctx.movement, ctx.player, target)
+    const angle = p.gu ? 0 : p.reverseMovement ? reverseShotAngle(ctx.movement, ctx.player, target)
       : target ? Math.atan2(target.y - py, target.x - px) : null;
     if (angle === null) {
       this.timerMs = RETARGET_MS;
@@ -61,7 +61,7 @@ export class ProjectileBehavior implements AttackBehavior {
     for (const a of spreadAngles(angle, p.count, spread)) {
       ctx.projectiles.fire(this.def, px, py, {
         angle: a, speed: p.speed, range: p.range, damage: p.damage, pierce: p.pierce, volley,
-        wave: p.wave,
+        wave: p.wave, gu: p.gu,
         bounces: x.bounces, bounceDamageMul: x.bounceDamageMul, bounceRange: x.bounceRange, returnDamageMul: x.returnDamageMul,
       });
     }

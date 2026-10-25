@@ -13,6 +13,8 @@ export const POISON_V4: PoisonParamsV4 = { maxStacks: 20, durationMs: 4000, dpsP
 export const MAX_POISON_SOURCES = 16;
 
 export interface PoisonState {
+  /** 仅瘟疫传染留下的毒记录链深度；普通攻击重新上毒会清除此标记。 */
+  plagueDepth?: number;
   stacks: number;
   /** 剩余持续时间 */
   ms: number;
@@ -25,9 +27,12 @@ export function createPoison(): PoisonState {
 }
 
 /** 叠毒：不超过上限，刷新整体持续时间；sourceIndex 为 0~15 */
-export function applyPoison(s: PoisonState, stacks: number, sourceIndex: number, p: PoisonParamsV4, bonusMs = 0): void {
+export function applyPoison(s: PoisonState, stacks: number, sourceIndex: number, p: PoisonParamsV4, bonusMs = 0, plagueDepth?: number): void {
   if (!(stacks > 0)) return;
   if (sourceIndex < 0 || sourceIndex >= MAX_POISON_SOURCES) throw new Error(`毒来源超出范围: ${sourceIndex}`);
+  if (plagueDepth === undefined) delete s.plagueDepth;
+  else if (s.stacks === 0) s.plagueDepth = plagueDepth;
+  else if (s.plagueDepth !== undefined) s.plagueDepth = Math.min(s.plagueDepth, plagueDepth);
   s.stacks = Math.min(p.maxStacks, s.stacks + stacks);
   s.ms = p.durationMs + bonusMs;
   s.sources |= 1 << sourceIndex;
@@ -49,6 +54,7 @@ export function resetPoisonState(s: PoisonState): void {
 }
 
 export function clearPoison(s: PoisonState): void {
+  delete s.plagueDepth;
   s.stacks = 0;
   s.ms = 0;
   s.sources = 0;

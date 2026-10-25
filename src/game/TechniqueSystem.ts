@@ -20,9 +20,11 @@ interface Slot {
 }
 
 /** 由功法定义与最终参数生成攻击来源 */
-export function sourceOf(def: TechniqueDef, level: number, params: AttackParams): AttackSource {
+export function sourceOf(def: TechniqueDef, level: number, params: AttackParams, extras?: AttackExtras): AttackSource {
   const data = def.levels[Math.min(level, def.levels.length) - 1];
   return {
+    fromTrigger: data?.poisonBurst ? true : undefined, poisonDamage: !!data?.poisonBurst,
+    poisonBurst: data?.poisonBurst ? { ...data.poisonBurst, multiplier: data.poisonBurst.multiplier * (extras?.poisonBurstMul ?? 1) } : undefined,
     id: def.id, school: def.school, source: def.source, color: def.color,
     hpDamagePct: data?.hpDamagePct ?? 0, poisonStacks: data?.poison?.stacks ?? 0,
     poisonSource: POISON_SOURCE_INDEX[def.id] ?? 0,
@@ -50,7 +52,7 @@ export class TechniqueSystem {
       const signature = JSON.stringify([owned.level, build.branch ?? '', nascent, spirits.map((s) => s.id)]);
       const slot = this.slots.get(def.id);
       if (slot?.signature === signature) continue;
-      const source = sourceOf(def, owned.level, attack.params);
+      const source = sourceOf(def, owned.level, attack.params, attack.extras);
       source.execute = attack.extras.executePct > 0 ? BRANCH_PARAMS.sword_execute : undefined;
       if (slot && slot.kind === attack.params.kind) {
         Object.assign(slot.source, source);

@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import type { EnemyDef } from '../data/enemies';
 import { STATUS_COLORS, type StatusParams } from '../data/statuses';
 import { createDebuffs, rankOf, resetDebuffs, speedMultiplier, tickDebuffs, type DebuffState } from '../systems/debuffs';
+import { poisonDamageOverTime } from '../systems/poisonAux';
 import { createPoison, resetPoisonState, tickPoison, POISON_V4, type PoisonState } from '../systems/poison';
 import { SpatialGrid } from '../systems/spatialGrid';
 import { createStatusState, isParalyzed, resetStatus, tickStatus, type StatusState } from '../systems/status';
@@ -10,6 +11,11 @@ import type { Vec2 } from '../systems/vec';
 import { enemyTextureKey } from './textures';
 
 export interface Enemy {
+  /** 对象池同一id的生命序号，附着效果不能跟到复用后的新敌人。 */
+  generation: number;
+  deathPoison: PoisonState;
+  deathTriggered: boolean;
+  plagueDepth: number | null;
   id: number;
   def: EnemyDef;
   x: number;
@@ -36,6 +42,8 @@ export interface Enemy {
 /** 心魔强化的敌人显示为紫色 */
 const DEMON_TINT = 0xc77dff;
 
+interface DeathCause { triggered?: boolean; plagueDepth?: number; poison?: Readonly<PoisonState> }
+
 // 敌人对象池 + 空间网格
 export class EnemyManager {
   readonly active: Enemy[] = [];
@@ -56,7 +64,8 @@ export class EnemyManager {
     this.grid = new SpatialGrid<Enemy>(cellSize);
     for (let i = 0; i < capacity; i++) {
       const sprite = scene.add.image(0, 0, enemyTextureKey(defaultDef)).setVisible(false).setActive(false).setDepth(10);
-      this.free.push({ id: i, def: defaultDef, x: 0, y: 0, hp: 0, maxHp: 0, radius: defaultDef.radius, status: createStatusState(), poison: createPoison(), debuffs: createDebuffs(), speedMul: 1, contactMul: 1, swordHitMs: -Infinity, sprite, index: -1 });
+      this.free.push({ id: i, generation: 0, deathPoison: createPoison(), deathTriggered: false, plagueDepth: null,
+        def: defaultDef, x: 0, y: 0, hp: 0, maxHp: 0, radius: defaultDef.radius, status: createStatusState(), poison: createPoison(), debuffs: createDebuffs(), speedMul: 1, contactMul: 1, swordHitMs: -Infinity, sprite, index: -1 });
     }
   }
 
@@ -72,6 +81,10 @@ export class EnemyManager {
   spawn(def: EnemyDef, x: number, y: number, hpMul: number): boolean {
     const enemy = this.free.pop();
     if (!enemy) return false;
+    enemy.generation++;
+    enemy.deathPoison = createPoison();
+    enemy.deathTriggered = false;
+    enemy.plagueDepth = null;
     enemy.x = x;
     enemy.y = y;
     enemy.def = def;
@@ -93,13 +106,16 @@ export class EnemyManager {
   }
 
   /** 扣血，死亡时回收并返回 true。flash 为 false 时不闪白（持续伤害） */
-  damage(enemy: Enemy, amount: number, flash = true): boolean {
+  damage(enemy: Enemy, amount: number, flash = true, cause?: DeathCause): boolean {
     if (enemy.index < 0) return false;
     enemy.hp -= amount;
     if (enemy.hp > 0) {
       if (flash) enemy.sprite.setTintFill(0xffffff);
       return false;
     }
+    enemy.deathPoison = { ...(cause?.poison ?? enemy.poison) };
+    enemy.deathTriggered = cause?.triggered ?? false;
+    enemy.plagueDepth = cause?.plagueDepth ?? null;
     this.release(enemy);
     return true;
   }
@@ -137,10 +153,13 @@ export class EnemyManager {
     // 倒序遍历：release 会把末尾元素换到当前位置
     for (let i = this.active.length - 1; i >= 0; i--) {
       const e = this.active[i];
+      const poisonBefore = { ...e.poison };
+      const poisonDot = poisonDamageOverTime(e.poison, dtMs, poisonParams.dpsPerStack, e.debuffs) * poison.mul;
       tickDebuffs(e.debuffs, dtMs);
-      const dot = tickStatus(e.status, dtMs, statusParams)
-        + tickPoison(e.poison, dtMs, poisonParams) * poison.mul;
-      if (dot > 0 && this.damage(e, dot, false)) onKill(e.x, e.y, e.def);
+      tickPoison(e.poison, dtMs, poisonParams);
+      const dot = tickStatus(e.status, dtMs, statusParams) + poisonDot;
+      if (dot > 0 && this.damage(e, dot, false, { poison: poisonBefore, triggered: poisonBefore.plagueDepth !== undefined,
+        plagueDepth: poisonBefore.plagueDepth })) onKill(e.x, e.y, e.def);
     }
     for (const e of this.active) {
       const step = e.def.speed * dtSec;

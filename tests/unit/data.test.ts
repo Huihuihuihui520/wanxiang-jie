@@ -96,7 +96,8 @@ describe('v4 强度锚点（开局杂兵）', () => {
   });
 
   it('攻击伤害为零的纯控制功法每层确实带减益', () => {
-    const controls = Object.values(TECHNIQUES_V4).filter((def) => def.levels[0].attack?.damage === 0 && !def.levels[0].poison);
+    const controls = Object.values(TECHNIQUES_V4).filter((def) => def.levels[0].attack?.damage === 0
+      && !def.levels[0].poison && !def.levels[0].poisonBurst);
     expect(controls.length).toBeGreaterThan(0);
     for (const def of controls) for (const level of def.levels) {
       expect(level.debuff, def.id).toBeDefined();
@@ -112,6 +113,8 @@ describe('v4 强度锚点（开局杂兵）', () => {
     for (const def of Object.values(TECHNIQUES_V4)) {
       const l = def.levels[0];
       if (def.role === 'core' || def.school !== 'poison' || !l.attack) continue;
+      // 用户在PR #89明确授权：按已有毒伤结算的咒术由专门机制测试覆盖，普通攻击锚点保留。
+      if (l.poisonBurst) continue;
       expect(killTime(l.attack.damage * 2, (l.poison?.stacks ?? 0) * 2), def.id).toBeLessThanOrEqual(3);
     }
   });

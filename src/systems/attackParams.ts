@@ -6,6 +6,8 @@ import type { AttackParams, SpiritDefV4, TechniqueDef, TechniqueTag, ZoneParams 
 
 /** 参数之外、运行时才生效的效果（由攻击行为与投射物读取） */
 export interface AttackExtras {
+  /** 按已有毒伤结算的攻击在主要形态转换后仍应用伤害倍率。 */
+  poisonBurstMul: number;
   /** 命中数用完后的弹射次数（同一目标不重复） */
   bounces: number;
   /** 每次弹射的伤害倍率 */
@@ -43,6 +45,7 @@ export interface AttackOptions {
 
 function emptyExtras(): AttackExtras {
   return {
+    poisonBurstMul: 1,
     bounces: 0, bounceDamageMul: 1, bounceRange: 150, executePct: 0, counterIntervalMs: null,
     returnDamageMul: 0, doubleSwing: false, aftershock: false, contagion: null,
   };
@@ -85,6 +88,7 @@ function applyModifier(p: AttackParams, x: AttackExtras, spirit: SpiritDefV4): A
       if (p.kind === 'projectile' || p.kind === 'orbit') return {
         ...p, count: p.count + rule.countAdd, damage: p.damage * rule.damageMul,
         ...('wave' in p && p.wave ? { wave: { ...p.wave, burstDamage: p.wave.burstDamage * rule.damageMul } } : {}),
+        ...('gu' in p && p.gu ? { gu: { ...p.gu, burstDamage: p.gu.burstDamage * rule.damageMul } } : {}),
       };
       if (p.kind === 'sweep') { x.doubleSwing = true; return { ...p, damage: p.damage * rule.damageMul }; }
       return p;
@@ -143,7 +147,12 @@ export function effectiveAttack(def: TechniqueDef, level: number, opts: AttackOp
   const compatible = (s: SpiritDefV4) => s.compat.some((t) => tags.includes(t));
   // 主要形态先结算：它决定了后续器灵看到的攻击方式与标签
   const form = opts.spirits.find((s) => s.form && compatible(s));
-  if (form) ({ p: params, tags } = applyForm(params, tags, form));
+  if (form) {
+    if (def.levels[level - 1]?.poisonBurst && form.rule.kind === 'toZone' && params.kind === 'pulse') {
+      extras.poisonBurstMul *= form.rule.damageMul;
+    }
+    ({ p: params, tags } = applyForm(params, tags, form));
+  }
   let singleHit = false;
   for (const spirit of opts.spirits) {
     if (spirit === form || !compatible(spirit)) continue;
