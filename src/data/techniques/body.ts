@@ -65,7 +65,7 @@ export const BUMIE_BODY: TechniqueDef = {
 };
 
 export const ZHENYU_AWE: TechniqueDef = {
-  id: 'zhenyu_awe', name: '《镇狱威压》', school: 'body', role: 'aura', tags: ['aura'], source: 'trigger',
+  id: 'zhenyu_awe', name: '《镇狱威压》', school: 'body', role: 'aux', tags: ['aura'], source: 'trigger',
   desc: '周围 160 像素内减速、降低接触伤害并提高受到的伤害；首领减速减半', color: 0xffb300,
   levels: layers((i) => ({
     attack: { kind: 'aura', damage: 0, tickMs: 250, radius: 160, bossSlowMul: 0.5, maxTargets: 30 },
