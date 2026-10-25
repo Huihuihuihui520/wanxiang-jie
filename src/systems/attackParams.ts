@@ -6,6 +6,7 @@ import type { AttackParams, SpiritDefV4, TechniqueDef, TechniqueTag, ZoneParams 
 
 /** 参数之外、运行时才生效的效果（由攻击行为与投射物读取） */
 export interface AttackExtras {
+  stamp?: Extract<SpiritDefV4['rule'], { kind: 'stamp' }>;
   /** 按已有毒伤结算的攻击在主要形态转换后仍应用伤害倍率。 */
   poisonBurstMul: number;
   /** 命中数用完后的弹射次数（同一目标不重复） */
@@ -81,8 +82,9 @@ function footprint(p: AttackParams): number {
   }
 }
 
-function applyForm(p: AttackParams, tags: TechniqueTag[], spirit: SpiritDefV4): { p: AttackParams; tags: TechniqueTag[] } {
+function applyForm(p: AttackParams, tags: TechniqueTag[], spirit: SpiritDefV4, x: AttackExtras): { p: AttackParams; tags: TechniqueTag[] } {
   const rule = spirit.rule;
+  if (rule.kind === 'stamp' && (p.kind === 'sweep' || p.kind === 'pulse')) { x.stamp = { ...rule }; return { p, tags }; }
   if (rule.kind === 'toOrbit' && p.kind === 'projectile') {
     return {
       p: { kind: 'orbit', damage: p.damage, count: p.count, radius: rule.radius, angularSpeed: rule.angularSpeed, hitIntervalMs: rule.hitIntervalMs },
@@ -102,6 +104,8 @@ function applyForm(p: AttackParams, tags: TechniqueTag[], spirit: SpiritDefV4): 
 function applyModifier(p: AttackParams, x: AttackExtras, spirit: SpiritDefV4): AttackParams {
   const rule = spirit.rule;
   switch (rule.kind) {
+    case 'stamp':
+      return p;
     case 'split':
       if (p.kind === 'projectile' || p.kind === 'orbit') return {
         ...p, count: p.count + rule.countAdd, damage: p.damage * rule.damageMul,
@@ -111,6 +115,7 @@ function applyModifier(p: AttackParams, x: AttackExtras, spirit: SpiritDefV4): A
       if (p.kind === 'sweep') { x.doubleSwing = true; return { ...p, damage: p.damage * rule.damageMul }; }
       return p;
     case 'enlarge':
+      if (x.stamp) x.stamp = { ...x.stamp, size: x.stamp.size * rule.areaMul };
       switch (p.kind) {
         case 'sweep': return { ...p, range: p.range * rule.areaMul, cooldownMs: p.cooldownMs * rule.cooldownMul };
         case 'pulse':
@@ -193,7 +198,7 @@ export function effectiveAttack(def: TechniqueDef, level: number, opts: AttackOp
     if (def.levels[level - 1]?.poisonBurst && form.rule.kind === 'toZone' && params.kind === 'pulse') {
       extras.poisonBurstMul *= form.rule.damageMul;
     }
-    ({ p: params, tags } = applyForm(params, tags, form));
+    ({ p: params, tags } = applyForm(params, tags, form, extras));
   }
   let singleHit = false;
   for (const spirit of opts.spirits) {

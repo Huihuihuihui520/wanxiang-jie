@@ -1,4 +1,5 @@
 import type { EffectFactory } from './RunEffect';
+import { bodySpirits } from './spirits/body_spirits';
 import { bodyCounter } from './branches/body_counter';
 import { bodyCombo } from './branches/body_combo';
 import { bodyFullforce } from './branches/body_fullforce';
@@ -31,6 +32,7 @@ import { wenshenBuhuaiBody } from './link/wenshen_buhuai_body';
 // 规则型效果注册表：新增效果写在本目录的独立文件里（分支放 branches/，本命神通放 innate/，联动放 link/），然后加进这个数组。
 // 只在这里登记，不在 GameScene 里接线
 export const EFFECT_FACTORIES: readonly EffectFactory[] = [
+  bodySpirits,
   bodyCounter, bodyCombo, bodyFullforce, bodyBloodsurge,
   fengRui,
   liuyunSword, baihongSword, taixuSword, zidianSword, xuanyuanSword,
