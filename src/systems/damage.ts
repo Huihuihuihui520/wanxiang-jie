@@ -14,6 +14,8 @@ export interface HitInputV4 {
   main: School;
   /** 目标是否处于破甲 */
   armorBroken: boolean;
+  /** 本次直接伤害必定暴击（本命神通“破军”等）；只对直接伤害生效 */
+  forceCrit?: boolean;
 }
 
 export interface HitResultV4 {
@@ -35,7 +37,7 @@ export function resolveHitV4(input: HitInputV4, stats: Readonly<PlayerStatsV4>, 
   if (input.source === 'direct') {
     if (input.school === input.main) damage *= 1 + stats.directDamagePct;
     // 暴击只对直接伤害生效（design.md 7.1 节）
-    crit = rng() < stats.critChance;
+    crit = rng() < stats.critChance || input.forceCrit === true;
     if (crit) damage *= stats.critMultiplier;
   } else if (input.source === 'poison') {
     damage *= 1 + stats.poisonDpsPct;

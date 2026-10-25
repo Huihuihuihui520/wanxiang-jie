@@ -55,3 +55,54 @@ test('青锋铁剑·锋锐：剑修功法对满血敌人的第一次伤害 +20%�
   expect(result.plainRatio).toBeCloseTo(1);
   expect(errors).toEqual([]);
 });
+
+test('效果接口：暴击覆盖、击退修正与击退事件、限时移速与减伤、金钟罩刷新修正', async ({ page }) => {
+  const errors = collectErrors(page);
+  await openGame(page, 'body');
+  const result = await page.evaluate(() => {
+    const scene = window.__GAME__!.scene.getScene('GameScene') as GameScene;
+    scene.scene.pause();
+    scene.debugKillAll();
+    scene.stats.critChance = 0;
+    const source = scene.techniques['slots'].get('bengshan_fist')!.source;
+    const spawn = (dx: number) => {
+      scene.enemies.spawn(scene.enemies.defaultDef, scene.player.x + dx, scene.player.y, 1000);
+      return scene.enemies.active[scene.enemies.active.length - 1];
+    };
+    // 暴击覆盖
+    const crits: boolean[] = [];
+    const offHit = scene.runEvents.on('hit', (e) => crits.push(e.crit));
+    const offCrit = scene.combat.addCritOverride(() => true);
+    scene.combat.hitEnemy(spawn(100), 1, source);
+    offCrit();
+    scene.combat.hitEnemy(spawn(100), 1, source);
+    offHit();
+    // 击退修正与事件
+    const pushed: number[] = [];
+    scene.runEvents.on('knockback', (e) => pushed.push(e.distance));
+    const offKb = scene.combat.addKnockbackModifier((_e, _s, d) => d * 1.3);
+    const target = spawn(100);
+    const x0 = target.x;
+    const moved = scene.combat.knockback(target, source, 1, 0, 40);
+    const dx = target.x - x0;
+    offKb();
+    // 限时属性
+    const speed0 = scene.stats.moveSpeed;
+    const dr0 = scene.stats.damageReduction;
+    scene.addTimedBuff({ id: 'test', durationMs: 1000, moveSpeedPct: 0.2, damageReductionPct: 0.1 });
+    const buffed = { speed: scene.stats.moveSpeed / speed0, dr: scene.stats.damageReduction };
+    scene.elapsedMs += 1000;
+    scene.scene.resume();
+    scene.update(0, 16);
+    scene.scene.pause();
+    return { crits, moved, dx, pushed, buffed, dr0, after: scene.stats.moveSpeed / speed0 };
+  });
+  expect(result.crits).toEqual([true, false]);
+  expect(result.moved).toBeCloseTo(52);
+  expect(result.dx).toBeCloseTo(52);
+  expect(result.pushed).toEqual([result.moved]);
+  expect(result.buffed.speed).toBeCloseTo(1.2);
+  expect(result.buffed.dr).toBeCloseTo(1 - (1 - result.dr0) * 0.9);
+  expect(result.after).toBeCloseTo(1);
+  expect(errors).toEqual([]);
+});

@@ -14,13 +14,15 @@ export interface RunEventMap {
   hurt: { amount: number; hpLost: number; contact: boolean };
   /** 攻击功法出手一次（投射物发射、挥击、脉冲、区域生成） */
   cast: { source: AttackSource; x: number; y: number; angle: number };
+  /** 功法把敌人推开（combat.knockback）；distance 为实际推开的距离，首领不推时不派发 */
+  knockback: { enemy: Enemy; source: AttackSource; distance: number };
 }
 
 export type RunEventName = keyof RunEventMap;
 type Listener<K extends RunEventName> = (event: RunEventMap[K]) => void;
 
 export class RunEvents {
-  private readonly listeners: { [K in RunEventName]: Listener<K>[] } = { hit: [], kill: [], hurt: [], cast: [] };
+  private readonly listeners: { [K in RunEventName]: Listener<K>[] } = { hit: [], kill: [], hurt: [], cast: [], knockback: [] };
   /** 正在派发的事件层数：效果在回调里再造成伤害时，事件仍会派发，但层数用于防止无限递归 */
   private depth = 0;
 

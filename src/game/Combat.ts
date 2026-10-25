@@ -12,7 +12,7 @@ import type { Rng } from '../systems/rng';
 import type { PlayerStatsV4 } from '../systems/stats';
 import { applyStatus, isArmorBroken } from '../systems/status';
 import type { Vec2 } from '../systems/vec';
-import type { AttackSource, CombatContext, DamageModifier } from './CombatContext';
+import type { AttackSource, CombatContext, CritOverride, DamageModifier, KnockbackModifier } from './CombatContext';
 import type { Enemy, EnemyManager } from './EnemyManager';
 import type { ProjectileManager } from './ProjectileManager';
 import { RunEvents } from './RunEvents';
@@ -38,6 +38,8 @@ export class Combat implements CombatContext {
   readonly gates: TargetGates = createTargetGates();
   readonly events = new RunEvents();
   private readonly modifiers: DamageModifier[] = [];
+  private readonly critOverrides: CritOverride[] = [];
+  private readonly knockbackModifiers: KnockbackModifier[] = [];
 
   constructor(
     readonly scene: Phaser.Scene,
@@ -60,11 +62,23 @@ export class Combat implements CombatContext {
   }
 
   addDamageModifier(modifier: DamageModifier): () => void {
-    this.modifiers.push(modifier);
-    return () => {
-      const i = this.modifiers.indexOf(modifier);
-      if (i >= 0) this.modifiers.splice(i, 1);
-    };
+    return register(this.modifiers, modifier);
+  }
+
+  addCritOverride(override: CritOverride): () => void {
+    return register(this.critOverrides, override);
+  }
+
+  addKnockbackModifier(modifier: KnockbackModifier): () => void {
+    return register(this.knockbackModifiers, modifier);
+  }
+
+  knockback(enemy: Enemy, source: AttackSource, dirX: number, dirY: number, distance: number): number {
+    let d = distance;
+    for (const modify of this.knockbackModifiers) d = modify(enemy, source, d);
+    const actual = this.enemies.push(enemy, dirX, dirY, d);
+    if (actual > 0) this.events.emit('knockback', { enemy, source, distance: actual });
+    return actual;
   }
 
   passGate(enemyId: number, key: string, intervalMs: number): boolean {
@@ -80,8 +94,10 @@ export class Combat implements CombatContext {
     const stats = this.stats;
     const main = this.hooks.getMain();
     const raw = source.fromTrigger ? base : attackBase(base, source.school, source.hpDamagePct, stats);
+    const kind = source.fromTrigger ? 'trigger' : source.source;
+    const forceCrit = kind === 'direct' && this.critOverrides.some((override) => override(enemy, source));
     const hit = resolveHitV4(
-      { base: raw, school: source.school, source: source.fromTrigger ? 'trigger' : source.source, main, armorBroken: isArmorBroken(enemy.status) }, stats, this.rng,
+      { base: raw, school: source.school, source: kind, main, armorBroken: isArmorBroken(enemy.status), forceCrit }, stats, this.rng,
     );
     const rank = rankOf(enemy.def);
     let damage = hit.damage * damageTakenMultiplier(enemy.debuffs);
@@ -116,4 +132,12 @@ export class Combat implements CombatContext {
     this.events.emit('hit', { enemy, source, damage: actual, crit: hit.crit, killed });
     return actual;
   }
+}
+
+function register<T>(list: T[], item: T): () => void {
+  list.push(item);
+  return () => {
+    const i = list.indexOf(item);
+    if (i >= 0) list.splice(i, 1);
+  };
 }
