@@ -78,11 +78,7 @@ export function fuguHuaxuePalm(host: EffectHost): RunEffect {
     sync(ctx) {
       currentCtx = ctx;
       const owned = ctx.build.techniques.find((t) => t.id === 'fugu_huaxue_palm');
-      const shouldActive =
-        !!owned &&
-        ctx.build.main === 'body' &&
-        ctx.build.techniques.some((t) => ctx.catalog.techniques[t.id]?.school === 'poison');
-      if (!shouldActive) {
+      if (!owned) {
         if (active) clearTrails();
         active = false;
         return;

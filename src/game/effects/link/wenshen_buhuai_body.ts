@@ -52,11 +52,7 @@ export function wenshenBuhuaiBody(host: EffectHost): RunEffect {
     sync(ctx) {
       currentCtx = ctx;
       const owned = ctx.build.techniques.find((t) => t.id === 'wenshen_buhuai_body');
-      const shouldActive =
-        !!owned &&
-        ctx.build.main === 'poison' &&
-        ctx.build.techniques.some((t) => ctx.catalog.techniques[t.id]?.school === 'body');
-      if (!shouldActive) {
+      if (!owned) {
         if (active) host.removeTimedBuff('wenshen_buhuai_body');
         active = false;
         return;
@@ -77,6 +73,8 @@ export function wenshenBuhuaiBody(host: EffectHost): RunEffect {
           durationMs: 250,
           damageReductionPct: wenshen.damageReductionPct,
         });
+      } else {
+        host.removeTimedBuff('wenshen_buhuai_body');
       }
     },
     destroy() {

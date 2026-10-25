@@ -160,7 +160,8 @@ test('瘟神不坏体：站在任意毒修持续区域内减伤提高；受击�
 
     // 1. 验证站在毒修持续区域内获得 12% 减伤 buff
     scene.techniques.sync(scene.build, scenePriv.catalog, false);
-    scene.techniques.advance(Infinity);
+    scene.techniques.update(1, scene.combat);
+    scene.player.x += 50;
     scene.techniques.update(1, scene.combat);
 
     scene.effects.update(100);
@@ -180,7 +181,7 @@ test('瘟神不坏体：站在任意毒修持续区域内减伤提高；受击�
     e1.maxHp = 1000;
     grid();
 
-    const expectedDamage = 12 + Math.floor(scene.stats.maxHp * 0.08);
+    const expectedDamage = (12 + Math.floor(scene.stats.maxHp * 0.08)) * (1 + scene.stats.schoolAmp.poison) * (1 + scene.stats.poisonDpsPct);
     const e1HpBefore = e1.hp;
 
     // 主角受到伤害触发引燃毒雾
