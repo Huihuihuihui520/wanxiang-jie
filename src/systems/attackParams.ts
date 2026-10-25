@@ -6,6 +6,7 @@ import type { AttackParams, SpiritDefV4, TechniqueDef, TechniqueTag, ZoneParams 
 
 /** 参数之外、运行时才生效的效果（由攻击行为与投射物读取） */
 export interface AttackExtras {
+  poisonTrail?: { nascent: boolean };
   /** 按已有毒伤结算的攻击在主要形态转换后仍应用伤害倍率。 */
   poisonBurstMul: number;
   /** 命中数用完后的弹射次数（同一目标不重复） */
@@ -137,6 +138,11 @@ function applyBranch(p: AttackParams, x: AttackExtras, branch: string, nascent: 
   }
   if (branch === 'body_aftershock' && p.kind === 'sweep') x.aftershock = true;
   if (branch === 'poison_contagion' && p.kind === 'zone') x.contagion = { nascent };
+  if (branch === 'poison_trail' && p.kind === 'zone' && p.trail) {
+    const b = BRANCH_PARAMS.poison_trail;
+    x.poisonTrail = { nascent };
+    return { ...p, trail: { ...p.trail, radius: b.radius, lifetimeMs: b.lifetimeMs, maxActive: b.maxSegments } };
+  }
   if (branch === 'sword_chain') {
     const b = BRANCH_PARAMS.sword_chain;
     x.bounces += nascent ? b.nascentBounces : b.bounces;
