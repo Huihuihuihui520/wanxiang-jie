@@ -169,7 +169,6 @@ export function effectiveAttack(def: TechniqueDef, level: number, opts: AttackOp
   let params: AttackParams = { ...base };
   let tags: TechniqueTag[] = [...def.tags];
   if (def.role === 'core' && opts.branch) params = applyBranch(params, extras, opts.branch, opts.nascent);
-  if (opts.link) params = applyLink(params, extras, def, opts.link);
   const compatible = (s: SpiritDefV4) => s.compat.some((t) => tags.includes(t));
   // 主要形态先结算：它决定了后续器灵看到的攻击方式与标签
   const form = opts.spirits.find((s) => s.form && compatible(s));
@@ -188,5 +187,7 @@ export function effectiveAttack(def: TechniqueDef, level: number, opts: AttackOp
   if (form) params = applyModifier(params, extras, form);
   // 连珠：可命中数改为 1，在所有加成之后结算（docs/techniques-v4.md 0.5 节）
   if (singleHit && params.kind === 'projectile') params = { ...params, pierce: 0 };
+  // 联动功法只改最终仍是飞行物的攻击：周天、阵图等主要形态转换后不再生效
+  if (opts.link) params = applyLink(params, extras, def, opts.link);
   return { params, tags, extras };
 }

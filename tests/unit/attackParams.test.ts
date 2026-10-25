@@ -85,4 +85,13 @@ describe('v4 攻击参数', () => {
     // 验证原功法数据的 wave 未被就地修改
     expect(waveAttack.wave.width).toBe(40);
   });
+
+  it('联动功法（重钧破阵剑）：主要形态把飞行物转成环绕或阵图后不生效', () => {
+    const link = { chongjun: { rangeMul: 0.7, widthMul: 2, hpRatio: 0.06 } };
+    for (const form of [F.SP_ORBIT, F.SP_ZONE]) {
+      const r = effectiveAttack(F.SWORD_CORE, 1, { nascent: false, spirits: [form], link })!;
+      expect(r.params.kind).not.toBe('projectile');
+      expect(r.extras.extraHpDamagePct).toBe(0);
+    }
+  });
 });
