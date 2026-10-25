@@ -104,6 +104,7 @@
 - **暴击覆盖** `combat.addCritOverride(fn)`：直接伤害结算前调用，任一返回 true 时本次为真实暴击（“每第 4 拳必暴击”）。
 - **击退** `combat.knockback(enemy, source, dx, dy, distance)`：功法击退的唯一入口（挥击、环绕），先经 `addKnockbackModifier` 修正距离，推开后派发 `knockback` 事件。
 - **限时属性** `host.addTimedBuff({ id, durationMs, moveSpeedPct?, damageReductionPct? })` / `removeTimedBuff(id)`（`src/systems/timedBuffs.ts`）：叠加在 `computeStatsV4` 结果上；移速相加，减伤与常驻减伤按乘法合并，总上限 60%；到期自动移除。
+- **主动耗血** `host.payHp(amount)`：血涌等“代价”扣血，只扣气血、不经护盾、不派发 `hurt`、不触发反震与自动服药，至少保留 1 点气血，返回实际消耗量（规则 `payHpCost` 在 `src/systems/recovery.ts`）。受到伤害仍只走 `damagePlayer`。
 - **金钟罩刷新修正** `host.bodyAux.shieldRefreshBonusMs`：缩短《金钟罩》定时护盾的刷新间隔（下限 2 秒）。
 - `PlayerVitals`（`src/game/PlayerVitals.ts`）：回复上限、护盾、受伤顺序、自动回血丹，从 GameScene 拆出。
 - **效果** `RunEffect`（`src/game/effects/RunEffect.ts`）：一个文件一个效果，构造时订阅事件，`sync` 时判断当前构筑是否生效，`update` 每帧，`destroy` 退订。
