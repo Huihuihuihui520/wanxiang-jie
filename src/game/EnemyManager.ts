@@ -193,7 +193,8 @@ export class EnemyManager {
     this.rebuildGrid();
     this.separate();
     for (const e of this.active) {
-      e.sprite.setPosition(e.x, e.y);
+      // 立绘默认朝右，主角在左侧时翻转
+      e.sprite.setPosition(e.x, e.y).setFlipX(target.x < e.x);
       // 麻痹优先于中毒，其余按 statusTint 的顺序
       const tint = e.status.paralyzeMs <= 0 && e.poison.stacks > 0 ? STATUS_COLORS.poison
         : statusTint(e.status, STATUS_COLORS) ?? (e.contactMul > 1 ? DEMON_TINT : null);

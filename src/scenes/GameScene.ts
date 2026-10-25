@@ -41,6 +41,7 @@ import { PlayerVitals } from '../game/PlayerVitals';
 import { ProgressFlow } from '../game/ProgressFlow';
 import type { RunEvents } from '../game/RunEvents';
 import { TEX } from '../game/textures';
+import { facePlayer, playerTextureKey } from '../game/art';
 import { createBuild, setRealm, type Build } from '../systems/build';
 import type { ChoiceCatalogV4 } from '../systems/choices';
 import type { PillState } from '../systems/pills';
@@ -319,6 +320,7 @@ export class GameScene extends Phaser.Scene {
     this.poisonAux.sync(this.build, this.catalog);
     this.effects?.sync({ build: this.build, catalog: this.catalog, nascent: this.build.realm === 'yuanying' });
     this.buildBar.update(this.build, this.catalog);
+    this.player.setTexture(playerTextureKey(this.build.main));
   }
 
   /** 替换构筑并刷新；气血上限提高时当前气血同步增加 */
@@ -340,6 +342,7 @@ export class GameScene extends Phaser.Scene {
     const { x: vx, y: vy } = this.controls.vector;
     const step = this.stats.moveSpeed * dt;
     const r = PLAYER_BASE.radius;
+    facePlayer(this.player, vx);
     this.player.x = clamp(this.player.x + vx * step, r, WORLD_WIDTH - r);
     this.player.y = clamp(this.player.y + vy * step, r, WORLD_HEIGHT - r);
   }
