@@ -1,4 +1,4 @@
-// 空间网格：碰撞检测只查询附近格子，避免逐对检测（见 docs/design.md 12.1 节）
+// 空间网格：碰撞检测只查询附近格子，避免逐对检测（见 docs/design.md 第 7 节）
 
 export interface Positioned {
   x: number;

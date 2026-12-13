@@ -1,389 +1,143 @@
 import Phaser from 'phaser';
+import { ARENA } from '../config/arena';
 import { GAME_HEIGHT, GAME_WIDTH } from '../config/display';
 import { LIMITS } from '../config/limits';
-import { WORLD_HEIGHT, WORLD_WIDTH } from '../config/world';
-import { ENEMY_DEMON_DISCIPLE, type EnemyDef } from '../data/enemies';
-import { PLAYER_BASE, STAT_CAPS } from '../data/player';
-import { XP_TO_NEXT } from '../data/progression';
-import type { ObjectiveKind } from '../data/run';
-import { STATUS_PARAMS } from '../data/statuses';
-import { CORE_TECHNIQUE } from '../data/techniques';
-import { STARTING_TREASURE } from '../data/treasures';
-import type { School, TechniqueDef } from '../data/types';
-import { Banner } from '../game/Banner';
-import { BuildBar } from '../game/BuildBar';
-import { BodyAux } from '../game/BodyAux';
-import { PoisonAux } from '../game/PoisonAux';
-import { CATALOG } from '../game/catalog';
-import { ChestManager } from '../game/ChestManager';
-import { Combat } from '../game/Combat';
-import { Compass } from '../game/Compass';
-import { ContactSystem } from '../game/ContactSystem';
-import { CounterSystem } from '../game/CounterSystem';
-import { EnemyManager } from '../game/EnemyManager';
 import { FloatingJoystick } from '../game/FloatingJoystick';
-import { GameDebug, type DebugState, type Mode } from '../game/GameDebug';
-import { Hud } from '../game/Hud';
-import { MapObjectiveSystem } from '../game/MapObjectiveSystem';
-import { InsightPanel } from '../game/InsightPanel';
 import { PlayerInput } from '../game/PlayerInput';
-import { ProjectileManager } from '../game/ProjectileManager';
-import { showResultOverlay, type ResultOutcome } from '../game/ResultOverlay';
-import { RunEnd } from '../game/RunEnd';
-import { RunFlow } from '../game/RunFlow';
-import { SectSystem } from '../game/SectSystem';
-import { Spawner } from '../game/Spawner';
-import { SwordAux } from '../game/SwordAux';
-import { TechniqueSystem } from '../game/TechniqueSystem';
-import { TribulationSystem } from '../game/TribulationSystem';
-import { EffectSystem } from '../game/effects/EffectSystem';
-import { PlayerVitals } from '../game/PlayerVitals';
-import { ProgressFlow } from '../game/ProgressFlow';
-import type { RunEvents } from '../game/RunEvents';
-import { TEX } from '../game/textures';
-import { facePlayer, playerTextureKey } from '../game/art';
-import { createBuild, setRealm, type Build } from '../systems/build';
-import type { ChoiceCatalogV4 } from '../systems/choices';
-import type { PillState } from '../systems/pills';
-import { addBuff, applyBuffs, createBuffs, pruneBuffs, type BuffState, type TimedBuff } from '../systems/timedBuffs';
-import { createProgress, killXp, progressLabel, progressRatioV4, realmOfLevel, type ProgressState } from '../systems/progression';
-import { clearTargetGates } from '../systems/rateLimit';
-import { addShield } from '../systems/recovery';
-import { createRng, type Rng } from '../systems/rng';
-import { computeSettlement } from '../systems/runEnd';
-import { computeStatsV4, type PlayerStatsV4 } from '../systems/stats';
-import { clamp } from '../systems/vec';
+import { clampToArena } from '../systems/arena';
+import { orbitPositions } from '../systems/geometry';
 
-/** 单帧最大时间步长（毫秒），防止切后台回来后瞬移 */
+const PLAYER_RADIUS = 18;
+const PLAYER_SPEED = 240;
+const RING_RADIUS = 36;
+const RING_SPEED_RAD = 1.6;
 const MAX_DELTA_MS = 50;
 
-/** 宗门战冻结（design.md 第 0 节第 5 项）：代码保留，本版不刷出 */
-const SECTS_ENABLED = false;
+/** 五行节点颜色：金、水、木、火、土 */
+const ELEMENT_COLORS = [0xf5d061, 0x4ea8de, 0x52b788, 0xef5b5b, 0xc98a4b] as const;
 
-/** 开局选择主修之前使用的默认主修 */
-const DEFAULT_MAIN: School = 'sword';
+export interface DebugState {
+  scene: 'GameScene';
+  x: number;
+  y: number;
+  arena: typeof ARENA;
+}
 
-// 局内主场景。成员保持公开：调试入口（GameDebug）与 e2e 直接读写它们。
+// 阶段 0 单屏封闭竞技场底座：展示 HUD、四壁道域边界、主角与脚下 5 点五行圆环
 export class GameScene extends Phaser.Scene {
-  rng!: Rng;
-  player!: Phaser.GameObjects.Image;
-  private ground!: Phaser.GameObjects.TileSprite;
+  private playerX: number = ARENA.centerX;
+  private playerY: number = ARENA.centerY;
+  private ringPhase = -Math.PI / 2;
+  private playerMarker!: Phaser.GameObjects.Arc;
+  private ringDots: Phaser.GameObjects.Arc[] = [];
   private joystick!: FloatingJoystick;
   private controls!: PlayerInput;
-  enemies!: EnemyManager;
-  projectiles!: ProjectileManager;
-  chests!: ChestManager;
-  banner!: Banner;
-  techniques!: TechniqueSystem;
-  swordAux!: SwordAux;
-  bodyAux!: BodyAux;
-  poisonAux!: PoisonAux;
-  counters!: CounterSystem;
-  combat!: Combat;
-  flow!: RunFlow;
-  sects!: SectSystem;
-  runEnd!: RunEnd;
-  tribulation!: TribulationSystem;
-  objectives!: MapObjectiveSystem;
-  /** 金丹分支、本命神通等规则型效果（src/game/effects/） */
-  effects!: EffectSystem;
-  private xp!: ProgressFlow;
-  private compass!: Compass;
-  private debug!: GameDebug;
-  /** 本局使用的功法表（调试时可追加临时功法） */
-  techniqueDefs: Record<string, TechniqueDef> = {};
-  private catalog!: ChoiceCatalogV4;
-  private hud!: Hud;
-  private buildBar!: BuildBar;
-  insightPanel!: InsightPanel;
-
-  mode: Mode = 'play';
-  build!: Build;
-  stats!: PlayerStatsV4;
-  progress: ProgressState = createProgress();
-  hp = 0;
-  /** 护盾值（先于气血承伤，总量不超过气血上限 25%） */
-  shield = 0;
-  private vitals!: PlayerVitals;
-  /** 限时属性：叠加在 computeStatsV4 的结果上 */
-  private buffs: BuffState = createBuffs();
-  elapsedMs = 0;
-  kills = 0;
-  sectsCleared = 0;
-  tribulationsPassed = 0;
-  private spawner!: Spawner;
-  private contact!: ContactSystem;
 
   constructor() {
     super('GameScene');
   }
 
   create(): void {
-    this.rng = createRng(Date.now());
-    this.mode = 'play';
-    this.progress = createProgress();
-    this.elapsedMs = 0;
-    this.kills = 0;
-    this.sectsCleared = 0;
-    this.tribulationsPassed = 0;
-    this.vitals = new PlayerVitals(this);
-    this.buffs = createBuffs();
-    this.techniqueDefs = { ...CATALOG.techniques };
-    this.catalog = { ...CATALOG, techniques: this.techniqueDefs };
-    this.build = createBuild(DEFAULT_MAIN, CORE_TECHNIQUE[DEFAULT_MAIN], STARTING_TREASURE[DEFAULT_MAIN]);
-    this.refreshStats();
-    this.hp = this.stats.maxHp;
-    this.shield = 0;
+    this.playerX = ARENA.centerX;
+    this.playerY = ARENA.centerY;
+    this.ringPhase = -Math.PI / 2;
 
-    // 地面只铺一屏大小并跟随镜头滚动纹理，避免超出 WebGL 最大纹理尺寸
-    this.ground = this.add.tileSprite(0, 0, GAME_WIDTH, GAME_HEIGHT, TEX.ground).setOrigin(0, 0).setScrollFactor(0).setDepth(0);
-    this.player = this.add.image(WORLD_WIDTH / 2, WORLD_HEIGHT / 2, TEX.player).setDepth(30);
-    this.cameras.main.setBounds(0, 0, WORLD_WIDTH, WORLD_HEIGHT).startFollow(this.player, true);
+    this.drawArena();
+    this.drawHud();
+    this.createPlayer();
 
-    this.enemies = new EnemyManager(this, ENEMY_DEMON_DISCIPLE, LIMITS.maxEnemies, LIMITS.spatialGridCellSize);
-    this.projectiles = new ProjectileManager(this, LIMITS.maxProjectiles);
-    this.spawner = new Spawner(this.enemies, this.rng);
-    this.contact = new ContactSystem(this, this.enemies);
-    this.chests = new ChestManager(this, LIMITS.maxChests);
-    this.banner = new Banner(this);
-    this.combat = new Combat(this, this.enemies, this.projectiles, this.rng, {
-      getPlayer: () => this.player,
-      getStats: () => this.stats,
-      getMain: () => this.build.main,
-      now: () => this.elapsedMs,
-      healPlayer: (amount) => this.healPlayer(amount),
-      onKill: (x, y, def) => this.onEnemyKilled(x, y, def),
-      onCrit: () => this.swordAux.onCrit(),
-    });
-    // 对象池复用的敌人不继承上一只的触发间隔
-    this.enemies.onSpawn = (enemy) => clearTargetGates(this.combat.gates, enemy.id);
-    this.techniques = new TechniqueSystem(this);
-    this.swordAux = new SwordAux(this, this);
-    this.bodyAux = new BodyAux(this, this);
-    this.poisonAux = new PoisonAux(this, this);
-    this.counters = new CounterSystem(this);
-    this.hud = new Hud(this);
-    this.insightPanel = new InsightPanel(this);
     this.joystick = new FloatingJoystick(this, GAME_HEIGHT);
     this.controls = new PlayerInput(this, this.joystick);
-    this.flow = new RunFlow(this);
-    this.objectives = new MapObjectiveSystem(this, this.rng, {
-      getPlayer: () => this.player, gainXp: amount => this.gainXp(amount), openChest: () => this.flow.openChest(),
-    });
-    this.sects = new SectSystem(this, this.enemies, this.rng, {
-      getPlayer: () => this.player, getStats: () => this.stats, isAlive: () => this.hp > 0,
-      takeDamage: (amount) => this.damagePlayer(amount),
-      onSectCleared: () => { this.sectsCleared += 1; },
-      banner: this.banner,
-    });
-    if (SECTS_ENABLED) this.sects.start(this.elapsedMs);
-    this.compass = new Compass(this);
-    this.runEnd = new RunEnd(this.enemies, this.rng, this.banner);
-    this.tribulation = new TribulationSystem(this, {
-      enemies: this.enemies, rng: this.rng, banner: this.banner, player: this.player,
-      strikePlayer: (damage) => this.damagePlayer(damage * (1 - this.stats.damageReduction)),
-    });
-    this.tribulation.onIgnite = () => {
-      if (this.mode === 'play') this.tribulation.ignite(this.elapsedMs, this.runEnd.state.lordSpawned);
-    };
-    this.xp = new ProgressFlow(this);
-    this.effects = new EffectSystem(this);
-    this.debug = new GameDebug(this);
-    this.buildBar = new BuildBar(this);
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
-      for (const system of [this.sects, this.compass, this.objectives, this.techniques, this.swordAux, this.bodyAux, this.poisonAux, this.counters,
-        this.chests, this.banner, this.tribulation, this.effects]) system.destroy();
-    });
-    this.applyBuild();
   }
 
   update(_time: number, delta: number): void {
-    if (this.mode !== 'play') return;
-    const dtMs = Math.min(delta, MAX_DELTA_MS);
-    const dt = dtMs / 1000;
-    this.elapsedMs += dtMs;
-    if (this.hp <= 0) { this.endRun('dead'); return; }
-    if (pruneBuffs(this.buffs, this.elapsedMs)) this.refreshStats();
-    this.poisonAux.update();
+    const dt = Math.min(delta, MAX_DELTA_MS) / 1000;
+    const move = this.controls.vector;
+    if (move.x !== 0 || move.y !== 0) {
+      const next = clampToArena(
+        this.playerX + move.x * PLAYER_SPEED * dt,
+        this.playerY + move.y * PLAYER_SPEED * dt,
+        PLAYER_RADIUS,
+        ARENA,
+      );
+      this.playerX = next.x;
+      this.playerY = next.y;
+      this.playerMarker.setPosition(this.playerX, this.playerY);
+    }
 
-    const oldX = this.player.x;
-    const oldY = this.player.y;
-    this.movePlayer(dt);
-    this.combat.movement.x = this.player.x - oldX;
-    this.combat.movement.y = this.player.y - oldY;
-    const moving = this.player.x !== oldX || this.player.y !== oldY;
-    this.objectives.update(dtMs, this.elapsedMs);
-    this.updateSpawning(dtMs);
-    const poison = { mul: (1 + this.stats.schoolAmp.poison) * (1 + this.stats.poisonDpsPct) * this.stats.levelDamageMul, dpsPerStack: this.stats.poisonStackDps };
-    this.enemies.update(dtMs, this.player, STATUS_PARAMS, poison, (x, y, def) => this.onEnemyKilled(x, y, def));
-    this.bodyAux.update(dtMs);
-    this.healPlayer(this.bodyAux.regenPerSec() * dt);
-    this.updateContact(dt);
-    this.swordAux.update();
-    this.effects.update(dtMs);
-    this.techniques.update(dtMs * (moving ? 1 + this.stats.movingCooldownPct : 1), this.combat);
-    this.projectiles.update(dt, this.combat);
-    this.counters.update(dtMs);
-    const opened = this.chests.update(this.player.x, this.player.y, PLAYER_BASE.radius);
-    for (let i = 0; i < opened; i++) this.flow.openChest();
-    this.sects.update(dtMs, this.elapsedMs);
-    this.compass.update(this.cameras.main, this.sects.state);
-    if (this.tribulation.update(this.elapsedMs, this.runEnd.state.lordSpawned)) this.xp.passTribulation();
-    const outcome = this.runEnd.update(this.elapsedMs, this.player, this.tribulation.active);
-    this.flow.flushRewards();
-
-    this.hud.update(this.hp, this.stats.maxHp, this.progressText(), progressRatioV4(this.progress, XP_TO_NEXT), this.elapsedMs, this.kills);
-    const trib = this.tribulation.active ? `雷劫 ${Math.ceil(this.tribulation.remainingMs(this.elapsedMs) / 1000)} 秒\n` : '';
-    this.hud.setStatus(`${trib}回血丹 ${this.pills.left}`);
-    this.ground.setTilePosition(this.cameras.main.scrollX, this.cameras.main.scrollY);
-
-    if (this.hp <= 0) this.endRun('dead');
-    else if (outcome) this.endRun(outcome);
-    else if (this.flow.pending > 0) this.flow.open();
+    this.ringPhase += RING_SPEED_RAD * dt;
+    this.syncRingDots();
   }
 
-  // —— 以下 debug* 为 e2e 使用的转发入口，实现见 GameDebug ——
-  debugState(): DebugState { return this.debug.state(); }
-  debugGrantXp(amount: number): void { this.gainXp(amount); }
-  debugLearn(def: TechniqueDef, level = 1): void { this.debug.learn(def, level); }
-  debugSetBuild(build: Build, hp = this.hp): void { this.debug.setBuild(build, hp); }
-  debugSpawnElite(): void { this.debug.spawnElite(); }
-  debugKillAll(): void { this.debug.killAll(); }
-  debugOpenChests(): void { this.debug.openChests(); }
-  debugSpawnObjective(kind: ObjectiveKind, x: number, y: number): boolean { return this.debug.spawnObjective(kind, x, y); }
-  /** 跳过开局选择并直接定主修（面板已打开时一并关闭） */
-  debugSkipMainChoice(main: School = DEFAULT_MAIN): void {
-    this.flow.skipMainChoice();
-    this.insightPanel.close();
-    this.startRoute(main);
-    if (this.mode === 'insight') this.setChoosing(false);
+  debugState(): DebugState {
+    return {
+      scene: 'GameScene',
+      x: this.playerX,
+      y: this.playerY,
+      arena: ARENA,
+    };
   }
 
-  /** 局内事件总线（效果系统订阅） */
-  get runEvents(): RunEvents {
-    return this.combat.events;
+  private drawArena(): void {
+    const g = this.add.graphics();
+    // 竞技场底色与网格
+    g.fillStyle(0x131926, 1);
+    g.fillRect(ARENA.left, ARENA.top, ARENA.width, ARENA.height);
+    g.lineStyle(1, 0x1f293d, 0.75);
+    for (let x = ARENA.left + 60; x < ARENA.right; x += 60) {
+      g.lineBetween(x, ARENA.top, x, ARENA.bottom);
+    }
+    for (let y = ARENA.top + 60; y < ARENA.bottom; y += 60) {
+      g.lineBetween(ARENA.left, y, ARENA.right, y);
+    }
+    // 封闭矩形四壁边界
+    g.lineStyle(4, 0x56cfe1, 0.9);
+    g.strokeRect(ARENA.left, ARENA.top, ARENA.width, ARENA.height);
   }
 
-  /** 待处理的选择次数（e2e 读取） */
-  get pendingInsights(): number {
-    return this.flow.pending;
+  private drawHud(): void {
+    this.add
+      .text(GAME_WIDTH / 2, 46, '万象界 · 五行周天', {
+        fontSize: '30px',
+        color: '#f1f5f9',
+        fontStyle: 'bold',
+      })
+      .setOrigin(0.5);
+
+    this.add
+      .text(GAME_WIDTH / 2, 96, '第 1/20 波 · 阶段 0 竞技场底座', {
+        fontSize: '20px',
+        color: '#94a3b8',
+      })
+      .setOrigin(0.5);
+
+    this.add
+      .text(GAME_WIDTH / 2, 1130, '电脑：WASD / 方向键移动　｜　触屏：下方区域拖动摇杆', {
+        fontSize: '20px',
+        color: '#94a3b8',
+      })
+      .setOrigin(0.5);
   }
 
-  progressText(): string {
-    return progressLabel(this.progress);
+  private createPlayer(): void {
+    this.playerMarker = this.add
+      .circle(this.playerX, this.playerY, PLAYER_RADIUS, 0xe2e8f0, 1)
+      .setStrokeStyle(3, 0x38bdf8, 1);
+
+    this.ringDots = [];
+    for (let i = 0; i < LIMITS.maxCycleSlots; i++) {
+      const dot = this.add
+        .circle(this.playerX, this.playerY, 6, ELEMENT_COLORS[i], 1)
+        .setStrokeStyle(1.5, 0x0b0d14, 1);
+      this.ringDots.push(dot);
+    }
+    this.syncRingDots();
   }
 
-  // —— 气血与护盾（实现见 PlayerVitals） ——
-  /** 回复气血：受每秒回复上限约束（design.md 7.4 节） */
-  healPlayer(amount: number): void { this.vitals.heal(amount); }
-  /** 直接加气血，不占回复上限（回血丹、气血上限提高） */
-  restoreHp(amount: number): void { this.vitals.restore(amount); }
-  /** 增加护盾，不超过气血上限的 25% */
-  gainShield(amount: number): void { this.vitals.gainShield(amount); }
-  /** 主角扣血的唯一入口；0 伤害不会触发受伤效果 */
-  damagePlayer(amount: number, contact = false): void { this.vitals.damage(amount, contact); }
-  get pills(): PillState { return this.vitals.pills; }
-  /** 主动消耗气血，不算受伤（实现见 PlayerVitals.pay） */
-  payHp(amount: number): number { return this.vitals.pay(amount); }
-
-  // —— 限时属性（src/systems/timedBuffs.ts） ——
-  addTimedBuff(buff: TimedBuff): void { addBuff(this.buffs, buff, this.elapsedMs); this.refreshStats(); }
-  removeTimedBuff(id: string): void { if (this.buffs.delete(id)) this.refreshStats(); }
-
-  /** 渡劫期间奖励排队（RunFlow 读取） */
-  rewardsDeferred(): boolean {
-    return this.tribulation?.active ?? false;
-  }
-
-  onPlayerHurt(): void {
-    this.counters.onHurt(this.elapsedMs, this.combat);
-    this.techniques.onHurt(this.elapsedMs);
-  }
-
-  /** 开局选定主修：按当前境界重建构筑 */
-  startRoute(main: School): void {
-    const build = createBuild(main, CORE_TECHNIQUE[main], STARTING_TREASURE[main]);
-    this.changeBuild(setRealm(build, realmOfLevel(this.progress.level)));
-  }
-
-  refreshStats(): void {
-    this.stats = applyBuffs(computeStatsV4(PLAYER_BASE, this.build, this.catalog, STAT_CAPS, this.progress.level,
-      this.poisonAux?.nearbyCount ?? 0), this.buffs, STAT_CAPS);
-  }
-
-  /** 构筑变化后统一刷新：属性、攻击行为、构筑栏 */
-  applyBuild(): void {
-    this.refreshStats();
-    this.techniques.sync(this.build, this.catalog, this.build.realm === 'yuanying');
-    this.swordAux.sync(this.build, this.catalog);
-    this.bodyAux.sync(this.build, this.catalog);
-    this.poisonAux.sync(this.build, this.catalog);
-    this.effects?.sync({ build: this.build, catalog: this.catalog, nascent: this.build.realm === 'yuanying' });
-    this.buildBar.update(this.build, this.catalog);
-    this.player.setTexture(playerTextureKey(this.build.main));
-  }
-
-  /** 替换构筑并刷新；气血上限提高时当前气血同步增加 */
-  changeBuild(build: Build): void {
-    const oldMax = this.stats.maxHp;
-    this.build = build;
-    this.applyBuild();
-    this.restoreHp(this.stats.maxHp - oldMax);
-    this.hp = Math.min(this.hp, this.stats.maxHp);
-    this.shield = Math.min(this.shield, addShield(0, Infinity, this.stats.maxHp));
-  }
-
-  setChoosing(value: boolean): void {
-    this.mode = value ? 'insight' : 'play';
-    this.joystick.setEnabled(!value);
-  }
-
-  private movePlayer(dt: number): void {
-    const { x: vx, y: vy } = this.controls.vector;
-    const step = this.stats.moveSpeed * dt;
-    const r = PLAYER_BASE.radius;
-    facePlayer(this.player, vx);
-    this.player.x = clamp(this.player.x + vx * step, r, WORLD_WIDTH - r);
-    this.player.y = clamp(this.player.y + vy * step, r, WORLD_HEIGHT - r);
-  }
-
-  /** 刷怪（e2e 直接调用此方法） */
-  updateSpawning(dtMs: number): void {
-    this.spawner.update(dtMs, this.elapsedMs, this.player);
-  }
-
-  /** 身体接触：敌人对主角造成伤害；体修功法的接触伤害反过来伤敌（e2e 直接调用此方法） */
-  updateContact(dt: number): void {
-    this.damagePlayer(this.contact.update(dt, this.player, this.stats, (x, y, def) => this.onEnemyKilled(x, y, def)), true);
-  }
-
-  /** 每只敌人死亡只结算一次：击杀直接得修为（design.md 3.2 节） */
-  onEnemyKilled(x: number, y: number, def: EnemyDef): void {
-    this.kills += 1;
-    const enemy = this.enemies.lastReleased;
-    this.swordAux.onEnemyDied(enemy?.swordHitMs ?? -Infinity);
-    this.runEvents.emit('kill', { enemy, def, x, y });
-    this.gainXp(killXp(def.xpValue, this.elapsedMs) * this.objectives.onEnemyKilled(this.elapsedMs));
-    // 宝箱池满时不丢弃奖励，改为本帧战斗结束后立即开启
-    if (def.dropsChest && !this.chests.drop(x, y)) this.flow.queueChest();
-    // 宗门掌门、界域主宰的识别依赖敌人刚被回收的状态，必须同步调用
-    this.sects.onEnemyKilled(def, x, y);
-    this.runEnd.onEnemyKilled(def);
-  }
-
-  private gainXp(amount: number): void {
-    this.xp.gainXp(amount);
-  }
-
-  /** 本局结束：身死、斩灭界域主宰或天道清算，显示悟道点结算 */
-  private endRun(outcome: ResultOutcome): void {
-    this.objectives.destroy();
-    this.mode = outcome === 'dead' ? 'dead' : 'ended';
-    this.joystick.setEnabled(false);
-    this.insightPanel.close();
-    const settlement = computeSettlement({
-      survivedMs: this.elapsedMs, sectsCleared: this.sectsCleared, tribulationsPassed: this.tribulationsPassed, cleared: outcome === 'cleared',
-    });
-    showResultOverlay(this, outcome, settlement, () => this.scene.restart(), `${this.progressText()} · 斩 ${this.kills}`);
+  private syncRingDots(): void {
+    const pts = orbitPositions(this.playerX, this.playerY, this.ringDots.length, RING_RADIUS, this.ringPhase);
+    for (let i = 0; i < this.ringDots.length; i++) {
+      this.ringDots[i].setPosition(pts[i].x, pts[i].y);
+    }
   }
 }
