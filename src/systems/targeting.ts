@@ -16,7 +16,7 @@ export function findNearest<T extends Vec2>(x: number, y: number, candidates: It
   return best;
 }
 
-/** 多把飞剑围绕中心方向对称散开的角度 */
+/** 多发投射物围绕中心方向对称散开的角度 */
 export function spreadAngles(baseAngle: number, count: number, spread: number): number[] {
   const angles: number[] = [];
   for (let i = 0; i < count; i++) {

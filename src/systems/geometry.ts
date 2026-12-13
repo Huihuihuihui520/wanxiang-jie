@@ -32,7 +32,7 @@ export function inSector(
   return Math.abs(Math.atan2(Math.sin(delta), Math.cos(delta))) <= arcRad / 2;
 }
 
-/** 点到线段的距离平方（线段判定：剑魄贯穿、惊鸿、锁龙） */
+/** 点到线段的距离平方 */
 export function segmentDistanceSq(ax: number, ay: number, bx: number, by: number, px: number, py: number): number {
   const dx = bx - ax;
   const dy = by - ay;
