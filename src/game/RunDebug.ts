@@ -13,6 +13,7 @@ export interface DebugState {
   y: number;
   hp: number;
   maxHp: number;
+  shield: number;
   orbs: number;
   pressure: number;
   cursor: number;
@@ -24,6 +25,7 @@ export interface DebugState {
   grandCycles: number;
   enemies: number;
   pills: Record<PillKind, number>;
+  ownedXinfa: Record<string, number>;
   shopOffers: ShopOffer[];
   muted: boolean;
   arena: typeof ARENA;
@@ -36,6 +38,7 @@ export interface DebugSnapshotInput {
   y: number;
   hp: number;
   maxHp: number;
+  shield: number;
   orbs: number;
   pressure: number;
   cursor: number;
@@ -45,6 +48,7 @@ export interface DebugSnapshotInput {
   grandCycles: number;
   enemies: number;
   pills: Record<PillKind, number>;
+  ownedXinfa: Record<string, number>;
   shopOffers: ShopOffer[];
   muted: boolean;
 }
@@ -58,6 +62,7 @@ export function buildDebugState(input: DebugSnapshotInput): DebugState {
     y: input.y,
     hp: input.hp,
     maxHp: input.maxHp,
+    shield: input.shield,
     orbs: input.orbs,
     pressure: input.pressure,
     cursor: input.cursor,
@@ -69,6 +74,7 @@ export function buildDebugState(input: DebugSnapshotInput): DebugState {
     grandCycles: input.grandCycles,
     enemies: input.enemies,
     pills: { ...input.pills },
+    ownedXinfa: { ...input.ownedXinfa },
     shopOffers: input.shopOffers.map((o) => ({ ...o })),
     muted: input.muted,
     arena: ARENA,

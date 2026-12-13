@@ -1,4 +1,4 @@
-// 横屏竞技场底图、主角弹簧形变、灵压光环与脚下 5 点脉冲圆环
+// 横屏竞技场底图、主角弹簧形变、护盾光环、灵压光环与脚下 5 点脉冲圆环
 
 import Phaser from 'phaser';
 import { ARENA } from '../config/arena';
@@ -16,6 +16,7 @@ const RING_SPEED_RAD = 1.6;
 export class PlayerView {
   private readonly marker: Phaser.GameObjects.Arc;
   private readonly aura: Phaser.GameObjects.Arc;
+  private readonly shieldHalo: Phaser.GameObjects.Arc;
   private readonly ringDots: Phaser.GameObjects.Arc[] = [];
   private readonly bodySpring: SpringState = createSpring(1, 220, 14);
   private readonly dotSprings: SpringState[] = [];
@@ -45,6 +46,11 @@ export class PlayerView {
       .circle(ARENA.centerX, ARENA.centerY, PLAYER_BASE.radius + 8, 0x38bdf8, 0)
       .setStrokeStyle(2, 0xf5d061, 0)
       .setDepth(DEPTH.entities - 1);
+    this.shieldHalo = scene.add
+      .circle(ARENA.centerX, ARENA.centerY, PLAYER_BASE.radius + 10, 0x38bdf8, 0.08)
+      .setStrokeStyle(2.5, 0x7dd3fc, 0.9)
+      .setDepth(DEPTH.entities + 1)
+      .setVisible(false);
     this.marker = scene.add
       .circle(ARENA.centerX, ARENA.centerY, PLAYER_BASE.radius, 0xe2e8f0, 1)
       .setStrokeStyle(3, 0x38bdf8, 1)
@@ -60,14 +66,12 @@ export class PlayerView {
     }
   }
 
-  /** 出招瞬间同时弹跳主角本体与对应五行节点 */
   pulseCast(slotIndex: number): void {
     pullSpring(this.bodySpring, 0.16);
     const dotSpring = this.dotSprings[slotIndex];
     if (dotSpring) pullSpring(dotSpring, 0.85);
   }
 
-  /** 受击瞬间向内挤压回弹 */
   pulseHurt(): void {
     pullSpring(this.bodySpring, -0.32);
   }
@@ -78,6 +82,8 @@ export class PlayerView {
     pressure: number,
     cursor: number,
     invulnMs: number,
+    shield: number,
+    deflectBullets: boolean,
     slots: readonly (SlotArtifact | null)[],
     dt: number,
     moveX = 0,
@@ -96,6 +102,16 @@ export class PlayerView {
       .setRadius(PLAYER_BASE.radius + 6 + pressure * 3)
       .setFillStyle(0xf5d061, pressure > 0 ? 0.08 + pressure * 0.03 : 0)
       .setStrokeStyle(2, 0xf5d061, pressure > 0 ? 0.4 + pressure * 0.1 : 0);
+
+    if (shield > 0) {
+      this.shieldHalo
+        .setPosition(x, y)
+        .setRadius(PLAYER_BASE.radius + (deflectBullets ? 15 : 10))
+        .setStrokeStyle(deflectBullets ? 3 : 2, deflectBullets ? 0xfef08a : 0x38bdf8, 0.85)
+        .setVisible(true);
+    } else {
+      this.shieldHalo.setVisible(false);
+    }
 
     const pts = orbitPositions(x, y, this.ringDots.length, RING_RADIUS, this.ringPhase);
     for (let i = 0; i < this.ringDots.length; i++) {

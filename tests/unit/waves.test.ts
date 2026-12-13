@@ -2,20 +2,24 @@ import { describe, expect, it } from 'vitest';
 import { ARTIFACTS } from '../../src/data/artifacts';
 import { PLAYER_BASE } from '../../src/data/shop';
 import { ENEMY_DEFS, MVP_WAVES } from '../../src/data/waves';
+import { XINFAS } from '../../src/data/xinfa';
 import { createWaveState, isWaveFinished, stepWaveSpawns } from '../../src/systems/wave';
 
-describe('法宝与波次配置校验', () => {
-  it('阶段 1.6 收录 16 件无属性绑定法宝，覆盖至少 9 种技能形态', () => {
-    expect(ARTIFACTS).toHaveLength(16);
-    const ids = new Set(ARTIFACTS.map((a) => a.id));
-    expect(ids.size).toBe(16);
-
-    const forms = new Set(ARTIFACTS.map((a) => a.form));
-    expect(forms.size).toBeGreaterThanOrEqual(9);
+describe('功法、心法与波次配置校验', () => {
+  it('阶段 1.7 收录 12 本修仙功法覆盖全部 6 大定位与 3/4 阶质变，另含 24 本心法', () => {
+    expect(ARTIFACTS).toHaveLength(12);
+    expect(new Set(ARTIFACTS.map((a) => a.id)).size).toBe(12);
+    expect(new Set(ARTIFACTS.map((a) => a.role)).size).toBe(6);
     for (const a of ARTIFACTS) {
       expect(a.basePrice).toBeGreaterThanOrEqual(15);
       expect(a.basePrice).toBeLessThanOrEqual(18);
+      expect(a.tier3Desc.length).toBeGreaterThan(2);
+      expect(a.tier4Desc.length).toBeGreaterThan(2);
     }
+
+    expect(XINFAS).toHaveLength(24);
+    expect(new Set(XINFAS.map((x) => x.id)).size).toBe(24);
+    expect(new Set(XINFAS.map((x) => x.category)).size).toBe(6);
   });
 
   it('纯走位硬约束：所有带预警的敌方杀招必须 >=0.6s 且基础移速可横移躲开', () => {

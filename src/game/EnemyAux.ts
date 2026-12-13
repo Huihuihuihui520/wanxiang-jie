@@ -1,10 +1,11 @@
-// 敌方辅助表现池：SNKRX 闪烁红色出生标记、敌方弹幕与「危」字红光预警
+// 敌方辅助表现池：SNKRX 闪烁出生标记、敌方弹幕（含消弹/减速/反弹）与「危」字红光预警
 
 import Phaser from 'phaser';
 import { ARENA } from '../config/arena';
 import { DEPTH } from '../config/depth';
 import { LIMITS } from '../config/limits';
 import type { EnemyKind } from '../data/types';
+import { inSector } from '../systems/geometry';
 import { distanceSq } from '../systems/vec';
 
 interface EnemyBullet {
@@ -15,7 +16,16 @@ interface EnemyBullet {
   vy: number;
   radius: number;
   damage: number;
+  slowMs: number;
+  slowFactor: number;
   readonly visual: Phaser.GameObjects.Arc;
+}
+
+export interface ReflectedBulletSeed {
+  readonly x: number;
+  readonly y: number;
+  readonly vx: number;
+  readonly vy: number;
 }
 
 export interface TelegraphHandle {
@@ -60,7 +70,18 @@ export class EnemyAux {
         .setStrokeStyle(2, 0xfef08a, 1)
         .setDepth(DEPTH.enemyBullets)
         .setVisible(false);
-      this.bullets.push({ active: false, x: 0, y: 0, vx: 0, vy: 0, radius: 7, damage: 10, visual });
+      this.bullets.push({
+        active: false,
+        x: 0,
+        y: 0,
+        vx: 0,
+        vy: 0,
+        radius: 7,
+        damage: 10,
+        slowMs: 0,
+        slowFactor: 1,
+        visual,
+      });
     }
 
     for (let i = 0; i < LIMITS.maxTelegraphs; i++) {
@@ -166,15 +187,89 @@ export class EnemyAux {
     slot.vy = dirY * speed;
     slot.radius = radius;
     slot.damage = damage;
-    slot.visual.setPosition(x, y).setRadius(radius).setVisible(true);
+    slot.slowMs = 0;
+    slot.slowFactor = 1;
+    slot.visual.setPosition(x, y).setRadius(radius).setFillStyle(0xd946ef, 0.95).setVisible(true);
   }
 
-  updateBullets(dt: number, px: number, py: number, playerRadius: number): number {
+  clearBulletsInRadius(cx: number, cy: number, radius: number): number {
+    let count = 0;
+    const r = radius;
+    for (const b of this.bullets) {
+      if (!b.active) continue;
+      const hitR = r + b.radius;
+      if (distanceSq(cx, cy, b.x, b.y) <= hitR * hitR) {
+        b.active = false;
+        b.visual.setVisible(false);
+        count++;
+      }
+    }
+    return count;
+  }
+
+  clearBulletsInSector(
+    px: number,
+    py: number,
+    angle: number,
+    arcRad: number,
+    range: number,
+    reflectedOut?: ReflectedBulletSeed[],
+  ): number {
+    let count = 0;
+    for (const b of this.bullets) {
+      if (!b.active) continue;
+      if (!inSector(px, py, angle, arcRad, range, b.x, b.y, b.radius)) continue;
+      if (reflectedOut) {
+        reflectedOut.push({ x: b.x, y: b.y, vx: -b.vx * 1.85, vy: -b.vy * 1.85 });
+      }
+      b.active = false;
+      b.visual.setVisible(false);
+      count++;
+    }
+    return count;
+  }
+
+  slowBulletsInRadius(cx: number, cy: number, radius: number, factor: number, ms: number): void {
+    for (const b of this.bullets) {
+      if (!b.active) continue;
+      const hitR = radius + b.radius;
+      if (distanceSq(cx, cy, b.x, b.y) <= hitR * hitR) {
+        b.slowFactor = Math.min(b.slowFactor, factor);
+        b.slowMs = Math.max(b.slowMs, ms);
+      }
+    }
+  }
+
+  findNearestBullet(px: number, py: number, maxRange: number): { x: number; y: number } | null {
+    let best: { x: number; y: number } | null = null;
+    let bestD2 = maxRange * maxRange;
+    for (const b of this.bullets) {
+      if (!b.active) continue;
+      const d2 = distanceSq(px, py, b.x, b.y);
+      if (d2 <= bestD2) {
+        bestD2 = d2;
+        best = { x: b.x, y: b.y };
+      }
+    }
+    return best;
+  }
+
+  updateBullets(dtMs: number, dt: number, px: number, py: number, playerRadius: number): number {
     let bulletDamage = 0;
     for (const b of this.bullets) {
       if (!b.active) continue;
-      b.x += b.vx * dt;
-      b.y += b.vy * dt;
+      let speedMul = 1;
+      if (b.slowMs > 0) {
+        b.slowMs = Math.max(0, b.slowMs - dtMs);
+        speedMul = b.slowFactor;
+        b.visual.setFillStyle(0x38bdf8, 0.95);
+        if (b.slowMs <= 0) b.slowFactor = 1;
+      } else {
+        b.visual.setFillStyle(0xd946ef, 0.95);
+      }
+
+      b.x += b.vx * speedMul * dt;
+      b.y += b.vy * speedMul * dt;
       if (b.x < ARENA.left || b.x > ARENA.right || b.y < ARENA.top || b.y > ARENA.bottom) {
         b.active = false;
         b.visual.setVisible(false);
@@ -222,6 +317,8 @@ export class EnemyAux {
   clearAll(): void {
     for (const b of this.bullets) {
       b.active = false;
+      b.slowMs = 0;
+      b.slowFactor = 1;
       b.visual.setVisible(false);
     }
     for (const t of this.telegraphs) this.releaseTelegraph(t);

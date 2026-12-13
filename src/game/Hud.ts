@@ -1,4 +1,4 @@
-// 横屏顶部极简战斗 HUD（y: 0..78）：波次、气血、5 槽周天状态条、灵珠、灵压与静音开关
+// 横屏顶部极简战斗 HUD（y: 0..78）：波次、气血/护盾、5 槽功法状态条、灵珠、心法数、灵压与静音开关
 
 import Phaser from 'phaser';
 import { DEPTH } from '../config/depth';
@@ -14,7 +14,9 @@ export interface HudSnapshot {
   readonly remainingSec: number;
   readonly hp: number;
   readonly maxHp: number;
+  readonly shield: number;
   readonly orbs: number;
+  readonly xinfaCount: number;
   readonly pressure: number;
   readonly grandCycle: boolean;
   readonly cursor: number;
@@ -33,6 +35,7 @@ export class Hud {
   private readonly timerText: Phaser.GameObjects.Text;
   private readonly orbsText: Phaser.GameObjects.Text;
   private readonly hpFill: Phaser.GameObjects.Rectangle;
+  private readonly shieldFill: Phaser.GameObjects.Rectangle;
   private readonly hpText: Phaser.GameObjects.Text;
   private readonly pressureText: Phaser.GameObjects.Text;
   private readonly muteBg: Phaser.GameObjects.Rectangle;
@@ -59,11 +62,16 @@ export class Hud {
       .setOrigin(0, 0.5)
       .setScrollFactor(0)
       .setDepth(DEPTH.hud);
+    this.shieldFill = scene.add
+      .rectangle(25, 54, 0, 5, 0x38bdf8, 0.95)
+      .setOrigin(0, 0.5)
+      .setScrollFactor(0)
+      .setDepth(DEPTH.hud + 1);
     this.hpText = scene.add
       .text(134, 54, '', { fontSize: '13px', color: '#ffffff', fontStyle: 'bold' })
       .setOrigin(0.5)
       .setScrollFactor(0)
-      .setDepth(DEPTH.hud);
+      .setDepth(DEPTH.hud + 2);
 
     for (let i = 0; i < 5; i++) {
       const x = SLOT_X[i];
@@ -81,19 +89,19 @@ export class Hud {
     }
 
     this.timerText = scene.add
-      .text(980, 22, '', { fontSize: '21px', color: '#38bdf8', fontStyle: 'bold' })
+      .text(965, 22, '', { fontSize: '21px', color: '#38bdf8', fontStyle: 'bold' })
       .setOrigin(0.5)
       .setScrollFactor(0)
       .setDepth(DEPTH.hud);
 
     this.orbsText = scene.add
-      .text(1156, 22, '', { fontSize: '19px', color: '#fbbf24', fontStyle: 'bold' })
+      .text(1164, 22, '', { fontSize: '18px', color: '#fbbf24', fontStyle: 'bold' })
       .setOrigin(1, 0.5)
       .setScrollFactor(0)
       .setDepth(DEPTH.hud);
 
     this.pressureText = scene.add
-      .text(1156, 54, '', { fontSize: '16px', color: '#e2e8f0', fontStyle: 'bold' })
+      .text(1164, 54, '', { fontSize: '15px', color: '#e2e8f0', fontStyle: 'bold' })
       .setOrigin(1, 0.5)
       .setScrollFactor(0)
       .setDepth(DEPTH.hud);
@@ -121,12 +129,15 @@ export class Hud {
   update(snap: HudSnapshot): void {
     this.waveText.setText(`第 ${snap.wave}/${snap.totalWaves} 波 · ${snap.realmName}`);
     this.timerText.setText(`${snap.remainingSec}s`);
-    this.orbsText.setText(`灵珠 ${snap.orbs}`);
+    this.orbsText.setText(`灵珠 ${snap.orbs} · 心法 ${snap.xinfaCount}`);
 
     const ratio = snap.maxHp > 0 ? Math.max(0, Math.min(1, snap.hp / snap.maxHp)) : 0;
     this.hpFill.width = Math.max(0, 218 * ratio);
     this.hpFill.fillColor = ratio > 0.35 ? 0x22c55e : 0xef4444;
-    this.hpText.setText(`气血 ${Math.max(0, Math.ceil(snap.hp))}/${Math.ceil(snap.maxHp)}`);
+    const shieldRatio = snap.maxHp > 0 ? Math.max(0, Math.min(1, snap.shield / snap.maxHp)) : 0;
+    this.shieldFill.width = snap.shield > 0 ? Math.max(6, 218 * shieldRatio) : 0;
+    const shieldLabel = snap.shield > 0 ? ` (+${Math.ceil(snap.shield)}盾)` : '';
+    this.hpText.setText(`气血 ${Math.max(0, Math.ceil(snap.hp))}/${Math.ceil(snap.maxHp)}${shieldLabel}`);
 
     const badge = snap.grandCycle ? ' · 大周天!' : '';
     this.pressureText.setText(`灵压 ${snap.pressure}/${CYCLE_PARAMS.maxPressure}${badge}`);
@@ -143,9 +154,7 @@ export class Hud {
       }
       const def = ARTIFACT_BY_ID[item.defId];
       const meta = ELEMENT_META[item.element];
-      view.bg
-        .setFillStyle(0x1b2436, 1)
-        .setStrokeStyle(active ? 3 : 1.8, active ? 0xffffff : meta.hex, 1);
+      view.bg.setFillStyle(0x1b2436, 1).setStrokeStyle(active ? 3 : 1.8, active ? 0xffffff : meta.hex, 1);
       const shortName = def.name.slice(0, 2);
       view.label.setText(`${meta.label}·${shortName}[${TIER_NAMES[item.tier]}]`).setColor(meta.css);
     }

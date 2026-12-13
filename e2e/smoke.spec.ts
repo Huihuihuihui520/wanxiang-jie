@@ -20,9 +20,9 @@ test('第1波横屏大竞技场开局带2件法宝，静音按钮、键鼠与底
   expect(start.wave).toBe(1);
   expect(start.x).toBe(ARENA.centerX);
   expect(start.y).toBe(ARENA.centerY);
-  expect(start.slots[0]?.defId).toBe('qingfeng_needle');
+  expect(start.slots[0]?.defId).toBe('flying_sword');
   expect(start.slots[0]?.element).toBe('metal');
-  expect(start.slots[1]?.defId).toBe('liuyun_orb');
+  expect(start.slots[1]?.defId).toBe('qi_ring');
   expect(start.slots[1]?.element).toBe('water');
   expect(start.links[0]).toBe('generate');
 
@@ -84,11 +84,11 @@ test('波次结束后进入横屏坊市，可购买法宝、点选调换槽位�
   const afterReroll = await readState(page);
   expect(afterReroll.slots[1]?.element).not.toBe(beforeReroll.slots[1]?.element);
 
-  await clickLogic(page, 220, 518); // 体魄丹
+  await clickLogic(page, 220, 526); // 体魄丹
   await expect.poll(async () => (await readState(page)).pills.physique).toBe(1);
   expect((await readState(page)).maxHp).toBe(120);
 
-  await clickLogic(page, 640, 626); // 开始第 2 波
+  await clickLogic(page, 640, 632); // 开始第 2 波
   await expect.poll(async () => (await readState(page)).phase).toBe('combat');
   expect((await readState(page)).wave).toBe(2);
   expect(errors).toEqual([]);

@@ -13,10 +13,18 @@ export const LIMITS = {
   maxZones: 40,
   /** 护身环绕飞剑上限 */
   maxOrbitBlades: 18,
-  /** 延迟陨星预警圈上限 */
-  maxDelayedMeteors: 12,
+  /** 延迟落剑预警上限 */
+  maxDelayedMeteors: 28,
+  /** 剑林挡弹点位上限 */
+  maxSwordForests: 16,
+  /** 持续雷罚/火海区域上限 */
+  maxFireZones: 20,
   /** 同屏连锁电弧上限 */
   maxChainArcs: 16,
+  /** 场内凝结回血灵露上限 */
+  maxSpiritDews: 24,
+  /** 主角基础护盾上限 */
+  maxPlayerShieldBase: 80,
   /** 场内掉落灵珠上限 */
   maxOrbs: 200,
   /** 敌方「危」字红光预警上限 */

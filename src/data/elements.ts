@@ -20,6 +20,15 @@ export const ELEMENT_META: Record<Element, ElementMeta> = {
   earth: { label: '土', hex: 0xc98a4b, css: '#c98a4b' },
 };
 
+/** 五行词条简述（坊市展示用） */
+export const ELEMENT_TRAIT_DESC: Record<Element, string> = {
+  metal: '金·击碎敌弹',
+  water: '水·减速凝滞',
+  wood: '木·限额回血',
+  fire: '火·灼烧溅射',
+  earth: '土·护盾重退',
+};
+
 /** 相生链：金→水→木→火→土→金 */
 export const GENERATES: Record<Element, Element> = {
   metal: 'water',

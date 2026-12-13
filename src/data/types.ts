@@ -1,4 +1,4 @@
-// 核心类型定义（v5 阶段 1）
+// 核心类型定义（v5 阶段 1.7：功法 × 五行词条 × 心法）
 
 /** 五行属性 */
 export type Element = 'metal' | 'water' | 'wood' | 'fire' | 'earth';
@@ -6,21 +6,31 @@ export type Element = 'metal' | 'water' | 'wood' | 'fire' | 'earth';
 /** 相邻槽位关系：相生 / 相克 / 平放 */
 export type ElementRelation = 'generate' | 'counter' | 'neutral';
 
-/** 法宝基础攻击形态 */
-export type ArtifactForm =
-  | 'melee'
-  | 'projectile'
-  | 'pierce'
-  | 'boomerang'
-  | 'chain'
-  | 'homing'
-  | 'orbit'
-  | 'zone'
-  | 'area'
-  | 'meteor'
-  | 'wave';
+/** 功法六大定位 */
+export type GongfaRole = 'aoe' | 'snipe' | 'control' | 'guard' | 'sustain' | 'tempo';
 
-/** 法宝品阶：1凡 2灵 3仙 4神 */
+/** 心法六大类别 */
+export type XinfaCategory = 'element' | 'cycle' | 'role' | 'survival' | 'economy' | 'forbidden';
+
+/** 心法稀有度：1凡 2灵 3仙 */
+export type XinfaRarity = 1 | 2 | 3;
+
+/** 功法出招形态 */
+export type ArtifactForm =
+  | 'sword_rain'
+  | 'qi_ring'
+  | 'heaven_smite'
+  | 'flying_sword'
+  | 'spirit_chain'
+  | 'bagua_array'
+  | 'mystic_shield'
+  | 'spirit_whisk'
+  | 'return_origin'
+  | 'soul_palm'
+  | 'echo_chant'
+  | 'taiji_turn';
+
+/** 功法品阶：1凡 2灵 3仙 4神 */
 export type ArtifactTier = 1 | 2 | 3 | 4;
 
 /** 伤害与事件来源标签（防双轴死循环） */
@@ -35,53 +45,60 @@ export type GamePhase = 'combat' | 'shop' | 'victory' | 'defeat';
 /** 敌人类型 */
 export type EnemyKind = 'grunt' | 'rusher' | 'charger_elite' | 'shooter' | 'tank';
 
-/** 法宝配置表条目（技能与形态独立于五行属性） */
+/** 功法配置表条目（定位、灵压系数、节拍互动与高阶质变独立于五行） */
 export interface ArtifactDef {
   readonly id: string;
   readonly name: string;
+  readonly role: GongfaRole;
   readonly form: ArtifactForm;
+  /** 是否属于主动攻击类功法（决定触发五行命中词条或施放词条） */
+  readonly isAttack: boolean;
+  /** 灵压吃层系数（0=不吃灵压，1=标准，2=高爆发吃满） */
+  readonly pressureScale: number;
   readonly baseDamage: number;
   readonly range: number;
-  /** 近身弧度（rad）或范围/法阵/飞剑判定半径 */
+  /** 近身弧度（rad）或范围/法阵/气环判定半径 */
   readonly arcOrRadius: number;
-  /** 投射物数量（仅 projectile / pierce / boomerang / homing / wave） */
-  readonly projectileCount?: number;
-  /** 投射物速度（px/s） */
   readonly projectileSpeed?: number;
-  /** 投射物半径 */
-  readonly projectileRadius?: number;
-  /** 投射物散射角（rad） */
-  readonly spreadRad?: number;
-  /** 穿透目标次数上限 */
-  readonly pierceCount?: number;
-  /** 连环弹射次数 */
   readonly bounceCount?: number;
-  /** 连环弹射寻敌半径（px） */
   readonly bounceRange?: number;
-  /** 持续技能存在时长（ms） */
   readonly durationMs?: number;
-  /** 持续技能触发间隔（ms） */
   readonly tickIntervalMs?: number;
-  /** 环绕飞剑数量 */
-  readonly orbitCount?: number;
-  /** 环绕半径（px） */
-  readonly orbitRadius?: number;
-  /** 延迟落雷/陨印生效延时（ms） */
   readonly delayMs?: number;
-  /** 追踪灵符角速度（rad/s） */
-  readonly turnRate?: number;
+  /** 护体护盾基础值 */
+  readonly shieldAmount?: number;
+  /** 续航回血基础值 */
+  readonly healAmount?: number;
+  /** 缚灵索定身时长（ms） */
+  readonly rootMs?: number;
+  /** 八卦阵移速与弹速保留比例 */
+  readonly slowFactor?: number;
   /** 击退距离（px） */
   readonly knockback: number;
   /** 基础坊市售价（1阶灵珠） */
   readonly basePrice: number;
   readonly desc: string;
+  readonly tier3Desc: string;
+  readonly tier4Desc: string;
 }
 
-/** 槽位中装备的法宝实例（每件独立随机五行） */
+/** 槽位中装备的功法实例（每本独立随机五行） */
 export interface SlotArtifact {
   defId: string;
   tier: ArtifactTier;
   element: Element;
+}
+
+/** 心法奇物配置条目（无槽位上限永久被动） */
+export interface XinfaDef {
+  readonly id: string;
+  readonly name: string;
+  readonly category: XinfaCategory;
+  readonly rarity: XinfaRarity;
+  readonly price: number;
+  /** 是否局内唯一（购买后不再重复刷新） */
+  readonly unique: boolean;
+  readonly desc: string;
 }
 
 /** 属性丹配置 */
@@ -122,13 +139,9 @@ export interface EnemyDef {
 /** 单波刷怪编组 */
 export interface WaveSpawnGroup {
   readonly kind: EnemyKind;
-  /** 刷怪间隔（ms） */
   readonly intervalMs: number;
-  /** 每次生成数量 */
   readonly count: number;
-  /** 本波最多生成该类数量（可选，用于精英） */
   readonly maxTotal?: number;
-  /** 延迟开始时间（ms） */
   readonly startDelayMs?: number;
 }
 

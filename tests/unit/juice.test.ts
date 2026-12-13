@@ -58,9 +58,9 @@ describe('手感弹簧、创伤震屏与阻尼击退', () => {
     expect(vy).toBe(0);
   });
 
-  it('经济上下限与首波清兵效率：满杀买不满3件，60%击杀也稳买最贵1阶法宝，初始2槽两招内带走第1波妖卒', () => {
-    const first = ARTIFACT_BY_ID.qingfeng_needle;
-    const second = ARTIFACT_BY_ID.liuyun_orb;
+  it('经济上下限与首波清兵效率：满杀买不满3件，60%击杀也稳买最贵1阶功法，初始2槽两招内带走第1波妖卒', () => {
+    const first = ARTIFACT_BY_ID.flying_sword;
+    const second = ARTIFACT_BY_ID.qi_ring;
     const twoHitDamage = first.baseDamage + Math.round(second.baseDamage * (1 + CYCLE_PARAMS.pressureDamageBonus));
     expect(twoHitDamage).toBeGreaterThan(ENEMY_DEFS.grunt.hp);
 
