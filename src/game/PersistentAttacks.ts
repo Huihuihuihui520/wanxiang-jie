@@ -5,7 +5,7 @@ import { DEPTH } from '../config/depth';
 import { LIMITS } from '../config/limits';
 import type { ArtifactDef } from '../data/types';
 import { findBounceTarget, findNearest } from '../systems/targeting';
-import type { EnemyManager } from './EnemyManager';
+import type { EnemyInstance, EnemyManager } from './EnemyManager';
 import { DUMMY_CAST_TOKEN, type CastToken, type HitEnemyFn, type RingVfxFn } from './AttackTypes';
 
 interface OrbitBlade {
@@ -92,8 +92,8 @@ export class PersistentAttacks {
     }
 
     for (let i = 0; i < LIMITS.maxZones; i++) {
-      const ring = scene.add.circle(0, 0, 80, 0xffffff, 0.14).setStrokeStyle(2.5, 0xffffff, 0.75).setDepth(DEPTH.groundZone).setVisible(false);
-      const rune = scene.add.rectangle(0, 0, 80, 80, 0xffffff, 0.08).setStrokeStyle(2, 0xffffff, 0.6).setDepth(DEPTH.groundZone).setVisible(false);
+      const ring = scene.add.circle(0, 0, 80, 0xffffff, 0.14).setStrokeStyle(2.5, 0xffffff, 0.75).setDepth(DEPTH.domainGround).setVisible(false);
+      const rune = scene.add.rectangle(0, 0, 80, 80, 0xffffff, 0.08).setStrokeStyle(2, 0xffffff, 0.6).setDepth(DEPTH.domainGround).setVisible(false);
       this.zones.push({
         active: false,
         x: 0,
@@ -112,8 +112,8 @@ export class PersistentAttacks {
     }
 
     for (let i = 0; i < LIMITS.maxDelayedMeteors; i++) {
-      const outer = scene.add.circle(0, 0, 100, 0xffffff, 0.06).setStrokeStyle(2.5, 0xffffff, 0.85).setDepth(DEPTH.groundZone).setVisible(false);
-      const fill = scene.add.circle(0, 0, 100, 0xffffff, 0.28).setDepth(DEPTH.groundZone).setVisible(false);
+      const outer = scene.add.circle(0, 0, 100, 0xffffff, 0.06).setStrokeStyle(2.5, 0xffffff, 0.85).setDepth(DEPTH.domainGround).setVisible(false);
+      const fill = scene.add.circle(0, 0, 100, 0xffffff, 0.28).setDepth(DEPTH.domainGround).setVisible(false);
       this.meteors.push({
         active: false,
         x: 0,
@@ -235,7 +235,7 @@ export class PersistentAttacks {
     if (!first) return;
     const visited = new Set<number>();
     const points: { x: number; y: number }[] = [{ x: px, y: py }];
-    let current: typeof first | null = first;
+    let current: EnemyInstance | null = first;
     let prevX = px;
     let prevY = py;
     const maxTargets = 1 + (def.bounceCount ?? 3);
