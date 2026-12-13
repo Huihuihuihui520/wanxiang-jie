@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ARTIFACT_BY_ID, createStartingSlots } from '../../src/data/artifacts';
 import { ELEMENTS_ORDER } from '../../src/data/elements';
 import { SHOP_PARAMS } from '../../src/data/shop';
+import { XINFA_BY_ID } from '../../src/data/xinfa';
 import { createRng } from '../../src/systems/rng';
 import {
   buyOffer,
@@ -57,9 +58,11 @@ describe('波间坊市规则（固定3功法+1心法、高阶覆盖升级与开�
       expect(offers[3].kind).toBe('xinfa');
       for (let i = 0; i < 3; i++) expect(ELEMENTS_ORDER).toContain(offers[i].element);
       const hasDef = offers.some((o) => {
-        if (o.kind !== 'gongfa') return false;
-        const role = ARTIFACT_BY_ID[o.defId]?.role;
-        return role === 'guard' || role === 'sustain';
+        if (o.kind === 'gongfa') {
+          const role = ARTIFACT_BY_ID[o.defId]?.role;
+          return role === 'guard' || role === 'sustain';
+        }
+        return XINFA_BY_ID[o.defId]?.category === 'survival';
       });
       expect(hasDef).toBe(true);
     }
