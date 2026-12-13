@@ -243,13 +243,13 @@ export class PersistentAttacks {
 
     for (let hop = 0; hop < maxTargets && current; hop++) {
       visited.add(current.id);
-      const tx = current.x;
-      const ty = current.y;
+      const tx: number = current.x;
+      const ty: number = current.y;
       points.push({ x: tx, y: ty });
       hitEnemy(current, damage, prevX, prevY, def.knockback, token);
       prevX = tx;
       prevY = ty;
-      current = findBounceTarget(tx, ty, enemies.active, bounceRange, visited);
+      current = findBounceTarget<EnemyInstance>(tx, ty, enemies.active, bounceRange, visited);
     }
 
     const arc = this.arcs[this.arcCursor];
