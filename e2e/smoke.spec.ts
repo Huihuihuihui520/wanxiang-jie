@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { ARENA } from '../src/config/arena';
+import type { GameScene } from '../src/scenes/GameScene';
 import { collectErrors, openGame, readState, reportFailures } from './helpers';
 
 // 阶段 1 网页冒烟测试：战斗轮转、电脑键鼠/摇杆、波间坊市购/换/丹/开下波、结算重开
@@ -49,10 +50,7 @@ test('波次结束后进入坊市，可购买法宝、点选调换槽位、服�
   await page.waitForTimeout(1600);
 
   await page.evaluate(() => {
-    const scene = window.__GAME__!.scene.getScene('GameScene') as {
-      debugGrantOrbs: (n: number) => void;
-      debugFinishWave: () => void;
-    };
+    const scene = window.__GAME__!.scene.getScene('GameScene') as GameScene;
     scene.debugGrantOrbs(100);
     scene.debugFinishWave();
   });
@@ -85,7 +83,7 @@ test('战败后弹出结算面板，点击再来一局完整重置回到第1波'
   const errors = collectErrors(page);
   await openGame(page);
   await page.evaluate(() => {
-    const scene = window.__GAME__!.scene.getScene('GameScene') as { debugKillPlayer: () => void };
+    const scene = window.__GAME__!.scene.getScene('GameScene') as GameScene;
     scene.debugKillPlayer();
   });
   await expect.poll(async () => (await readState(page)).phase).toBe('defeat');
