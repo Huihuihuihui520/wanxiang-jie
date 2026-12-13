@@ -14,6 +14,7 @@ export class ResultOverlay {
   constructor(scene: Phaser.Scene, onRestart: () => void) {
     this.container = scene.add
       .container(0, 0)
+      .setScrollFactor(0)
       .setDepth(DEPTH.overlay)
       .setVisible(false)
       .setName('result-overlay');

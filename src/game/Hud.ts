@@ -36,40 +36,47 @@ export class Hud {
   private readonly slotViews: MiniSlotView[] = [];
 
   constructor(scene: Phaser.Scene) {
-    scene.add.rectangle(GAME_WIDTH / 2, 70, GAME_WIDTH, 140, 0x0b0d14, 0.96).setDepth(DEPTH.hud);
+    scene.add.rectangle(GAME_WIDTH / 2, 70, GAME_WIDTH, 140, 0x0b0d14, 0.96).setScrollFactor(0).setDepth(DEPTH.hud);
 
     this.waveText = scene.add
       .text(30, 22, '', { fontSize: '21px', color: '#f1f5f9', fontStyle: 'bold' })
       .setOrigin(0, 0.5)
+      .setScrollFactor(0)
       .setDepth(DEPTH.hud);
 
     this.timerText = scene.add
       .text(GAME_WIDTH / 2, 22, '', { fontSize: '23px', color: '#38bdf8', fontStyle: 'bold' })
       .setOrigin(0.5)
+      .setScrollFactor(0)
       .setDepth(DEPTH.hud);
 
     this.orbsText = scene.add
       .text(GAME_WIDTH - 30, 22, '', { fontSize: '21px', color: '#fbbf24', fontStyle: 'bold' })
       .setOrigin(1, 0.5)
+      .setScrollFactor(0)
       .setDepth(DEPTH.hud);
 
     scene.add
       .rectangle(30, 58, 280, 18, 0x1e293b, 1)
       .setOrigin(0, 0.5)
       .setStrokeStyle(1.5, 0x475569, 1)
+      .setScrollFactor(0)
       .setDepth(DEPTH.hud);
     this.hpFill = scene.add
       .rectangle(31, 58, 278, 16, 0x22c55e, 1)
       .setOrigin(0, 0.5)
+      .setScrollFactor(0)
       .setDepth(DEPTH.hud);
     this.hpText = scene.add
       .text(170, 58, '', { fontSize: '14px', color: '#ffffff', fontStyle: 'bold' })
       .setOrigin(0.5)
+      .setScrollFactor(0)
       .setDepth(DEPTH.hud);
 
     this.pressureText = scene.add
       .text(GAME_WIDTH - 30, 58, '', { fontSize: '18px', color: '#e2e8f0', fontStyle: 'bold' })
       .setOrigin(1, 0.5)
+      .setScrollFactor(0)
       .setDepth(DEPTH.hud);
 
     const startX = 96;
@@ -79,10 +86,12 @@ export class Hud {
       const bg = scene.add
         .rectangle(x, 105, 122, 38, 0x161f30, 1)
         .setStrokeStyle(2, 0x334155, 1)
+        .setScrollFactor(0)
         .setDepth(DEPTH.hud);
       const label = scene.add
         .text(x, 105, `${i + 1}.空`, { fontSize: '14px', color: '#94a3b8' })
         .setOrigin(0.5)
+        .setScrollFactor(0)
         .setDepth(DEPTH.hud);
       this.slotViews.push({ bg, label });
     }

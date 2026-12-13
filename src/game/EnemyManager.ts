@@ -1,4 +1,4 @@
-// 敌人对象池、空间网格查询与 AI（近战、冲锋精英、远程弹幕妖兽）
+// 敌人对象池、空间网格、弹性受击形变与阻尼击退滑行
 
 import Phaser from 'phaser';
 import { ARENA } from '../config/arena';
@@ -7,9 +7,10 @@ import { LIMITS } from '../config/limits';
 import { ENEMY_DEFS } from '../data/waves';
 import type { EnemyDef, EnemyKind } from '../data/types';
 import { clampToArena } from '../systems/arena';
-import { applyKnockback } from '../systems/combat';
+import { computeKnockbackVelocity, decayVelocity } from '../systems/juice';
 import type { Rng } from '../systems/rng';
 import { SpatialGrid } from '../systems/spatialGrid';
+import { createSpring, pullSpring, stepSpring, type SpringState } from '../systems/spring';
 import { distanceSq } from '../systems/vec';
 import { EnemyAux, type TelegraphHandle } from './EnemyAux';
 
@@ -20,10 +21,13 @@ export interface EnemyInstance {
   def: EnemyDef;
   x: number;
   y: number;
+  kbVx: number;
+  kbVy: number;
   hp: number;
   maxHp: number;
   radius: number;
   flashMs: number;
+  scaleSpring: SpringState;
   aiState: 'chase' | 'telegraph' | 'charge';
   aiTimerMs: number;
   chargeDirX: number;
@@ -39,6 +43,14 @@ export interface EnemyTickResult {
   readonly contactDamage: number;
   readonly bulletDamage: number;
 }
+
+export type EnemyKillCallback = (
+  x: number,
+  y: number,
+  orbValue: number,
+  colorHex: number,
+  isElite: boolean,
+) => void;
 
 export class EnemyManager {
   private readonly pool: EnemyInstance[] = [];
@@ -60,10 +72,13 @@ export class EnemyManager {
         def: ENEMY_DEFS.grunt,
         x: 0,
         y: 0,
+        kbVx: 0,
+        kbVy: 0,
         hp: 0,
         maxHp: 1,
         radius: 14,
         flashMs: 0,
+        scaleSpring: createSpring(1, 240, 14),
         aiState: 'chase',
         aiTimerMs: 0,
         chargeDirX: 1,
@@ -82,14 +97,13 @@ export class EnemyManager {
   }
 
   get count(): number {
-    return this.activeList.length;
+    return this.activeList.length + this.aux.pendingSpawns;
   }
 
   spawn(kind: EnemyKind, hpMultiplier: number, rng: Rng): boolean {
-    const slot = this.pool.find((e) => !e.active);
-    if (!slot) return false;
+    if (this.count >= LIMITS.maxEnemies) return false;
     const def = ENEMY_DEFS[kind];
-    const pad = def.radius + 10;
+    const pad = def.radius + 12;
     const edge = Math.floor(rng() * 4);
     let x = ARENA.centerX;
     let y = ARENA.centerY;
@@ -107,32 +121,10 @@ export class EnemyManager {
       y = ARENA.top + pad + rng() * (ARENA.height - pad * 2);
     }
 
-    slot.active = true;
-    slot.kind = kind;
-    slot.def = def;
-    slot.x = x;
-    slot.y = y;
-    slot.maxHp = Math.max(1, Math.round(def.hp * hpMultiplier));
-    slot.hp = slot.maxHp;
-    slot.radius = def.radius;
-    slot.flashMs = 0;
-    slot.aiState = 'chase';
-    slot.aiTimerMs = 0;
-    slot.chargeLeft = 0;
-    slot.telegraph = null;
-
-    slot.body
-      .setPosition(x, y)
-      .setRadius(def.radius)
-      .setFillStyle(def.color, 1)
-      .setStrokeStyle(def.isElite ? 3 : 1.5, def.isElite ? 0xfef08a : 0x0f172a, 1)
-      .setVisible(true);
-    this.syncHpBar(slot);
-    this.activeList.push(slot);
-    return true;
+    if (this.aux.queueSpawn(kind, hpMultiplier, x, y)) return true;
+    return this.materialize(kind, hpMultiplier, x, y);
   }
 
-  /** 在圆形范围内检索活跃敌人（使用空间网格加速） */
   queryCircle(cx: number, cy: number, radius: number): EnemyInstance[] {
     const candidates = this.grid.queryRadius(cx, cy, radius + 30, this.queryScratch);
     const hits: EnemyInstance[] = [];
@@ -150,34 +142,41 @@ export class EnemyManager {
     amount: number,
     fromX: number,
     fromY: number,
-    knockbackDist: number,
-    onKill: (x: number, y: number, orbValue: number) => void,
+    knockbackImpulse: number,
+    onKill: EnemyKillCallback,
   ): boolean {
     if (!enemy.active) return false;
     enemy.hp -= amount;
-    enemy.flashMs = 90;
+    enemy.flashMs = 95;
     enemy.body.setFillStyle(0xffffff, 1);
+    pullSpring(enemy.scaleSpring, 0.42);
 
     if (enemy.hp <= 0) {
       const kx = enemy.x;
       const ky = enemy.y;
       const orb = enemy.def.orbDrop;
+      const color = enemy.def.color;
+      const isElite = enemy.def.isElite;
       this.deactivate(enemy);
-      onKill(kx, ky, orb);
+      onKill(kx, ky, orb, color, isElite);
       return true;
     }
 
     const kbScale = enemy.def.isElite ? 0.35 : 1;
-    if (knockbackDist > 0 && enemy.aiState === 'chase') {
-      const moved = applyKnockback(enemy.x, enemy.y, fromX, fromY, knockbackDist * kbScale, enemy.radius, ARENA);
-      enemy.x = moved.x;
-      enemy.y = moved.y;
+    if (knockbackImpulse > 0 && enemy.aiState === 'chase') {
+      const v = computeKnockbackVelocity(enemy.x, enemy.y, fromX, fromY, knockbackImpulse * kbScale);
+      enemy.kbVx += v.x;
+      enemy.kbVy += v.y;
     }
     this.syncEnemyVisuals(enemy);
     return false;
   }
 
   update(dtMs: number, dt: number, px: number, py: number, playerRadius: number): EnemyTickResult {
+    for (const ready of this.aux.stepSpawnMarkers(dtMs)) {
+      this.materialize(ready.kind, ready.hpMultiplier, ready.x, ready.y);
+    }
+
     let contactDamage = 0;
     this.grid.clear();
 
@@ -192,7 +191,18 @@ export class EnemyManager {
         if (e.flashMs <= 0) e.body.setFillStyle(e.def.color, 1);
       }
 
+      if (e.kbVx !== 0 || e.kbVy !== 0) {
+        const slid = clampToArena(e.x + e.kbVx * dt, e.y + e.kbVy * dt, e.radius, ARENA);
+        e.x = slid.x;
+        e.y = slid.y;
+        const decayed = decayVelocity(e.kbVx, e.kbVy, 10, dt);
+        e.kbVx = decayed.x;
+        e.kbVy = decayed.y;
+      }
+
       this.stepEnemyAi(e, dtMs, dt, px, py);
+      const scale = Math.max(0.45, stepSpring(e.scaleSpring, dt));
+      e.body.setScale(scale);
       this.syncEnemyVisuals(e);
       this.grid.insert(e);
 
@@ -213,6 +223,40 @@ export class EnemyManager {
     this.activeList.length = 0;
     this.grid.clear();
     this.aux.clearAll();
+  }
+
+  private materialize(kind: EnemyKind, hpMultiplier: number, x: number, y: number): boolean {
+    const slot = this.pool.find((e) => !e.active);
+    if (!slot) return false;
+    const def = ENEMY_DEFS[kind];
+    slot.active = true;
+    slot.kind = kind;
+    slot.def = def;
+    slot.x = x;
+    slot.y = y;
+    slot.kbVx = 0;
+    slot.kbVy = 0;
+    slot.maxHp = Math.max(1, Math.round(def.hp * hpMultiplier));
+    slot.hp = slot.maxHp;
+    slot.radius = def.radius;
+    slot.flashMs = 0;
+    slot.scaleSpring = createSpring(1, 240, 14);
+    pullSpring(slot.scaleSpring, -0.55);
+    slot.aiState = 'chase';
+    slot.aiTimerMs = 0;
+    slot.chargeLeft = 0;
+    slot.telegraph = null;
+
+    slot.body
+      .setPosition(x, y)
+      .setRadius(def.radius)
+      .setScale(slot.scaleSpring.x)
+      .setFillStyle(def.color, 1)
+      .setStrokeStyle(def.isElite ? 3 : 1.5, def.isElite ? 0xfef08a : 0x0f172a, 1)
+      .setVisible(true);
+    this.syncHpBar(slot);
+    this.activeList.push(slot);
+    return true;
   }
 
   private stepEnemyAi(e: EnemyInstance, dtMs: number, dt: number, px: number, py: number): void {

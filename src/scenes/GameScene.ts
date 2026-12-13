@@ -11,6 +11,7 @@ import { AudioFx } from '../game/AudioFx';
 import { EnemyManager } from '../game/EnemyManager';
 import { FloatingJoystick } from '../game/FloatingJoystick';
 import { Hud } from '../game/Hud';
+import { JuiceSystem } from '../game/JuiceSystem';
 import { OrbManager } from '../game/OrbManager';
 import { PlayerInput } from '../game/PlayerInput';
 import { PlayerView } from '../game/PlayerView';
@@ -68,7 +69,7 @@ export interface DebugState {
   arena: typeof ARENA;
 }
 
-// 阶段 1 主场景：单屏竞技场战斗、五行 5 槽周天轮转、灵珠拾取、波间坊市与前 5 波试炼
+// 阶段 1.5 主场景：SNKRX 打击手感（弹簧/顿帧/震屏/跳字/碎裂）+ 五行周天 + 坊市 + 前5波
 export class GameScene extends Phaser.Scene {
   private rng!: Rng;
   private phase: GamePhase = 'combat';
@@ -93,6 +94,7 @@ export class GameScene extends Phaser.Scene {
   private playerView!: PlayerView;
   private hud!: Hud;
   private audio!: AudioFx;
+  private juice!: JuiceSystem;
   private orbManager!: OrbManager;
   private enemies!: EnemyManager;
   private attacks!: AttackManager;
@@ -131,6 +133,7 @@ export class GameScene extends Phaser.Scene {
     this.playerView = new PlayerView(this);
     this.hud = new Hud(this);
     this.audio = new AudioFx();
+    this.juice = new JuiceSystem(this);
     this.orbManager = new OrbManager(this);
     this.enemies = new EnemyManager(this);
     this.attacks = new AttackManager(this);
@@ -153,7 +156,7 @@ export class GameScene extends Phaser.Scene {
       },
       onSellSlot: (i) => {
         const ctx = this.shopContext();
-        if (sellSlot(ctx, i).ok) { this.audio.play('orb'); this.applyShop(ctx); }
+        if (sellSlot(ctx, i).ok) { this.audio.playOrb(); this.applyShop(ctx); }
       },
       onBuyPill: (kind) => {
         const ctx = this.shopContext();
@@ -169,17 +172,20 @@ export class GameScene extends Phaser.Scene {
 
     this.events.once('shutdown', () => {
       this.audio.destroy();
+      this.juice.clear();
       this.enemies.clearAll();
       this.attacks.clearAll();
       this.orbManager.clear();
     });
 
-    this.syncVisualsAndHud(0);
+    this.syncVisualsAndHud(0, 0, 0);
   }
 
   update(_time: number, delta: number): void {
-    if (this.phase !== 'combat') return;
     const dtMs = Math.min(delta, MAX_DELTA_MS);
+    this.juice.update(dtMs);
+    if (this.phase !== 'combat' || this.juice.inHitstop) return;
+
     const dt = dtMs / 1000;
     const stats = computePlayerStats(this.pills);
     if (this.invulnMs > 0) this.invulnMs = Math.max(0, this.invulnMs - dtMs);
@@ -202,39 +208,50 @@ export class GameScene extends Phaser.Scene {
     }
 
     const attackCb: AttackCallbacks = {
-      onHit: () => this.audio.play('hit'),
-      onKill: (kx, ky, orbVal) => { this.kills += 1; this.orbManager.spawn(kx, ky, orbVal); },
+      onHit: (hit) => {
+        this.audio.playHit(hit.pressure);
+        this.juice.onHit(hit.x, hit.y, hit.dirX, hit.dirY, hit.colorHex, hit.colorCss, hit.damage, hit.pressure);
+      },
+      onKill: (kx, ky, orbVal, colorHex, isElite) => {
+        this.kills += 1;
+        this.audio.playKill(isElite);
+        this.juice.onKill(kx, ky, colorHex, isElite);
+        this.orbManager.spawn(kx, ky, orbVal);
+      },
       onAnnihilate: (ax, ay) => this.triggerAnnihilation(ax, ay, stats.damageMul),
     };
 
     const cycleRes = stepCycle(this.cycle, this.slots, dtMs, stats.rotationSpeedMul);
     for (const cast of cycleRes.casts) {
-      this.audio.play('cast');
+      this.playerView.pulseCast(cast.slotIndex);
+      this.audio.playCast(cast.pressure);
       this.attacks.executeCast(cast, this.playerX, this.playerY, stats.damageMul, this.enemies, attackCb);
     }
     for (const rev of cycleRes.revolutions) {
       if (rev.isGrandCycle) this.grandCycles += 1;
     }
 
-    this.attacks.update(dt, this.enemies, attackCb);
+    this.attacks.update(dtMs, dt, this.enemies, attackCb);
     const tick = this.enemies.update(dtMs, dt, this.playerX, this.playerY, PLAYER_BASE.radius);
 
     const gained = this.orbManager.update(dt, this.playerX, this.playerY, PLAYER_BASE.pickupRadius);
     if (gained > 0) {
       this.orbs += gained;
       this.totalOrbsEarned += gained;
-      this.audio.play('orb');
+      this.audio.playOrb();
     }
 
     const incoming = tick.bulletDamage + (this.invulnMs <= 0 ? tick.contactDamage : 0);
     if (incoming > 0) {
       this.hp = Math.max(0, this.hp - incoming);
       if (tick.contactDamage > 0 && this.invulnMs <= 0) this.invulnMs = PLAYER_BASE.contactInvulnMs;
+      this.playerView.pulseHurt();
+      this.juice.onPlayerHurt();
       this.audio.play('hurt');
       if (this.hp <= 0) { this.enterResult(false); return; }
     }
 
-    this.syncVisualsAndHud(dt);
+    this.syncVisualsAndHud(dt, move.x, move.y);
     if (isWaveFinished(this.waveState)) this.completeCurrentWave();
   }
 
@@ -275,18 +292,20 @@ export class GameScene extends Phaser.Scene {
     this.orbs += amount;
     this.totalOrbsEarned += Math.max(0, amount);
     if (this.phase === 'shop') this.shopOverlay.refresh(this.shopContext(), this.waveIndex + 1);
-    this.syncVisualsAndHud(0);
+    this.syncVisualsAndHud(0, 0, 0);
   }
 
   private triggerAnnihilation(ax: number, ay: number, playerDamageMul: number): void {
     const res = consumeAnnihilation(this.cycle, playerDamageMul);
     if (!res) return;
     this.annihilations += 1;
-    this.audio.play('annihilate');
-    this.attacks.playAnnihilationVfx(ax, ay, res.radius);
+    this.audio.playAnnihilate();
+    this.juice.onAnnihilate(ax, ay, res.radius, res.damage);
     for (const enemy of this.enemies.queryCircle(ax, ay, res.radius)) {
-      this.enemies.damage(enemy, res.damage, ax, ay, res.knockback, (kx, ky, orbVal) => {
+      this.enemies.damage(enemy, res.damage, ax, ay, res.knockback, (kx, ky, orbVal, colorHex, isElite) => {
         this.kills += 1;
+        this.audio.playKill(isElite);
+        this.juice.onKill(kx, ky, colorHex, isElite);
         this.orbManager.spawn(kx, ky, orbVal);
       });
     }
@@ -296,6 +315,7 @@ export class GameScene extends Phaser.Scene {
     const leftover = this.orbManager.collectAllOnWaveEnd();
     this.orbs += leftover;
     this.totalOrbsEarned += leftover;
+    this.juice.clear();
     this.enemies.clearAll();
     this.attacks.clearAll();
     this.audio.play('waveClear');
@@ -305,7 +325,7 @@ export class GameScene extends Phaser.Scene {
     this.joystick.setEnabled(false);
     openWaveShop(this.shop, this.rng, this.waveIndex + 2);
     this.shopOverlay.show(this.shopContext(), this.waveIndex + 1);
-    this.syncVisualsAndHud(0);
+    this.syncVisualsAndHud(0, 0, 0);
   }
 
   private startNextWave(): void {
@@ -318,12 +338,13 @@ export class GameScene extends Phaser.Scene {
     this.playerY = ARENA.centerY;
     this.phase = 'combat';
     this.joystick.setEnabled(true);
-    this.syncVisualsAndHud(0);
+    this.syncVisualsAndHud(0, 0, 0);
   }
 
   private enterResult(victory: boolean): void {
     this.phase = victory ? 'victory' : 'defeat';
     this.joystick.setEnabled(false);
+    this.juice.clear();
     this.enemies.clearAll();
     this.attacks.clearAll();
     this.orbManager.clear();
@@ -335,7 +356,7 @@ export class GameScene extends Phaser.Scene {
       grandCycles: this.grandCycles,
       totalOrbsEarned: this.totalOrbsEarned,
     });
-    this.syncVisualsAndHud(0);
+    this.syncVisualsAndHud(0, 0, 0);
   }
 
   private shopContext(): RunShopContext {
@@ -347,11 +368,11 @@ export class GameScene extends Phaser.Scene {
     this.hp = ctx.hp;
     this.maxHp = computePlayerStats(this.pills).maxHp;
     this.shopOverlay.refresh(this.shopContext(), this.waveIndex + 1);
-    this.syncVisualsAndHud(0);
+    this.syncVisualsAndHud(0, 0, 0);
   }
 
-  private syncVisualsAndHud(dt: number): void {
-    this.playerView.sync(this.playerX, this.playerY, this.cycle.pressure, this.cycle.cursor, this.invulnMs, this.slots, dt);
+  private syncVisualsAndHud(dt: number, moveX: number, moveY: number): void {
+    this.playerView.sync(this.playerX, this.playerY, this.cycle.pressure, this.cycle.cursor, this.invulnMs, this.slots, dt, moveX, moveY);
     const waveDef = MVP_WAVES[this.waveIndex];
     this.hud.update({
       wave: this.waveIndex + 1,

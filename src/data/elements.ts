@@ -1,4 +1,4 @@
-// 五行生克与周天轮转数值（集中配置，便于后续调参）
+// 五行生克与周天轮转数值（阶段 1.5 粗调：控住相生常驻爆炸，强化相克核爆差异）
 
 import type { Element } from './types';
 
@@ -46,24 +46,24 @@ export const CYCLE_PARAMS = {
   emptySlotIntervalMs: 350,
   /** 灵压上限层数 */
   maxPressure: 5,
-  /** 每层灵压增加下一招伤害比例 */
-  pressureDamageBonus: 0.35,
+  /** 每层灵压增加下一招伤害比例（阶段 1.5 粗调为 0.20，避免常驻满层无脑秒杀） */
+  pressureDamageBonus: 0.2,
   /** 每层灵压增加下一招体积/范围比例 */
-  pressureAreaBonus: 0.15,
+  pressureAreaBonus: 0.12,
   /** 同属性或无关相邻的稳态冷却缩减比例 */
   neutralCdReduction: 0.12,
   /** 大周天每满一圈提供的轮转加速比例 */
-  grandCycleHasteStep: 0.08,
+  grandCycleHasteStep: 0.04,
   /** 大周天加速叠加上限比例 */
-  grandCycleMaxHaste: 0.6,
+  grandCycleMaxHaste: 0.28,
   /** 五行湮灭爆基础伤害 */
-  annihilateBaseDamage: 28,
+  annihilateBaseDamage: 46,
   /** 五行湮灭爆每层灵压额外伤害 */
-  annihilatePerStackDamage: 30,
+  annihilatePerStackDamage: 42,
   /** 五行湮灭爆基础半径（px） */
-  annihilateBaseRadius: 90,
+  annihilateBaseRadius: 110,
   /** 五行湮灭爆每层额外半径（px） */
-  annihilatePerStackRadius: 16,
-  /** 五行湮灭爆强力击退距离（px） */
-  annihilateKnockback: 260,
+  annihilatePerStackRadius: 20,
+  /** 五行湮灭爆初始击退速度冲量（px/s） */
+  annihilateKnockback: 540,
 } as const;

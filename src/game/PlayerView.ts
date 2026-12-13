@@ -1,4 +1,4 @@
-// 竞技场底图、主角本体、灵压光环与脚下 5 点五行圆环表现
+// 竞技场底图、主角弹簧形变、灵压光环与脚下 5 点脉冲圆环
 
 import Phaser from 'phaser';
 import { ARENA } from '../config/arena';
@@ -10,6 +10,7 @@ import { ELEMENT_META } from '../data/elements';
 import { PLAYER_BASE } from '../data/shop';
 import type { SlotArtifact } from '../data/types';
 import { orbitPositions } from '../systems/geometry';
+import { createSpring, pullSpring, stepSpring, type SpringState } from '../systems/spring';
 
 const RING_RADIUS = 36;
 const RING_SPEED_RAD = 1.6;
@@ -18,6 +19,8 @@ export class PlayerView {
   private readonly marker: Phaser.GameObjects.Arc;
   private readonly aura: Phaser.GameObjects.Arc;
   private readonly ringDots: Phaser.GameObjects.Arc[] = [];
+  private readonly bodySpring: SpringState = createSpring(1, 220, 14);
+  private readonly dotSprings: SpringState[] = [];
   private ringPhase = -Math.PI / 2;
 
   constructor(scene: Phaser.Scene) {
@@ -36,6 +39,7 @@ export class PlayerView {
         color: '#94a3b8',
       })
       .setOrigin(0.5)
+      .setScrollFactor(0)
       .setDepth(DEPTH.hud);
 
     this.aura = scene.add
@@ -53,7 +57,20 @@ export class PlayerView {
         .setStrokeStyle(1.5, 0x0b0d14, 1)
         .setDepth(DEPTH.entities + 1);
       this.ringDots.push(dot);
+      this.dotSprings.push(createSpring(1, 260, 12));
     }
+  }
+
+  /** 出招瞬间同时弹跳主角本体与对应五行节点 */
+  pulseCast(slotIndex: number): void {
+    pullSpring(this.bodySpring, 0.16);
+    const dotSpring = this.dotSprings[slotIndex];
+    if (dotSpring) pullSpring(dotSpring, 0.85);
+  }
+
+  /** 受击瞬间向内挤压回弹 */
+  pulseHurt(): void {
+    pullSpring(this.bodySpring, -0.32);
   }
 
   sync(
@@ -64,10 +81,16 @@ export class PlayerView {
     invulnMs: number,
     slots: readonly (SlotArtifact | null)[],
     dt: number,
+    moveX = 0,
+    moveY = 0,
   ): void {
     this.ringPhase += RING_SPEED_RAD * dt;
-    this.marker.setPosition(x, y);
-    this.marker.setFillStyle(invulnMs > 0 ? 0xfca5a5 : 0xe2e8f0, 1);
+    const baseScale = Math.max(0.65, stepSpring(this.bodySpring, dt));
+    const stretch = Math.hypot(moveX, moveY) > 0.1 ? 0.06 : 0;
+    this.marker
+      .setPosition(x, y)
+      .setScale(baseScale + Math.abs(moveX) * stretch, baseScale + Math.abs(moveY) * stretch)
+      .setFillStyle(invulnMs > 0 ? 0xfca5a5 : 0xe2e8f0, 1);
 
     this.aura
       .setPosition(x, y)
@@ -80,9 +103,11 @@ export class PlayerView {
       const item = slots[i];
       const color = item ? ELEMENT_META[ARTIFACT_BY_ID[item.defId].element].hex : 0x334155;
       const isCursor = i === cursor;
+      const dotScale = Math.max(0.7, stepSpring(this.dotSprings[i], dt));
       this.ringDots[i]
         .setPosition(pts[i].x, pts[i].y)
         .setRadius(isCursor ? 8 : 5.5)
+        .setScale(dotScale)
         .setFillStyle(color, 1)
         .setStrokeStyle(isCursor ? 2 : 1.5, isCursor ? 0xffffff : 0x0b0d14, 1);
     }

@@ -82,6 +82,7 @@ export class ShopOverlay {
   constructor(scene: Phaser.Scene, private readonly cb: ShopCallbacks) {
     this.container = scene.add
       .container(0, 0)
+      .setScrollFactor(0)
       .setDepth(DEPTH.overlay)
       .setVisible(false)
       .setName('shop-overlay');
@@ -308,8 +309,8 @@ export class ShopOverlay {
       .rectangle(x, y, w, h, baseColor, 1)
       .setStrokeStyle(1.8, 0x475569, 1)
       .setInteractive({ useHandCursor: true });
-    rect.on('pointerover', () => rect.setFillStyle(hoverColor, 1));
-    rect.on('pointerout', () => rect.setFillStyle(baseColor, 1));
+    rect.on('pointerover', () => rect.setFillStyle(hoverColor, 1).setScale(1.03));
+    rect.on('pointerout', () => rect.setFillStyle(baseColor, 1).setScale(1));
     rect.on('pointerdown', onClick);
     return rect;
   }

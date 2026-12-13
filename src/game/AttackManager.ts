@@ -1,4 +1,4 @@
-// 进攻轴攻击表现、投射物对象池与五行湮灭爆结算
+// 进攻轴攻击表现、弹道拖尾、方向刀光与首段命中触发湮灭
 
 import Phaser from 'phaser';
 import { ARENA } from '../config/arena';
@@ -12,10 +12,13 @@ import { calcArtifactDamage } from '../systems/combat';
 import type { CycleCastEvent } from '../systems/cycle';
 import { inCircle, inSector } from '../systems/geometry';
 import { findNearest, spreadAngles } from '../systems/targeting';
-import type { EnemyInstance, EnemyManager } from './EnemyManager';
+import type { EnemyInstance, EnemyKillCallback, EnemyManager } from './EnemyManager';
 
 interface CastToken {
   readonly armedAnnihilate: boolean;
+  readonly pressure: number;
+  readonly colorHex: number;
+  readonly colorCss: string;
   consumed: boolean;
 }
 
@@ -29,27 +32,57 @@ interface PlayerProjectile {
   damage: number;
   knockback: number;
   rangeLeft: number;
+  trailTimerMs: number;
   token: CastToken;
   readonly visual: Phaser.GameObjects.Arc;
 }
 
+interface TrailDot {
+  active: boolean;
+  lifeMs: number;
+  maxLifeMs: number;
+  readonly visual: Phaser.GameObjects.Arc;
+}
+
+export interface HitTelemetry {
+  readonly x: number;
+  readonly y: number;
+  readonly dirX: number;
+  readonly dirY: number;
+  readonly damage: number;
+  readonly pressure: number;
+  readonly colorHex: number;
+  readonly colorCss: string;
+}
+
 export interface AttackCallbacks {
-  readonly onHit: () => void;
-  readonly onKill: (x: number, y: number, orbValue: number) => void;
+  readonly onHit: (hit: HitTelemetry) => void;
+  readonly onKill: EnemyKillCallback;
   readonly onAnnihilate: (x: number, y: number) => void;
 }
 
 const MAX_VFX_RINGS = 24;
+const MAX_TRAILS = 110;
 
 export class AttackManager {
   private readonly scene: Phaser.Scene;
   private readonly projectiles: PlayerProjectile[] = [];
+  private readonly trails: TrailDot[] = [];
   private readonly vfxRings: Phaser.GameObjects.Arc[] = [];
+  private readonly slashGraphics: Phaser.GameObjects.Graphics;
   private vfxCursor = 0;
-  private lastFloatMs = 0;
+  private trailCursor = 0;
+  private slashTimerMs = 0;
 
   constructor(scene: Phaser.Scene) {
     this.scene = scene;
+    const dummyToken: CastToken = {
+      armedAnnihilate: false,
+      pressure: 0,
+      colorHex: 0xf5d061,
+      colorCss: '#f5d061',
+      consumed: false,
+    };
     for (let i = 0; i < LIMITS.maxProjectiles; i++) {
       const visual = scene.add
         .circle(0, 0, 7, 0xf5d061, 1)
@@ -66,9 +99,18 @@ export class AttackManager {
         damage: 10,
         knockback: 0,
         rangeLeft: 0,
-        token: { armedAnnihilate: false, consumed: false },
+        trailTimerMs: 0,
+        token: dummyToken,
         visual,
       });
+    }
+
+    for (let i = 0; i < MAX_TRAILS; i++) {
+      const visual = scene.add
+        .circle(0, 0, 4, 0xffffff, 0.6)
+        .setDepth(DEPTH.playerVfx - 1)
+        .setVisible(false);
+      this.trails.push({ active: false, lifeMs: 0, maxLifeMs: 130, visual });
     }
 
     for (let i = 0; i < MAX_VFX_RINGS; i++) {
@@ -79,6 +121,8 @@ export class AttackManager {
         .setVisible(false);
       this.vfxRings.push(ring);
     }
+
+    this.slashGraphics = scene.add.graphics().setDepth(DEPTH.playerVfx);
   }
 
   executeCast(
@@ -92,21 +136,44 @@ export class AttackManager {
     const def = ARTIFACT_BY_ID[cast.defId];
     if (!def) return;
     const damage = calcArtifactDamage(def, cast.tier, cast.damageMul, playerDamageMul);
-    const color = ELEMENT_META[def.element].hex;
-    const token: CastToken = { armedAnnihilate: cast.armedAnnihilate, consumed: false };
+    const meta = ELEMENT_META[def.element];
+    const token: CastToken = {
+      armedAnnihilate: cast.armedAnnihilate,
+      pressure: cast.pressure,
+      colorHex: meta.hex,
+      colorCss: meta.css,
+      consumed: false,
+    };
 
     if (def.form === 'melee') {
-      this.execMelee(def, px, py, damage, cast.areaMul, color, token, enemies, callbacks);
+      this.execMelee(def, px, py, damage, cast.areaMul, token, enemies, callbacks);
       return;
     }
     if (def.form === 'area') {
-      this.execArea(def, px, py, damage, cast.areaMul, color, token, enemies, callbacks);
+      this.execArea(def, px, py, damage, cast.areaMul, token, enemies, callbacks);
       return;
     }
-    this.execProjectile(def, px, py, damage, cast.areaMul, color, token, enemies);
+    this.execProjectile(def, px, py, damage, cast.areaMul, token, enemies);
   }
 
-  update(dt: number, enemies: EnemyManager, callbacks: AttackCallbacks): void {
+  update(dtMs: number, dt: number, enemies: EnemyManager, callbacks: AttackCallbacks): void {
+    if (this.slashTimerMs > 0) {
+      this.slashTimerMs -= dtMs;
+      if (this.slashTimerMs <= 0) this.slashGraphics.clear();
+    }
+
+    for (const tr of this.trails) {
+      if (!tr.active) continue;
+      tr.lifeMs -= dtMs;
+      if (tr.lifeMs <= 0) {
+        tr.active = false;
+        tr.visual.setVisible(false);
+        continue;
+      }
+      const r = tr.lifeMs / tr.maxLifeMs;
+      tr.visual.setScale(r).setAlpha(0.55 * r);
+    }
+
     for (const p of this.projectiles) {
       if (!p.active) continue;
       const dx = p.vx * dt;
@@ -114,6 +181,12 @@ export class AttackManager {
       p.x += dx;
       p.y += dy;
       p.rangeLeft -= Math.hypot(dx, dy);
+
+      p.trailTimerMs += dtMs;
+      if (p.trailTimerMs >= 26) {
+        p.trailTimerMs = 0;
+        this.spawnTrail(p.x, p.y, p.radius * 0.72, p.token.colorHex);
+      }
 
       if (p.rangeLeft <= 0 || isOutsideArena(p.x, p.y, ARENA)) {
         p.active = false;
@@ -132,16 +205,16 @@ export class AttackManager {
     }
   }
 
-  /** 播放五行湮灭爆全屏冲击波与飘字 */
-  playAnnihilationVfx(x: number, y: number, radius: number): void {
-    this.spawnRingVfx(x, y, radius, 0xf97316, 0.34, 0xfef08a, 280);
-    this.spawnFloatingText(x, y - 16, '湮灭!', '#fef08a');
-  }
-
   clearAll(): void {
+    this.slashTimerMs = 0;
+    this.slashGraphics.clear();
     for (const p of this.projectiles) {
       p.active = false;
       p.visual.setVisible(false);
+    }
+    for (const tr of this.trails) {
+      tr.active = false;
+      tr.visual.setVisible(false);
     }
     for (const r of this.vfxRings) {
       this.scene.tweens.killTweensOf(r);
@@ -155,7 +228,6 @@ export class AttackManager {
     py: number,
     damage: number,
     areaMul: number,
-    color: number,
     token: CastToken,
     enemies: EnemyManager,
     callbacks: AttackCallbacks,
@@ -164,9 +236,11 @@ export class AttackManager {
     const nearest = findNearest(px, py, enemies.active, range * 1.4);
     const angle = nearest ? Math.atan2(nearest.y - py, nearest.x - px) : 0;
     const fullCircle = def.arcOrRadius >= Math.PI * 1.9;
-    const vfxX = fullCircle ? px : px + Math.cos(angle) * (range * 0.45);
-    const vfxY = fullCircle ? py : py + Math.sin(angle) * (range * 0.45);
-    this.spawnRingVfx(vfxX, vfxY, fullCircle ? range : range * 0.6, color, 0.22, color, 180);
+    if (fullCircle) {
+      this.spawnRingVfx(px, py, range, token.colorHex, 0.24, token.colorHex, 180);
+    } else {
+      this.drawSlashArc(px, py, range, angle, def.arcOrRadius, token.colorHex);
+    }
 
     const nearby = enemies.queryCircle(px, py, range);
     for (const enemy of nearby) {
@@ -184,7 +258,6 @@ export class AttackManager {
     py: number,
     damage: number,
     areaMul: number,
-    color: number,
     token: CastToken,
     enemies: EnemyManager,
     callbacks: AttackCallbacks,
@@ -193,10 +266,9 @@ export class AttackManager {
     const tx = nearest ? nearest.x : px + 90;
     const ty = nearest ? nearest.y : py;
     const blastRadius = def.arcOrRadius * areaMul;
-    this.spawnRingVfx(tx, ty, blastRadius, color, 0.26, 0xffffff, 220);
+    this.spawnRingVfx(tx, ty, blastRadius, token.colorHex, 0.28, 0xffffff, 220);
 
-    const hits = enemies.queryCircle(tx, ty, blastRadius);
-    for (const enemy of hits) {
+    for (const enemy of enemies.queryCircle(tx, ty, blastRadius)) {
       this.hitEnemy(enemy, damage, tx, ty, def.knockback, token, enemies, callbacks);
     }
   }
@@ -207,7 +279,6 @@ export class AttackManager {
     py: number,
     damage: number,
     areaMul: number,
-    color: number,
     token: CastToken,
     enemies: EnemyManager,
   ): void {
@@ -230,8 +301,9 @@ export class AttackManager {
       slot.damage = damage;
       slot.knockback = def.knockback;
       slot.rangeLeft = def.range;
+      slot.trailTimerMs = 0;
       slot.token = token;
-      slot.visual.setPosition(px, py).setRadius(radius).setFillStyle(color, 1).setVisible(true);
+      slot.visual.setPosition(px, py).setRadius(radius).setFillStyle(token.colorHex, 1).setVisible(true);
     }
   }
 
@@ -247,12 +319,46 @@ export class AttackManager {
   ): void {
     const hitX = enemy.x;
     const hitY = enemy.y;
+    const dx = hitX - fromX;
+    const dy = hitY - fromY;
+    const len = Math.hypot(dx, dy) || 1;
     enemies.damage(enemy, damage, fromX, fromY, knockback, callbacks.onKill);
-    callbacks.onHit();
+    callbacks.onHit({
+      x: hitX,
+      y: hitY,
+      dirX: dx / len,
+      dirY: dy / len,
+      damage,
+      pressure: token.pressure,
+      colorHex: token.colorHex,
+      colorCss: token.colorCss,
+    });
     if (token.armedAnnihilate && !token.consumed) {
       token.consumed = true;
       callbacks.onAnnihilate(hitX, hitY);
     }
+  }
+
+  private drawSlashArc(px: number, py: number, radius: number, angle: number, arcRad: number, color: number): void {
+    this.slashGraphics.clear();
+    this.slashGraphics.fillStyle(color, 0.28);
+    this.slashGraphics.lineStyle(4, 0xffffff, 0.9);
+    this.slashGraphics.beginPath();
+    this.slashGraphics.moveTo(px, py);
+    this.slashGraphics.arc(px, py, radius, angle - arcRad / 2, angle + arcRad / 2, false);
+    this.slashGraphics.closePath();
+    this.slashGraphics.fillPath();
+    this.slashGraphics.strokePath();
+    this.slashTimerMs = 120;
+  }
+
+  private spawnTrail(x: number, y: number, radius: number, color: number): void {
+    const slot = this.trails[this.trailCursor];
+    this.trailCursor = (this.trailCursor + 1) % MAX_TRAILS;
+    slot.active = true;
+    slot.lifeMs = 130;
+    slot.maxLifeMs = 130;
+    slot.visual.setPosition(x, y).setRadius(radius).setFillStyle(color, 0.6).setScale(1).setAlpha(0.6).setVisible(true);
   }
 
   private spawnRingVfx(
@@ -281,23 +387,6 @@ export class AttackManager {
       alpha: 0,
       duration: durationMs,
       onComplete: () => ring.setVisible(false),
-    });
-  }
-
-  private spawnFloatingText(x: number, y: number, label: string, color: string): void {
-    const now = performance.now();
-    if (now - this.lastFloatMs < 140) return;
-    this.lastFloatMs = now;
-    const txt = this.scene.add
-      .text(x, y, label, { fontSize: '20px', color, fontStyle: 'bold', stroke: '#0b0d14', strokeThickness: 3 })
-      .setOrigin(0.5)
-      .setDepth(DEPTH.floatingText);
-    this.scene.tweens.add({
-      targets: txt,
-      y: y - 34,
-      alpha: 0,
-      duration: 420,
-      onComplete: () => txt.destroy(),
     });
   }
 }
