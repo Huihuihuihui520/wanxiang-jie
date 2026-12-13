@@ -46,8 +46,8 @@ export const CYCLE_PARAMS = {
   emptySlotIntervalMs: 350,
   /** 灵压上限层数 */
   maxPressure: 5,
-  /** 每层灵压增加下一招伤害比例（阶段 1.5 粗调为 0.20，避免常驻满层无脑秒杀） */
-  pressureDamageBonus: 0.2,
+  /** 每层灵压增加下一招伤害比例（阶段 1.5 校准为 0.22） */
+  pressureDamageBonus: 0.22,
   /** 每层灵压增加下一招体积/范围比例 */
   pressureAreaBonus: 0.12,
   /** 同属性或无关相邻的稳态冷却缩减比例 */
@@ -57,9 +57,9 @@ export const CYCLE_PARAMS = {
   /** 大周天加速叠加上限比例 */
   grandCycleMaxHaste: 0.28,
   /** 五行湮灭爆基础伤害 */
-  annihilateBaseDamage: 46,
+  annihilateBaseDamage: 48,
   /** 五行湮灭爆每层灵压额外伤害 */
-  annihilatePerStackDamage: 42,
+  annihilatePerStackDamage: 44,
   /** 五行湮灭爆基础半径（px） */
   annihilateBaseRadius: 110,
   /** 五行湮灭爆每层额外半径（px） */

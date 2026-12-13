@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { ARTIFACTS } from '../../src/data/artifacts';
+import { ARTIFACT_BY_ID, ARTIFACTS } from '../../src/data/artifacts';
+import { CYCLE_PARAMS } from '../../src/data/elements';
 import { SHOP_PARAMS } from '../../src/data/shop';
 import { ENEMY_DEFS, MVP_WAVES } from '../../src/data/waves';
 import {
@@ -57,7 +58,12 @@ describe('手感弹簧、创伤震屏与阻尼击退', () => {
     expect(vy).toBe(0);
   });
 
-  it('经济防崩坏：第1波满杀灵珠加上初始灵珠不足以一口气买下3件1阶法宝', () => {
+  it('经济上下限与首波清兵效率：满杀买不满3件，60%击杀也稳买最贵1阶法宝，初始2槽两招内带走第1波妖卒', () => {
+    const first = ARTIFACT_BY_ID.gengjin_needle;
+    const second = ARTIFACT_BY_ID.hanquan_orb;
+    const twoHitDamage = first.baseDamage + Math.round(second.baseDamage * (1 + CYCLE_PARAMS.pressureDamageBonus));
+    expect(twoHitDamage).toBeGreaterThan(ENEMY_DEFS.grunt.hp);
+
     const wave1 = MVP_WAVES[0];
     const simState = createWaveState(wave1);
     let totalSpawns = 0;
@@ -65,11 +71,13 @@ describe('手感弹簧、创伤震屏与阻尼击退', () => {
       totalSpawns += stepWaveSpawns(simState, wave1, 100, 0, 200).length;
     }
     const maxWave1Orbs = totalSpawns * ENEMY_DEFS.grunt.orbDrop + SHOP_PARAMS.startingOrbs;
-    const cheapestThree = [...ARTIFACTS]
-      .map((a) => a.basePrice)
-      .sort((a, b) => a - b)
-      .slice(0, 3)
-      .reduce((s, p) => s + p, 0);
+    const realisticOrbs = Math.floor(totalSpawns * 0.6) * ENEMY_DEFS.grunt.orbDrop + SHOP_PARAMS.startingOrbs;
+
+    const prices = ARTIFACTS.map((a) => a.basePrice).sort((a, b) => a - b);
+    const cheapestThree = prices.slice(0, 3).reduce((s, p) => s + p, 0);
+    const mostExpensiveOne = prices[prices.length - 1];
+
     expect(maxWave1Orbs).toBeLessThan(cheapestThree);
+    expect(realisticOrbs).toBeGreaterThanOrEqual(mostExpensiveOne);
   });
 });
