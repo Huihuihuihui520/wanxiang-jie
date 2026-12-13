@@ -31,10 +31,9 @@ test('第1波横屏大竞技场开局带2件法宝，静音按钮、键鼠与底
   await expect.poll(async () => (await readState(page)).muted).toBe(false);
 
   await page.keyboard.down('KeyD');
-  await page.waitForTimeout(1400);
+  await expect.poll(async () => (await readState(page)).x).toBeGreaterThan(start.x + 120);
   await page.keyboard.up('KeyD');
   const afterKey = await readState(page);
-  expect(afterKey.x).toBeGreaterThan(start.x + 120);
   expect(afterKey.x).toBeLessThanOrEqual(ARENA.right);
 
   const box = (await page.locator('#game canvas').boundingBox())!;
@@ -43,10 +42,8 @@ test('第1波横屏大竞技场开局带2件法宝，静音按钮、键鼠与底
   await page.mouse.move(sx, sy);
   await page.mouse.down();
   await page.mouse.move(sx - box.width * 0.12, sy, { steps: 5 });
-  await page.waitForTimeout(600);
+  await expect.poll(async () => (await readState(page)).x).toBeLessThan(afterKey.x - 40);
   await page.mouse.up();
-  const afterJoy = await readState(page);
-  expect(afterJoy.x).toBeLessThan(afterKey.x - 40);
 
   await page.screenshot({ path: 'test-results/smoke.png' });
   expect(errors).toEqual([]);
