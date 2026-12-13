@@ -82,7 +82,6 @@ export class ShopOverlay {
   constructor(scene: Phaser.Scene, private readonly cb: ShopCallbacks) {
     this.container = scene.add
       .container(0, 0)
-      .setScrollFactor(0)
       .setDepth(DEPTH.overlay)
       .setVisible(false)
       .setName('shop-overlay');
@@ -125,6 +124,7 @@ export class ShopOverlay {
       .setOrigin(0.5)
       .setVisible(false);
     this.container.add(this.dragGhost);
+    this.container.setScrollFactor(0, 0, true);
   }
 
   show(ctx: RunShopContext, completedWave: number): void {

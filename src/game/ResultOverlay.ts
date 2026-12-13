@@ -14,7 +14,6 @@ export class ResultOverlay {
   constructor(scene: Phaser.Scene, onRestart: () => void) {
     this.container = scene.add
       .container(0, 0)
-      .setScrollFactor(0)
       .setDepth(DEPTH.overlay)
       .setVisible(false)
       .setName('result-overlay');
@@ -61,6 +60,7 @@ export class ResultOverlay {
     btnBg.on('pointerdown', () => onRestart());
 
     this.container.add([backdrop, panel, this.titleText, this.bodyText, btnBg, btnLabel]);
+    this.container.setScrollFactor(0, 0, true);
   }
 
   get isOpen(): boolean {

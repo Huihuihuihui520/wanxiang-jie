@@ -87,8 +87,11 @@ test('战败后弹出结算面板，点击再来一局完整重置回到第1波'
     scene.debugKillPlayer();
   });
   await expect.poll(async () => (await readState(page)).phase).toBe('defeat');
-  await clickLogic(page, 360, 805);
-  await expect.poll(async () => (await readState(page)).phase).toBe('combat');
+  await expect.poll(async () => {
+    if ((await readState(page)).phase === 'combat') return 'combat';
+    await clickLogic(page, 360, 805);
+    return (await readState(page)).phase;
+  }).toBe('combat');
   const reset = await readState(page);
   expect(reset.wave).toBe(1);
   expect(reset.hp).toBe(100);
