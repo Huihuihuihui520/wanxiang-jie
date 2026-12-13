@@ -51,8 +51,8 @@ export const COUNTERS: Record<Element, Element> = {
 export const CYCLE_PARAMS = {
   /** 法宝槽基础轮转间隔（ms） */
   baseIntervalMs: 600,
-  /** 空槽快速走过间隔（ms），防单法宝无限速射 */
-  emptySlotIntervalMs: 350,
+  /** 空槽快速走过间隔（ms），防单功法无限速射 */
+  emptySlotIntervalMs: 300,
   /** 灵压上限层数 */
   maxPressure: 5,
   /** 每层灵压增加下一招伤害比例（阶段 1.5 校准为 0.22） */

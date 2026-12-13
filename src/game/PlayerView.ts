@@ -116,7 +116,7 @@ export class PlayerView {
     const pts = orbitPositions(x, y, this.ringDots.length, RING_RADIUS, this.ringPhase);
     for (let i = 0; i < this.ringDots.length; i++) {
       const item = slots[i];
-      const color = item ? ELEMENT_META[item.element].hex : 0x334155;
+      const color = !item ? 0x334155 : item.defId === 'taiji_turn' ? 0xf8fafc : ELEMENT_META[item.element].hex;
       const isCursor = i === cursor;
       const dotScale = Math.max(0.7, stepSpring(this.dotSprings[i], dt));
       this.ringDots[i]

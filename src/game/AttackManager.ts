@@ -100,10 +100,10 @@ export class AttackManager {
 
     switch (def.form) {
       case 'sword_rain':
-        this.execSwordRain(def, cast, px, py, damage, token, mods, enemies);
+        this.execSwordRain(def, cast, px, py, damage, token, enemies);
         return;
       case 'qi_ring':
-        this.execQiRing(def, cast, px, py, damage, token, mods, enemies, callbacks);
+        this.execQiRing(def, cast, px, py, damage, token, enemies);
         return;
       case 'heaven_smite':
         this.execHeavenSmite(def, cast, px, py, damage, token, mods, enemies, callbacks, hitFn);
@@ -146,7 +146,7 @@ export class AttackManager {
     this.projectiles.update(dtMs, dt, px, py, enemies, hitFn, (cx, cy, dmg, t) => {
       this.spawnRingVfx(cx, cy, 130, t.colorHex, 0.25, 0xffffff, 200);
       for (const e of enemies.queryCircle(cx, cy, 130)) hitFn(e, dmg, cx, cy, 260, t);
-    }, callbacks.onBulletCleared);
+    });
 
     this.persistent.update(dtMs, dt, px, py, pickupRadius, enemies, hitFn, (x, y, r, fc, fa, sc, dur) =>
       this.spawnRingVfx(x, y, r, fc, fa, sc, dur), callbacks.onHeal, callbacks.onBulletCleared);
@@ -160,14 +160,11 @@ export class AttackManager {
     for (const r of this.vfxRings) { this.scene.tweens?.killTweensOf(r); r.setVisible(false); }
   }
 
-  private execSwordRain(def: ArtifactDef, cast: CycleCastEvent, px: number, py: number, damage: number, token: CastToken, mods: XinfaModifiers, enemies: EnemyManager): void {
+  private execSwordRain(def: ArtifactDef, cast: CycleCastEvent, px: number, py: number, damage: number, token: CastToken, enemies: EnemyManager): void {
     const center = findNearest(px, py, enemies.active, def.range) ?? { x: px + 90, y: py };
     const count = 3 + cast.pressure;
     const scatter = cast.tier >= 4 ? 130 : 72;
     const hitRadius = def.arcOrRadius * cast.areaMul * (cast.tier >= 4 ? 1.45 : 1);
-    if (token.bulletClear && enemies.clearBulletsInRadius(center.x, center.y, hitRadius * mods.metalClearMul) > 0) {
-      // cleared bullets inside drop zone
-    }
     for (let i = 0; i < count; i++) {
       const ang = (Math.PI * 2 * i) / count;
       const dist = i === 0 ? 0 : scatter * (0.5 + 0.45 * ((i % 2) + 0.5));
@@ -175,9 +172,8 @@ export class AttackManager {
     }
   }
 
-  private execQiRing(def: ArtifactDef, cast: CycleCastEvent, px: number, py: number, damage: number, token: CastToken, mods: XinfaModifiers, enemies: EnemyManager, callbacks: AttackCallbacks): void {
+  private execQiRing(def: ArtifactDef, cast: CycleCastEvent, px: number, py: number, damage: number, token: CastToken, enemies: EnemyManager): void {
     const r = def.arcOrRadius * cast.areaMul;
-    if (token.bulletClear && enemies.clearBulletsInRadius(px, py, r * mods.metalClearMul) > 0) callbacks.onBulletCleared(px, py);
     if (token.element === 'water') enemies.slowBulletsInRadius(px, py, r * 1.15, 0.5, 1100);
     this.persistent.spawnQiRing(px, py, r, damage, def.knockback, cast.tier >= 3, cast.tier >= 4, token);
   }

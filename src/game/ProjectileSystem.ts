@@ -178,7 +178,6 @@ export class ProjectileSystem {
     enemies: EnemyManager,
     hitEnemy: HitEnemyFn,
     onCrossSlash: (px: number, py: number, damage: number, token: CastToken) => void,
-    onBulletCleared: (x: number, y: number) => void,
   ): void {
     this.updateTrails(dtMs);
 
@@ -205,13 +204,8 @@ export class ProjectileSystem {
         this.spawnTrail(p.x, p.y, Math.min(10, p.radius * 0.6), p.token.colorHex);
       }
 
-      if (p.kind === 'flying_sword') {
-        if (p.token.bulletClear && enemies.clearBulletsInRadius(p.x, p.y, p.radius * 1.6 * p.clearRadiusMul) > 0) {
-          onBulletCleared(p.x, p.y);
-        }
-        if (p.token.element === 'water') {
-          enemies.slowBulletsInRadius(p.x, p.y, p.radius * 1.8, 0.55, 800);
-        }
+      if (p.kind === 'flying_sword' && p.token.element === 'water') {
+        enemies.slowBulletsInRadius(p.x, p.y, p.radius * 1.6, 0.55, 800);
       }
 
       if (p.kind === 'reflected_bullet' && isOutsideArena(p.x, p.y, ARENA)) {

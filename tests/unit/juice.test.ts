@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ARTIFACT_BY_ID, ARTIFACTS } from '../../src/data/artifacts';
-import { CYCLE_PARAMS } from '../../src/data/elements';
+import { ARTIFACTS } from '../../src/data/artifacts';
 import { SHOP_PARAMS } from '../../src/data/shop';
 import { ENEMY_DEFS, MVP_WAVES } from '../../src/data/waves';
 import {
@@ -58,18 +57,18 @@ describe('手感弹簧、创伤震屏与阻尼击退', () => {
     expect(vy).toBe(0);
   });
 
-  it('经济上下限与首波清兵效率：满杀买不满3件，60%击杀也稳买最贵1阶功法，初始2槽两招内带走第1波妖卒', () => {
-    const first = ARTIFACT_BY_ID.flying_sword;
-    const second = ARTIFACT_BY_ID.qi_ring;
-    const twoHitDamage = first.baseDamage + Math.round(second.baseDamage * (1 + CYCLE_PARAMS.pressureDamageBonus));
-    expect(twoHitDamage).toBeGreaterThan(ENEMY_DEFS.grunt.hp);
+  it('经济上下限与首波清兵效率：满杀买不满3件，60%击杀也稳买最贵1阶功法，6本初始功法均两招内带走妖卒', () => {
+    for (const def of ARTIFACTS.filter((a) => ['flying_sword', 'qi_ring', 'sword_rain', 'heaven_smite', 'spirit_whisk', 'soul_palm'].includes(a.id))) {
+      expect(def.baseDamage * 2).toBeGreaterThan(ENEMY_DEFS.grunt.hp);
+    }
 
     const wave1 = MVP_WAVES[0];
     const simState = createWaveState(wave1);
     let totalSpawns = 0;
-    for (let t = 0; t < wave1.durationMs; t += 100) {
+    for (let t = 0; t < 60_000; t += 100) {
       totalSpawns += stepWaveSpawns(simState, wave1, 100, 0, 200).length;
     }
+    expect(totalSpawns).toBe(simState.totalEnemies);
     const maxWave1Orbs = totalSpawns * ENEMY_DEFS.grunt.orbDrop + SHOP_PARAMS.startingOrbs;
     const realisticOrbs = Math.floor(totalSpawns * 0.6) * ENEMY_DEFS.grunt.orbDrop + SHOP_PARAMS.startingOrbs;
 

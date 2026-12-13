@@ -166,7 +166,7 @@ export const ARTIFACTS: readonly ArtifactDef[] = [
     form: 'spirit_whisk',
     isAttack: true,
     pressureScale: 0.8,
-    baseDamage: 16,
+    baseDamage: 18,
     range: 185,
     arcOrRadius: Math.PI * 0.65,
     knockback: 340,
@@ -247,11 +247,24 @@ export const ARTIFACT_BY_ID: Record<string, ArtifactDef> = Object.fromEntries(
   ARTIFACTS.map((item) => [item.id, item]),
 );
 
-/** 开局自带 2 本基础功法（金·御剑诀 → 水·罡气环，兼顾点杀与清群并示教相生） */
-export function createStartingSlots(): (SlotArtifact | null)[] {
+/** 开局三选一可选基础攻击功法池 */
+export const STARTER_GONGFA_IDS = [
+  'flying_sword',
+  'qi_ring',
+  'sword_rain',
+  'heaven_smite',
+  'spirit_whisk',
+  'soul_palm',
+] as const;
+
+/** 开局自带玩家自选的 1 本初始功法 */
+export function createStartingSlots(
+  defId = 'flying_sword',
+  element: SlotArtifact['element'] = 'metal',
+): (SlotArtifact | null)[] {
   return [
-    { defId: 'flying_sword', tier: 1, element: 'metal' },
-    { defId: 'qi_ring', tier: 1, element: 'water' },
+    { defId, tier: 1, element },
+    null,
     null,
     null,
     null,

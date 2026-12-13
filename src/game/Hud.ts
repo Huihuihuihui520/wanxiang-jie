@@ -11,7 +11,8 @@ export interface HudSnapshot {
   readonly wave: number;
   readonly totalWaves: number;
   readonly realmName: string;
-  readonly remainingSec: number;
+  readonly remainingEnemies: number;
+  readonly totalEnemies: number;
   readonly hp: number;
   readonly maxHp: number;
   readonly shield: number;
@@ -128,7 +129,7 @@ export class Hud {
 
   update(snap: HudSnapshot): void {
     this.waveText.setText(`第 ${snap.wave}/${snap.totalWaves} 波 · ${snap.realmName}`);
-    this.timerText.setText(`${snap.remainingSec}s`);
+    this.timerText.setText(`余敌 ${snap.remainingEnemies}/${snap.totalEnemies}`);
     this.orbsText.setText(`灵珠 ${snap.orbs} · 心法 ${snap.xinfaCount}`);
 
     const ratio = snap.maxHp > 0 ? Math.max(0, Math.min(1, snap.hp / snap.maxHp)) : 0;
@@ -153,10 +154,12 @@ export class Hud {
         continue;
       }
       const def = ARTIFACT_BY_ID[item.defId];
+      const isTaiji = item.defId === 'taiji_turn';
       const meta = ELEMENT_META[item.element];
-      view.bg.setFillStyle(0x1b2436, 1).setStrokeStyle(active ? 3 : 1.8, active ? 0xffffff : meta.hex, 1);
+      view.bg.setFillStyle(0x1b2436, 1).setStrokeStyle(active ? 3 : 1.8, active ? 0xffffff : isTaiji ? 0xf5d061 : meta.hex, 1);
       const shortName = def.name.slice(0, 2);
-      view.label.setText(`${meta.label}·${shortName}[${TIER_NAMES[item.tier]}]`).setColor(meta.css);
+      const prefix = isTaiji ? '太' : meta.label;
+      view.label.setText(`${prefix}·${shortName}[${TIER_NAMES[item.tier]}]`).setColor(isTaiji ? '#f8fafc' : meta.css);
     }
   }
 }

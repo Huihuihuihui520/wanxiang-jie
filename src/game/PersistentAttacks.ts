@@ -232,6 +232,7 @@ export class PersistentAttacks {
       if (d.delayLeftMs > 0) continue;
       d.active = false; d.outer.setVisible(false); d.fill.setVisible(false);
       spawnRingVfx(d.x, d.y, d.radius, d.token.colorHex, 0.3, 0xffffff, 200);
+      if (d.token.bulletClear) enemies.clearBulletsInRadius(d.x, d.y, d.radius);
       for (const e of enemies.queryCircle(d.x, d.y, d.radius)) {
         hitEnemy(e, d.damage, d.x, d.y, d.knockback, d.token);
       }
@@ -249,6 +250,7 @@ export class PersistentAttacks {
     for (const r of this.rings) {
       if (!r.active) continue;
       r.curRadius += (r.returning ? -1 : 1) * r.speed * dt;
+      if (r.token.bulletClear) enemies.clearBulletsInRadius(r.x, r.y, r.curRadius);
       for (const e of enemies.queryCircle(r.x, r.y, r.curRadius)) {
         if (!e.active || r.hitIds.has(e.id)) continue;
         r.hitIds.add(e.id);

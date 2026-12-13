@@ -40,7 +40,7 @@ export type DamageOrigin = 'cycle' | 'domain';
 export type PillKind = 'physique' | 'agility' | 'spirit';
 
 /** 游戏运行阶段 */
-export type GamePhase = 'combat' | 'shop' | 'victory' | 'defeat';
+export type GamePhase = 'starter' | 'combat' | 'shop' | 'victory' | 'defeat';
 
 /** 敌人类型 */
 export type EnemyKind = 'grunt' | 'rusher' | 'charger_elite' | 'shooter' | 'tank';
@@ -123,9 +123,12 @@ export interface EnemyDef {
   readonly isElite: boolean;
   /** 击退抗性倍率（0..1，默认精英 0.35，普通 1） */
   readonly knockbackResist?: number;
+  /** 实体生成后 AI 初始蓄力进度（ms，让远程/精英尽快出手） */
+  readonly initialAiTimerMs?: number;
   /** 冲锋精英预警时长（ms，必须 ≥ 600） */
   readonly telegraphMs?: number;
   readonly chargeWidth?: number;
+  readonly chargeTriggerRange?: number;
   readonly chargeDistance?: number;
   readonly chargeSpeed?: number;
   readonly chargeCooldownMs?: number;
@@ -136,12 +139,13 @@ export interface EnemyDef {
   readonly bulletDamage?: number;
 }
 
-/** 单波刷怪编组 */
+/** 单波刷怪编组（固定总数，全清过波） */
 export interface WaveSpawnGroup {
   readonly kind: EnemyKind;
   readonly intervalMs: number;
   readonly count: number;
-  readonly maxTotal?: number;
+  /** 本波该类怪固定刷出总数 */
+  readonly total: number;
   readonly startDelayMs?: number;
 }
 
@@ -149,7 +153,6 @@ export interface WaveSpawnGroup {
 export interface WaveDef {
   readonly wave: number;
   readonly realmName: string;
-  readonly durationMs: number;
   readonly hpMultiplier: number;
   readonly groups: readonly WaveSpawnGroup[];
 }

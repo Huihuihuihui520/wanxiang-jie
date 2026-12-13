@@ -216,13 +216,16 @@ export class EnemyManager {
         e.hp -= tick.burnDamage;
         if (e.hp <= 0) {
           this.killEnemy(e, onKill ?? (() => {}));
-          this.activeList.splice(i, 1);
+          if (this.activeList[i] === e) this.activeList.splice(i, 1);
           continue;
         }
       }
 
       if (e.flashMs > 0) e.flashMs -= dtMs;
-      if (e.flashMs <= 0) e.body.setFillStyle(this.statusTintColor(e), 1);
+      if (e.flashMs <= 0) {
+        const stroke = this.statusStroke(e);
+        e.body.setFillStyle(e.def.color, 1).setStrokeStyle(stroke.w, stroke.c, 1);
+      }
 
       if (e.kbVx !== 0 || e.kbVy !== 0) {
         const slid = clampToArena(e.x + e.kbVx * dt, e.y + e.kbVy * dt, e.radius, ARENA);
@@ -266,12 +269,12 @@ export class EnemyManager {
     onKill(kx, ky, orb, color, isElite, wasBurning);
   }
 
-  private statusTintColor(e: EnemyInstance): number {
-    if (e.status.freezeMs > 0) return 0x67e8f9;
-    if (e.status.rootMs > 0) return 0xc084fc;
-    if (e.status.burnMs > 0) return 0xf97316;
-    if (e.status.slowMs > 0) return 0x7dd3fc;
-    return e.def.color;
+  private statusStroke(e: EnemyInstance): { w: number; c: number } {
+    if (e.status.freezeMs > 0) return { w: 3, c: 0x67e8f9 };
+    if (e.status.rootMs > 0) return { w: 3, c: 0xc084fc };
+    if (e.status.burnMs > 0) return { w: 2.5, c: 0xf97316 };
+    if (e.status.slowMs > 0) return { w: 2.5, c: 0x7dd3fc };
+    return { w: e.def.isElite ? 3 : 1.5, c: e.def.isElite ? 0xfef08a : 0x0f172a };
   }
 
   private materialize(kind: EnemyKind, hpMultiplier: number, x: number, y: number): boolean {
@@ -293,7 +296,7 @@ export class EnemyManager {
     pullSpring(slot.scaleSpring, -0.55);
     resetEnemyStatus(slot.status);
     slot.aiState = 'chase';
-    slot.aiTimerMs = 0;
+    slot.aiTimerMs = def.initialAiTimerMs ?? 0;
     slot.chargeLeft = 0;
     slot.telegraph = null;
 
@@ -346,7 +349,8 @@ export class EnemyManager {
         const next = clampToArena(e.x + (dx / dist) * def.speed * moveScale * dt, e.y + (dy / dist) * def.speed * moveScale * dt, e.radius, ARENA);
         e.x = next.x; e.y = next.y;
       }
-      if (e.aiTimerMs >= (def.chargeCooldownMs ?? 3600) && dist <= (def.chargeDistance ?? 280) + 40 && dist > 1) {
+      const triggerRange = def.chargeTriggerRange ?? (def.chargeDistance ?? 280) + 40;
+      if (e.aiTimerMs >= (def.chargeCooldownMs ?? 3200) && dist <= triggerRange && dist > 1) {
         e.aiState = 'telegraph';
         e.aiTimerMs = 0;
         e.chargeDirX = dx / dist;

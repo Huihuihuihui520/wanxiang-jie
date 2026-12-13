@@ -9,6 +9,9 @@ export interface DebugState {
   scene: 'GameScene';
   phase: GamePhase;
   wave: number;
+  remainingEnemies: number;
+  totalEnemies: number;
+  starterChoices: string[];
   x: number;
   y: number;
   hp: number;
@@ -34,6 +37,9 @@ export interface DebugState {
 export interface DebugSnapshotInput {
   phase: GamePhase;
   wave: number;
+  remainingEnemies: number;
+  totalEnemies: number;
+  starterChoices: string[];
   x: number;
   y: number;
   hp: number;
@@ -58,6 +64,9 @@ export function buildDebugState(input: DebugSnapshotInput): DebugState {
     scene: 'GameScene',
     phase: input.phase,
     wave: input.wave,
+    remainingEnemies: input.remainingEnemies,
+    totalEnemies: input.totalEnemies,
+    starterChoices: [...input.starterChoices],
     x: input.x,
     y: input.y,
     hp: input.hp,

@@ -1,9 +1,9 @@
-// 波间坊市规则：功法与心法混刷、已装备倾斜、缺保命保底、跨五行2合1、重洗五行与属性丹（纯函数）
+// 波间坊市规则：固定 3 功法 + 1 心法、缺口五行倾斜、高阶直接覆盖升阶、跨五行 2 合 1 与开局三选一（纯函数）
 
-import { ARTIFACT_BY_ID, ARTIFACTS, TIER_PRICE_MUL } from '../data/artifacts';
+import { ARTIFACT_BY_ID, ARTIFACTS, STARTER_GONGFA_IDS, TIER_PRICE_MUL } from '../data/artifacts';
 import { ELEMENTS_ORDER } from '../data/elements';
 import { PILL_DEFS, SHOP_PARAMS } from '../data/shop';
-import type { ArtifactTier, Element, PillKind, SlotArtifact, XinfaDef } from '../data/types';
+import type { ArtifactDef, ArtifactTier, Element, PillKind, SlotArtifact, XinfaDef } from '../data/types';
 import { XINFA_BY_ID, XINFAS } from '../data/xinfa';
 import type { Rng } from './rng';
 
@@ -59,11 +59,31 @@ export function pillPrice(kind: PillKind, boughtCount: number): number {
   return def.basePrice + boughtCount * def.priceStep;
 }
 
-function rollElement(rng: Rng): Element {
+/** 开局三选一：抽取 3 本不重复的初始攻击功法 */
+export function rollStarterChoices(rng: Rng): ArtifactDef[] {
+  const ids = [...STARTER_GONGFA_IDS];
+  for (let i = ids.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    const tmp = ids[i];
+    ids[i] = ids[j];
+    ids[j] = tmp;
+  }
+  return ids.slice(0, 3).map((id) => ARTIFACT_BY_ID[id]);
+}
+
+function rollElement(rng: Rng, slots: readonly (SlotArtifact | null)[] = []): Element {
+  const present = new Set<Element>();
+  for (const s of slots) {
+    if (s && s.defId !== 'taiji_turn') present.add(s.element);
+  }
+  const missing = ELEMENTS_ORDER.filter((el) => !present.has(el));
+  if (missing.length > 0 && rng() < 0.45) {
+    return missing[Math.floor(rng() * missing.length)];
+  }
   return ELEMENTS_ORDER[Math.floor(rng() * ELEMENTS_ORDER.length)];
 }
 
-/** 查找是否存在同名同阶且未满阶的可直接合成槽位（忽略五行差异）；没有返回 -1 */
+/** 查找是否存在同名同阶且未满阶的可 2 合 1 槽位 */
 export function canDirectMerge(
   slots: readonly (SlotArtifact | null)[],
   defId: string,
@@ -71,6 +91,24 @@ export function canDirectMerge(
 ): number {
   if (tier >= 4) return -1;
   return slots.findIndex((s) => s !== null && s.defId === defId && s.tier === tier);
+}
+
+/** 查找是否存在同名但低于商店高阶品阶的可直接覆盖升级槽位（优先最低阶） */
+export function canUpgradeHigherTier(
+  slots: readonly (SlotArtifact | null)[],
+  defId: string,
+  offerTier: ArtifactTier,
+): number {
+  let bestIdx = -1;
+  let lowestTier = offerTier;
+  for (let i = 0; i < slots.length; i++) {
+    const s = slots[i];
+    if (s && s.defId === defId && s.tier < lowestTier) {
+      lowestTier = s.tier;
+      bestIdx = i;
+    }
+  }
+  return bestIdx;
 }
 
 function cascadeMergeSlots(slots: (SlotArtifact | null)[]): void {
@@ -117,8 +155,8 @@ function rollGongfaOffer(rng: Rng, waveNumber: number, slots: readonly (SlotArti
   let tier: ArtifactTier = 1;
   if (waveNumber >= 7) {
     const r = rng();
-    tier = r < 0.1 ? 3 : r < 0.44 ? 2 : 1;
-  } else if (waveNumber >= 4 && rng() < 0.22) {
+    tier = r < 0.12 ? 3 : r < 0.45 ? 2 : 1;
+  } else if (waveNumber >= 4 && rng() < 0.25) {
     tier = 2;
   }
 
@@ -126,7 +164,7 @@ function rollGongfaOffer(rng: Rng, waveNumber: number, slots: readonly (SlotArti
     kind: 'gongfa',
     defId: pickedId,
     tier,
-    element: rollElement(rng),
+    element: rollElement(rng, slots),
     price: artifactPrice(pickedId, tier),
     locked: false,
     sold: false,
@@ -149,7 +187,7 @@ function isDefensiveOffer(offer: ShopOffer): boolean {
   return XINFA_BY_ID[offer.defId]?.category === 'survival';
 }
 
-/** 生成新一轮 4 格混合商品（含已装备功法倾斜与缺护体/续航保底） */
+/** 生成固定 3 功法 + 1 心法商店商品（含缺口五行倾斜、已装备升阶倾斜与缺保命保底） */
 export function rollShopOffers(
   existing: readonly ShopOffer[],
   rng: Rng,
@@ -158,15 +196,13 @@ export function rollShopOffers(
   ownedXinfa: Readonly<Record<string, number>> = {},
 ): ShopOffer[] {
   const offers: ShopOffer[] = [];
-  const gongfaRatio = waveNumber <= 3 ? 0.75 : waveNumber <= 7 ? 0.55 : 0.42;
-
   for (let i = 0; i < SHOP_PARAMS.offerCount; i++) {
     const prev = existing[i];
     if (prev && prev.locked && !prev.sold) {
       offers.push({ ...prev });
       continue;
     }
-    if (rng() < gongfaRatio) {
+    if (i < 3) {
       offers.push(rollGongfaOffer(rng, waveNumber, slots));
     } else {
       const xf = pickXinfaOffer(rng, waveNumber, ownedXinfa);
@@ -183,7 +219,7 @@ export function rollShopOffers(
 
   if (slots.length > 0 && !hasGuardOrSustain(slots) && !offers.some(isDefensiveOffer)) {
     let targetIdx = -1;
-    for (let i = offers.length - 1; i >= 0; i--) {
+    for (let i = 2; i >= 0; i--) {
       if (!offers[i].locked) { targetIdx = i; break; }
     }
     if (targetIdx >= 0) {
@@ -193,7 +229,7 @@ export function rollShopOffers(
         kind: 'gongfa',
         defId: def.id,
         tier: 1,
-        element: rollElement(rng),
+        element: rollElement(rng, slots),
         price: artifactPrice(def.id, 1),
         locked: false,
         sold: false,
@@ -214,7 +250,6 @@ export function createShopState(
   };
 }
 
-/** 进入新一波坊市：重置刷新计数并刷新未锁定格 */
 export function openWaveShop(
   shop: ShopState,
   rng: Rng,
@@ -226,7 +261,7 @@ export function openWaveShop(
   shop.offers = rollShopOffers(shop.offers, rng, waveNumber, slots, ownedXinfa);
 }
 
-/** 购买商品：心法无上限直接生效；功法优先触发跨五行 2 合 1 */
+/** 购买商品：心法无限叠加；功法优先 2 合 1，其次高阶直接替代低阶，最后放入空槽 */
 export function buyOffer(ctx: RunShopContext, offerIndex: number): BuyResult {
   const offer = ctx.shop.offers[offerIndex];
   if (!offer || offer.sold || ctx.orbs < offer.price) {
@@ -244,18 +279,21 @@ export function buyOffer(ctx: RunShopContext, offerIndex: number): BuyResult {
   }
 
   const mergeIdx = canDirectMerge(ctx.slots, offer.defId, offer.tier);
-  if (mergeIdx >= 0) {
-    const existing = ctx.slots[mergeIdx]!;
+  const higherIdx = mergeIdx >= 0 ? -1 : canUpgradeHigherTier(ctx.slots, offer.defId, offer.tier);
+  const upgradeIdx = mergeIdx >= 0 ? mergeIdx : higherIdx;
+  if (upgradeIdx >= 0) {
+    const existing = ctx.slots[upgradeIdx]!;
+    const nextTier = mergeIdx >= 0 ? ((existing.tier + 1) as ArtifactTier) : offer.tier;
     ctx.orbs -= offer.price;
     offer.sold = true;
     offer.locked = false;
-    ctx.slots[mergeIdx] = {
+    ctx.slots[upgradeIdx] = {
       defId: existing.defId,
-      tier: (existing.tier + 1) as ArtifactTier,
+      tier: nextTier,
       element: existing.element,
     };
     cascadeMergeSlots(ctx.slots);
-    return { ok: true, kind: 'gongfa', merged: true, slotIndex: mergeIdx };
+    return { ok: true, kind: 'gongfa', merged: true, slotIndex: upgradeIdx };
   }
 
   const emptyIdx = ctx.slots.indexOf(null);
@@ -272,7 +310,7 @@ export function buyOffer(ctx: RunShopContext, offerIndex: number): BuyResult {
   return { ok: true, kind: 'gongfa', merged: false, slotIndex: emptyIdx };
 }
 
-/** 消耗少量灵珠将指定槽位功法重洗为另一种不同五行属性 */
+/** 消耗灵珠将选中槽位功法重洗为另一种不同五行（太极转不可重洗） */
 export function rerollSlotElement(
   ctx: RunShopContext,
   slotIndex: number,
@@ -280,7 +318,9 @@ export function rerollSlotElement(
 ): { ok: boolean; element: Element | null } {
   if (slotIndex < 0 || slotIndex >= ctx.slots.length) return { ok: false, element: null };
   const item = ctx.slots[slotIndex];
-  if (!item || ctx.orbs < SHOP_PARAMS.rerollElementCost) return { ok: false, element: null };
+  if (!item || item.defId === 'taiji_turn' || ctx.orbs < SHOP_PARAMS.rerollElementCost) {
+    return { ok: false, element: null };
+  }
   const candidates = ELEMENTS_ORDER.filter((el) => el !== item.element);
   const next = candidates[Math.floor(rng() * candidates.length)];
   ctx.orbs -= SHOP_PARAMS.rerollElementCost;

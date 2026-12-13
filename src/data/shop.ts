@@ -24,8 +24,8 @@ export const SHOP_PARAMS = {
   rerollElementCost: 4,
   /** 卖出法宝返还比例 */
   sellRefundRatio: 0.6,
-  /** 开局初始灵珠（搭配首波掉落稳买 1–2 件法宝） */
-  startingOrbs: 10,
+  /** 开局初始灵珠（搭配开局择法与第1波清场稳买功法） */
+  startingOrbs: 18,
 } as const;
 
 export const PILL_DEFS: Record<PillKind, PillDef> = {
