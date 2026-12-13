@@ -4,6 +4,7 @@ import Phaser from 'phaser';
 import { DEPTH } from '../config/depth';
 import { GAME_HEIGHT, GAME_WIDTH } from '../config/display';
 import type { RunStatsSummary } from '../data/types';
+import { MVP_WAVES } from '../data/waves';
 
 export class ResultOverlay {
   private readonly container: Phaser.GameObjects.Container;
@@ -70,10 +71,10 @@ export class ResultOverlay {
   show(victory: boolean, summary: RunStatsSummary): void {
     this.visibleFlag = true;
     this.titleText
-      .setText(victory ? '试炼通关 · 筑基初成' : '道消身陨')
+      .setText(victory ? '试炼通关 · 金丹大道' : '道消身陨')
       .setColor(victory ? '#fbbf24' : '#f87171');
     this.bodyText.setText([
-      `渡过波次：${summary.wavesCleared} / 5`,
+      `渡过波次：${summary.wavesCleared} / ${MVP_WAVES.length}`,
       `斩妖总数：${summary.kills}`,
       `五行湮灭：${summary.annihilations} 次`,
       `大周天满圈：${summary.grandCycles} 次`,

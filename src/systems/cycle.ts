@@ -65,7 +65,7 @@ export function getSlotLinkRelations(
     }
     const defA = ARTIFACT_BY_ID[a.defId];
     const defB = ARTIFACT_BY_ID[b.defId];
-    links.push(defA && defB ? getElementRelation(defA.element, defB.element) : null);
+    links.push(defA && defB ? getElementRelation(a.element, b.element) : null);
   }
   return links;
 }
@@ -143,7 +143,7 @@ export function stepCycle(
     if (item) {
       const def = ARTIFACT_BY_ID[item.defId];
       if (def) {
-        const element = def.element;
+        const element = item.element;
         const relation: ElementRelation = state.lastElement
           ? getElementRelation(state.lastElement, element)
           : 'neutral';

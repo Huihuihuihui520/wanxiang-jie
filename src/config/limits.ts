@@ -11,6 +11,12 @@ export const LIMITS = {
   maxRemnantSwords: 12,
   /** 地面持续区域上限 */
   maxZones: 40,
+  /** 护身环绕飞剑上限 */
+  maxOrbitBlades: 18,
+  /** 延迟陨星预警圈上限 */
+  maxDelayedMeteors: 12,
+  /** 同屏连锁电弧上限 */
+  maxChainArcs: 16,
   /** 场内掉落灵珠上限 */
   maxOrbs: 200,
   /** 敌方「危」字红光预警上限 */

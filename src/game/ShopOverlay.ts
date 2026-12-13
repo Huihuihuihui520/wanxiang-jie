@@ -5,8 +5,8 @@ import { DEPTH } from '../config/depth';
 import { GAME_HEIGHT, GAME_WIDTH } from '../config/display';
 import { ARTIFACT_BY_ID, TIER_NAMES } from '../data/artifacts';
 import { ELEMENT_META } from '../data/elements';
-import { PILL_DEFS } from '../data/shop';
-import type { ElementRelation, PillKind } from '../data/types';
+import { PILL_DEFS, SHOP_PARAMS } from '../data/shop';
+import type { ArtifactForm, ElementRelation, PillKind } from '../data/types';
 import { getSlotLinkRelations, isGrandCycle } from '../systems/cycle';
 import {
   artifactSellValue,
@@ -21,6 +21,7 @@ export interface ShopCallbacks {
   readonly onToggleLock: (index: number) => void;
   readonly onRefresh: () => void;
   readonly onSwapSlots: (from: number, to: number) => void;
+  readonly onRerollElement: (index: number) => void;
   readonly onSellSlot: (index: number) => void;
   readonly onBuyPill: (kind: PillKind) => void;
   readonly onNextWave: () => void;
@@ -54,7 +55,19 @@ const SLOT_X = [210, 425, 640, 855, 1070] as const;
 const SLOT_Y = 162;
 const OFFER_X = [215, 498, 781, 1064] as const;
 const OFFER_Y = 352;
-const FORM_LABEL = { melee: '近身', projectile: '投射', area: '范围' } as const;
+const FORM_LABEL: Record<ArtifactForm, string> = {
+  melee: '近身',
+  projectile: '弹道',
+  pierce: '穿透',
+  boomerang: '回旋',
+  chain: '连环',
+  homing: '追踪',
+  orbit: '剑环',
+  zone: '法阵',
+  area: '爆印',
+  meteor: '陨星',
+  wave: '罡波',
+};
 const REL_TEXT: Record<ElementRelation, { label: string; color: string }> = {
   generate: { label: '生', color: '#34d399' },
   counter: { label: '克', color: '#f87171' },
@@ -68,6 +81,8 @@ export class ShopOverlay {
   private readonly statusText: Phaser.GameObjects.Text;
   private readonly slotCards: SlotCardView[] = [];
   private readonly linkTexts: Phaser.GameObjects.Text[] = [];
+  private readonly rerollBg: Phaser.GameObjects.Rectangle;
+  private readonly rerollText: Phaser.GameObjects.Text;
   private readonly sellBg: Phaser.GameObjects.Rectangle;
   private readonly sellText: Phaser.GameObjects.Text;
   private readonly offerCards: OfferCardView[] = [];
@@ -106,10 +121,22 @@ export class ShopOverlay {
     this.container.add([backdrop, panel, this.titleText, this.statusText, this.orbsText]);
     this.buildSlots(scene);
 
-    this.sellBg = this.makeBtn(scene, 880, 228, 310, 34, 0x334155, 0x475569, () => {
-      if (this.selectedSlot !== null) this.cb.onSellSlot(this.selectedSlot);
+    this.rerollBg = this.makeBtn(scene, 610, 228, 290, 36, 0x1e293b, 0x4338ca, () => {
+      if (this.selectedSlot !== null) this.cb.onRerollElement(this.selectedSlot);
     });
-    this.sellText = scene.add.text(880, 228, '点选上方槽位可换位或卖出', { fontSize: '14px', color: '#cbd5e1' }).setOrigin(0.5);
+    this.rerollText = scene.add
+      .text(610, 228, `点选法宝可重洗五行 (${SHOP_PARAMS.rerollElementCost}珠)`, { fontSize: '14px', color: '#94a3b8' })
+      .setOrigin(0.5);
+    this.container.add([this.rerollBg, this.rerollText]);
+
+    this.sellBg = this.makeBtn(scene, 965, 228, 310, 36, 0x334155, 0x475569, () => {
+      if (this.selectedSlot !== null) {
+        const slot = this.selectedSlot;
+        this.selectedSlot = null;
+        this.cb.onSellSlot(slot);
+      }
+    });
+    this.sellText = scene.add.text(965, 228, '点选上方槽位可换位或卖出', { fontSize: '14px', color: '#cbd5e1' }).setOrigin(0.5);
     this.container.add([this.sellBg, this.sellText]);
 
     this.buildOffers(scene);
@@ -164,7 +191,7 @@ export class ShopOverlay {
         card.sub.setText('等待购买').setColor('#475569');
       } else {
         const def = ARTIFACT_BY_ID[item.defId];
-        const meta = ELEMENT_META[def.element];
+        const meta = ELEMENT_META[item.element];
         card.bg.setFillStyle(0x1e293b, 1).setStrokeStyle(selected ? 3.5 : 2, selected ? 0xfef08a : meta.hex, 1);
         card.title.setText(`${meta.label}·${def.name}`).setColor(meta.css);
         card.sub.setText(`${TIER_NAMES[item.tier]}阶·${FORM_LABEL[def.form]}`).setColor('#e2e8f0');
@@ -181,9 +208,16 @@ export class ShopOverlay {
 
     const selItem = this.selectedSlot !== null ? ctx.slots[this.selectedSlot] : null;
     if (selItem && this.selectedSlot !== null) {
+      const canReroll = ctx.orbs >= SHOP_PARAMS.rerollElementCost;
+      this.rerollBg.setFillStyle(0x312e81, 1);
+      this.rerollText
+        .setText(`重洗${this.selectedSlot + 1}号五行 (${SHOP_PARAMS.rerollElementCost} 灵珠)`)
+        .setColor(canReroll ? '#fde68a' : '#f87171');
       this.sellBg.setFillStyle(0x7f1d1d, 1);
       this.sellText.setText(`卖出 ${this.selectedSlot + 1} 号槽 (+${artifactSellValue(selItem.defId, selItem.tier)} 灵珠)`).setColor('#fecaca');
     } else {
+      this.rerollBg.setFillStyle(0x1e293b, 1);
+      this.rerollText.setText(`点选法宝可重洗五行 (${SHOP_PARAMS.rerollElementCost}珠)`).setColor('#94a3b8');
       this.sellBg.setFillStyle(0x1e293b, 1);
       this.sellText.setText('拖拽或点选两槽换位，点选法宝可卖出').setColor('#94a3b8');
     }
@@ -201,13 +235,13 @@ export class ShopOverlay {
         continue;
       }
       const def = ARTIFACT_BY_ID[offer.defId];
-      const meta = ELEMENT_META[def.element];
+      const meta = ELEMENT_META[offer.element];
       const mergeable = canDirectMerge(ctx.slots, offer.defId, offer.tier) >= 0;
       const affordable = ctx.orbs >= offer.price;
       view.bg.setFillStyle(0x1e293b, 1).setStrokeStyle(mergeable ? 2.5 : 1.8, mergeable ? 0xfbbf24 : meta.hex, 1);
       view.title.setText(`${meta.label}·${def.name} [${TIER_NAMES[offer.tier]}阶]`).setColor(meta.css);
       view.desc.setText(`${FORM_LABEL[def.form]} · ${def.desc}\n价格：${offer.price} 灵珠`).setColor(affordable ? '#e2e8f0' : '#f87171');
-      view.tag.setText(mergeable ? '可2合1升阶!' : '').setColor('#fbbf24');
+      view.tag.setText(mergeable ? '可跨五行2合1升阶!' : '').setColor('#fbbf24');
       view.lockBg.setVisible(true).setFillStyle(offer.locked ? 0xb45309 : 0x334155, 1);
       view.lockText.setVisible(true).setText(offer.locked ? '已锁' : '锁定');
     }
@@ -256,7 +290,7 @@ export class ShopOverlay {
         }
       });
 
-      const linkX = i < 4 ? (SLOT_X[i] + SLOT_X[i + 1]) / 2 : 420;
+      const linkX = i < 4 ? (SLOT_X[i] + SLOT_X[i + 1]) / 2 : 240;
       const linkY = i < 4 ? SLOT_Y : 228;
       const linkText = scene.add.text(linkX, linkY, '', { fontSize: '17px', fontStyle: 'bold' }).setOrigin(0.5);
       this.container.add(linkText);

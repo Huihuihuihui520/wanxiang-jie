@@ -28,13 +28,13 @@ describe('五行生克轮转', () => {
     expect(getElementRelation('water', 'water')).toBe('neutral');
   });
 
-  it('5槽首尾相连判定大周天闭环', () => {
+  it('5槽首尾相连判定大周天闭环（支持同名法宝携带不同随机五行构成相生链）', () => {
     const grandSlots: (SlotArtifact | null)[] = [
-      { defId: 'gengjin_needle', tier: 1 },
-      { defId: 'hanquan_orb', tier: 1 },
-      { defId: 'qingmu_thorn', tier: 1 },
-      { defId: 'chiyan_seal', tier: 1 },
-      { defId: 'houtu_stamp', tier: 1 },
+      { defId: 'qingfeng_needle', tier: 1, element: 'metal' },
+      { defId: 'qingfeng_needle', tier: 2, element: 'water' },
+      { defId: 'pokong_spear', tier: 1, element: 'wood' },
+      { defId: 'yunxing_stamp', tier: 1, element: 'fire' },
+      { defId: 'bagua_zone', tier: 1, element: 'earth' },
     ];
     expect(getSlotLinkRelations(grandSlots)).toEqual([
       'generate', 'generate', 'generate', 'generate', 'generate',
@@ -42,10 +42,10 @@ describe('五行生克轮转', () => {
     expect(isGrandCycle(grandSlots)).toBe(true);
 
     const nukeSlots: (SlotArtifact | null)[] = [
-      { defId: 'hanquan_orb', tier: 1 },
-      { defId: 'qingmu_thorn', tier: 1 },
-      { defId: 'chiyan_seal', tier: 1 },
-      { defId: 'canglan_wave', tier: 1 },
+      { defId: 'liuyun_orb', tier: 1, element: 'water' },
+      { defId: 'baoyu_needle', tier: 1, element: 'wood' },
+      { defId: 'jinglei_seal', tier: 1, element: 'fire' },
+      { defId: 'liedi_wave', tier: 1, element: 'water' },
       null,
     ];
     expect(isGrandCycle(nukeSlots)).toBe(false);
@@ -57,11 +57,11 @@ describe('五行生克轮转', () => {
   it('相生蓄势最高叠5层，且大周天每满圈叠加轮转加速', () => {
     const state = createCycleState();
     const grandSlots: (SlotArtifact | null)[] = [
-      { defId: 'gengjin_needle', tier: 1 },
-      { defId: 'hanquan_orb', tier: 1 },
-      { defId: 'qingmu_thorn', tier: 1 },
-      { defId: 'chiyan_seal', tier: 1 },
-      { defId: 'houtu_stamp', tier: 1 },
+      { defId: 'qingfeng_needle', tier: 1, element: 'metal' },
+      { defId: 'liuyun_orb', tier: 1, element: 'water' },
+      { defId: 'zhuihun_talisman', tier: 1, element: 'wood' },
+      { defId: 'lianhuan_shuttle', tier: 1, element: 'fire' },
+      { defId: 'zhenshan_shield', tier: 1, element: 'earth' },
     ];
 
     // 转两整圈
@@ -80,10 +80,10 @@ describe('五行生克轮转', () => {
   it('相克出招在首段命中时消耗灵压引爆；空挥不消耗灵压', () => {
     const state = createCycleState();
     const slots: (SlotArtifact | null)[] = [
-      { defId: 'hanquan_orb', tier: 1 },   // 水
-      { defId: 'qingmu_thorn', tier: 1 }, // 木（水生木 +1）
-      { defId: 'chiyan_seal', tier: 1 },  // 火（木生火 +1 -> 2层）
-      { defId: 'canglan_wave', tier: 1 }, // 水（水克火，触发armedAnnihilate）
+      { defId: 'liuyun_orb', tier: 1, element: 'water' },
+      { defId: 'qiankun_blade', tier: 1, element: 'wood' },
+      { defId: 'hushen_orbit', tier: 1, element: 'fire' },
+      { defId: 'liedi_wave', tier: 1, element: 'water' },
       null,
     ];
 
@@ -96,6 +96,7 @@ describe('五行生克轮转', () => {
 
     const r4 = stepCycle(state, slots, 600, 1); // 槽3 水（水克火）
     expect(r4.casts[0].relation).toBe('counter');
+    expect(r4.casts[0].element).toBe('water');
     expect(r4.casts[0].armedAnnihilate).toBe(true);
     expect(r4.casts[0].damageMul).toBeCloseTo(1 + 2 * CYCLE_PARAMS.pressureDamageBonus);
     // 空挥未命中前，灵压保留
@@ -112,7 +113,7 @@ describe('五行生克轮转', () => {
   it('空槽按缩短间隔走过，不会跳过成单件无限速射', () => {
     const state = createCycleState();
     const singleSlot: (SlotArtifact | null)[] = [
-      { defId: 'gengjin_needle', tier: 1 },
+      { defId: 'qingfeng_needle', tier: 1, element: 'metal' },
       null,
       null,
       null,

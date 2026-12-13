@@ -1,13 +1,15 @@
-// 波间坊市规则：刷新、锁定、购买、2合1自动升阶、拖拽重排、卖出与属性丹（纯函数）
+// 波间坊市规则：刷新、锁定、随机五行、跨属性2合1升阶、重洗五行、拖拽重排、卖出与属性丹（纯函数）
 
 import { ARTIFACT_BY_ID, ARTIFACTS, TIER_PRICE_MUL } from '../data/artifacts';
+import { ELEMENTS_ORDER } from '../data/elements';
 import { PILL_DEFS, SHOP_PARAMS } from '../data/shop';
-import type { ArtifactTier, PillKind, SlotArtifact } from '../data/types';
+import type { ArtifactTier, Element, PillKind, SlotArtifact } from '../data/types';
 import type { Rng } from './rng';
 
 export interface ShopOffer {
   defId: string;
   tier: ArtifactTier;
+  element: Element;
   price: number;
   locked: boolean;
   sold: boolean;
@@ -51,7 +53,11 @@ export function pillPrice(kind: PillKind, boughtCount: number): number {
   return def.basePrice + boughtCount * def.priceStep;
 }
 
-/** 查找是否存在同名同阶且未满阶的可直接合成槽位；没有返回 -1 */
+function rollElement(rng: Rng): Element {
+  return ELEMENTS_ORDER[Math.floor(rng() * ELEMENTS_ORDER.length)];
+}
+
+/** 查找是否存在同名同阶且未满阶的可直接合成槽位（忽略五行差异）；没有返回 -1 */
 export function canDirectMerge(
   slots: readonly (SlotArtifact | null)[],
   defId: string,
@@ -61,7 +67,7 @@ export function canDirectMerge(
   return slots.findIndex((s) => s !== null && s.defId === defId && s.tier === tier);
 }
 
-/** 扫描并合并槽内所有同名同阶法宝（防止多阶连续升级后残留可合项） */
+/** 扫描并合并槽内所有同名同阶法宝（保留靠前槽位的五行属性） */
 function cascadeMergeSlots(slots: (SlotArtifact | null)[]): void {
   let changed = true;
   while (changed) {
@@ -72,7 +78,7 @@ function cascadeMergeSlots(slots: (SlotArtifact | null)[]): void {
       for (let j = i + 1; j < slots.length; j++) {
         const b = slots[j];
         if (b && b.defId === a.defId && b.tier === a.tier) {
-          slots[i] = { defId: a.defId, tier: (a.tier + 1) as ArtifactTier };
+          slots[i] = { defId: a.defId, tier: (a.tier + 1) as ArtifactTier, element: a.element };
           slots[j] = null;
           changed = true;
           break;
@@ -83,14 +89,14 @@ function cascadeMergeSlots(slots: (SlotArtifact | null)[]): void {
   }
 }
 
-/** 生成新一轮 4 格商品（保留已锁定且未售出的商品） */
+/** 生成新一轮 4 格商品（每件随机分配五行，保留已锁定且未售出的商品） */
 export function rollShopOffers(
   existing: readonly ShopOffer[],
   rng: Rng,
   waveNumber: number,
 ): ShopOffer[] {
   const offers: ShopOffer[] = [];
-  const tier2Chance = waveNumber >= 4 ? 0.2 : 0;
+  const tier2Chance = waveNumber >= 7 ? 0.38 : waveNumber >= 4 ? 0.22 : 0;
   for (let i = 0; i < SHOP_PARAMS.offerCount; i++) {
     const prev = existing[i];
     if (prev && prev.locked && !prev.sold) {
@@ -102,6 +108,7 @@ export function rollShopOffers(
     offers.push({
       defId: def.id,
       tier,
+      element: rollElement(rng),
       price: artifactPrice(def.id, tier),
       locked: false,
       sold: false,
@@ -123,7 +130,7 @@ export function openWaveShop(shop: ShopState, rng: Rng, waveNumber: number): voi
   shop.offers = rollShopOffers(shop.offers, rng, waveNumber);
 }
 
-/** 购买商品：优先触发同名同阶 2 合 1（满槽也可买），否则放入首个空槽 */
+/** 购买商品：优先触发同名同阶跨属性 2 合 1（保留原槽五行），否则放入首个空槽 */
 export function buyOffer(ctx: RunShopContext, offerIndex: number): BuyResult {
   const offer = ctx.shop.offers[offerIndex];
   if (!offer || offer.sold || ctx.orbs < offer.price) {
@@ -132,12 +139,14 @@ export function buyOffer(ctx: RunShopContext, offerIndex: number): BuyResult {
 
   const mergeIdx = canDirectMerge(ctx.slots, offer.defId, offer.tier);
   if (mergeIdx >= 0) {
+    const existing = ctx.slots[mergeIdx]!;
     ctx.orbs -= offer.price;
     offer.sold = true;
     offer.locked = false;
     ctx.slots[mergeIdx] = {
-      defId: offer.defId,
-      tier: (offer.tier + 1) as ArtifactTier,
+      defId: existing.defId,
+      tier: (existing.tier + 1) as ArtifactTier,
+      element: existing.element,
     };
     cascadeMergeSlots(ctx.slots);
     return { ok: true, merged: true, slotIndex: mergeIdx };
@@ -151,8 +160,24 @@ export function buyOffer(ctx: RunShopContext, offerIndex: number): BuyResult {
   ctx.orbs -= offer.price;
   offer.sold = true;
   offer.locked = false;
-  ctx.slots[emptyIdx] = { defId: offer.defId, tier: offer.tier };
+  ctx.slots[emptyIdx] = { defId: offer.defId, tier: offer.tier, element: offer.element };
   return { ok: true, merged: false, slotIndex: emptyIdx };
+}
+
+/** 消耗少量灵珠将指定槽位法宝重洗为另一种不同五行属性 */
+export function rerollSlotElement(
+  ctx: RunShopContext,
+  slotIndex: number,
+  rng: Rng,
+): { ok: boolean; element: Element | null } {
+  if (slotIndex < 0 || slotIndex >= ctx.slots.length) return { ok: false, element: null };
+  const item = ctx.slots[slotIndex];
+  if (!item || ctx.orbs < SHOP_PARAMS.rerollElementCost) return { ok: false, element: null };
+  const candidates = ELEMENTS_ORDER.filter((el) => el !== item.element);
+  const next = candidates[Math.floor(rng() * candidates.length)];
+  ctx.orbs -= SHOP_PARAMS.rerollElementCost;
+  item.element = next;
+  return { ok: true, element: next };
 }
 
 /** 交换两个法宝槽位（支持拖拽到空槽或已有槽位） */

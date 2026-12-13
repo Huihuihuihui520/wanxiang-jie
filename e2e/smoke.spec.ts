@@ -20,8 +20,10 @@ test('第1波横屏大竞技场开局带2件法宝，静音按钮、键鼠与底
   expect(start.wave).toBe(1);
   expect(start.x).toBe(ARENA.centerX);
   expect(start.y).toBe(ARENA.centerY);
-  expect(start.slots[0]?.defId).toBe('gengjin_needle');
-  expect(start.slots[1]?.defId).toBe('hanquan_orb');
+  expect(start.slots[0]?.defId).toBe('qingfeng_needle');
+  expect(start.slots[0]?.element).toBe('metal');
+  expect(start.slots[1]?.defId).toBe('liuyun_orb');
+  expect(start.slots[1]?.element).toBe('water');
   expect(start.links[0]).toBe('generate');
 
   // 点击右上角静音按钮再恢复
@@ -73,6 +75,14 @@ test('波次结束后进入横屏坊市，可购买法宝、点选调换槽位�
   const afterSwap = await readState(page);
   expect(afterSwap.slots[0]).toEqual(beforeSwap.slots[2]);
   expect(afterSwap.slots[2]).toEqual(beforeSwap.slots[0]);
+
+  // 选中 2 号槽并点击「重洗五行」，验证五行改变且灵珠减少 4
+  const beforeReroll = await readState(page);
+  await clickLogic(page, 425, 162);
+  await clickLogic(page, 610, 228);
+  await expect.poll(async () => (await readState(page)).orbs).toBe(beforeReroll.orbs - 4);
+  const afterReroll = await readState(page);
+  expect(afterReroll.slots[1]?.element).not.toBe(beforeReroll.slots[1]?.element);
 
   await clickLogic(page, 220, 518); // 体魄丹
   await expect.poll(async () => (await readState(page)).pills.physique).toBe(1);

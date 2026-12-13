@@ -35,6 +35,7 @@ import {
   createShopState,
   openWaveShop,
   refreshShop,
+  rerollSlotElement,
   sellSlot,
   swapSlots,
   toggleLockOffer,
@@ -135,6 +136,10 @@ export class GameScene extends Phaser.Scene {
       onSwapSlots: (from, to) => {
         if (swapSlots(this.slots, from, to)) { this.audio.play('buy'); this.applyShop(this.shopContext()); }
       },
+      onRerollElement: (i) => {
+        const ctx = this.shopContext();
+        if (rerollSlotElement(ctx, i, this.rng).ok) { this.audio.play('merge'); this.applyShop(ctx); }
+      },
       onSellSlot: (i) => {
         const ctx = this.shopContext();
         if (sellSlot(ctx, i).ok) { this.audio.playOrb(); this.applyShop(ctx); }
@@ -214,7 +219,7 @@ export class GameScene extends Phaser.Scene {
       if (rev.isGrandCycle) this.grandCycles += 1;
     }
 
-    this.attacks.update(dtMs, dt, this.enemies, attackCb);
+    this.attacks.update(dtMs, dt, this.playerX, this.playerY, this.enemies, attackCb);
     const tick = this.enemies.update(dtMs, dt, this.playerX, this.playerY, PLAYER_BASE.radius);
 
     const gained = this.orbManager.update(dt, this.playerX, this.playerY, PLAYER_BASE.pickupRadius);

@@ -20,6 +20,8 @@ export const SHOP_PARAMS = {
   baseRefreshCost: 5,
   /** 同波内每次刷新递增花费 */
   refreshCostStep: 3,
+  /** 坊市重洗单个法宝五行属性花费（灵珠） */
+  rerollElementCost: 4,
   /** 卖出法宝返还比例 */
   sellRefundRatio: 0.6,
   /** 开局初始灵珠（搭配首波掉落稳买 1–2 件法宝） */

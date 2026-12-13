@@ -4,7 +4,6 @@ import Phaser from 'phaser';
 import { ARENA } from '../config/arena';
 import { DEPTH } from '../config/depth';
 import { LIMITS } from '../config/limits';
-import { ARTIFACT_BY_ID } from '../data/artifacts';
 import { ELEMENT_META } from '../data/elements';
 import { PLAYER_BASE } from '../data/shop';
 import type { SlotArtifact } from '../data/types';
@@ -101,7 +100,7 @@ export class PlayerView {
     const pts = orbitPositions(x, y, this.ringDots.length, RING_RADIUS, this.ringPhase);
     for (let i = 0; i < this.ringDots.length; i++) {
       const item = slots[i];
-      const color = item ? ELEMENT_META[ARTIFACT_BY_ID[item.defId].element].hex : 0x334155;
+      const color = item ? ELEMENT_META[item.element].hex : 0x334155;
       const isCursor = i === cursor;
       const dotScale = Math.max(0.7, stepSpring(this.dotSprings[i], dt));
       this.ringDots[i]

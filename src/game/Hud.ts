@@ -142,7 +142,7 @@ export class Hud {
         continue;
       }
       const def = ARTIFACT_BY_ID[item.defId];
-      const meta = ELEMENT_META[def.element];
+      const meta = ELEMENT_META[item.element];
       view.bg
         .setFillStyle(0x1b2436, 1)
         .setStrokeStyle(active ? 3 : 1.8, active ? 0xffffff : meta.hex, 1);

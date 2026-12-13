@@ -162,7 +162,7 @@ export class EnemyManager {
       return true;
     }
 
-    const kbScale = enemy.def.isElite ? 0.35 : 1;
+    const kbScale = enemy.def.knockbackResist ?? (enemy.def.isElite ? 0.35 : 1);
     if (knockbackImpulse > 0 && enemy.aiState === 'chase') {
       const v = computeKnockbackVelocity(enemy.x, enemy.y, fromX, fromY, knockbackImpulse * kbScale);
       enemy.kbVx += v.x;

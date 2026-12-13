@@ -1,4 +1,4 @@
-// 阶段 1.5 敌人生态与第 1~5 波次配表（匹配初始两槽输出曲线）
+// 阶段 1.6 敌人生态与第 1~10 波次配表（延长至金丹期试玩高阶合成与异形法宝）
 
 import type { EnemyDef, EnemyKind, WaveDef } from './types';
 
@@ -57,6 +57,18 @@ export const ENEMY_DEFS: Record<EnemyKind, EnemyDef> = {
     bulletRadius: 7,
     bulletDamage: 12,
   },
+  tank: {
+    kind: 'tank',
+    name: '玄甲龟妖',
+    hp: 150,
+    speed: 52,
+    radius: 22,
+    contactDamage: 18,
+    orbDrop: 4,
+    color: 0x0d9488,
+    isElite: false,
+    knockbackResist: 0.35,
+  },
 };
 
 export const MVP_WAVES: readonly WaveDef[] = [
@@ -109,6 +121,67 @@ export const MVP_WAVES: readonly WaveDef[] = [
       { kind: 'grunt', intervalMs: 1550, count: 3 },
       { kind: 'rusher', intervalMs: 2400, count: 1 },
       { kind: 'shooter', intervalMs: 3800, count: 1, startDelayMs: 3000 },
+    ],
+  },
+  {
+    wave: 6,
+    realmName: '筑基期',
+    durationMs: 45_000,
+    hpMultiplier: 2.1,
+    groups: [
+      { kind: 'grunt', intervalMs: 1400, count: 3 },
+      { kind: 'rusher', intervalMs: 2200, count: 2 },
+      { kind: 'shooter', intervalMs: 3200, count: 1, startDelayMs: 2000 },
+    ],
+  },
+  {
+    wave: 7,
+    realmName: '筑基期',
+    durationMs: 50_000,
+    hpMultiplier: 2.45,
+    groups: [
+      { kind: 'grunt', intervalMs: 1350, count: 3 },
+      { kind: 'rusher', intervalMs: 2000, count: 2 },
+      { kind: 'shooter', intervalMs: 2900, count: 1 },
+      { kind: 'tank', intervalMs: 6500, count: 1, startDelayMs: 4000 },
+    ],
+  },
+  {
+    wave: 8,
+    realmName: '筑基期',
+    durationMs: 50_000,
+    hpMultiplier: 2.85,
+    groups: [
+      { kind: 'grunt', intervalMs: 1250, count: 3 },
+      { kind: 'rusher', intervalMs: 1900, count: 2 },
+      { kind: 'shooter', intervalMs: 2600, count: 2, startDelayMs: 3000 },
+      { kind: 'tank', intervalMs: 5500, count: 1, startDelayMs: 2000 },
+      { kind: 'charger_elite', intervalMs: 18_000, count: 1, maxTotal: 2, startDelayMs: 8000 },
+    ],
+  },
+  {
+    wave: 9,
+    realmName: '金丹劫',
+    durationMs: 55_000,
+    hpMultiplier: 3.3,
+    groups: [
+      { kind: 'grunt', intervalMs: 1200, count: 3 },
+      { kind: 'rusher', intervalMs: 1800, count: 2 },
+      { kind: 'shooter', intervalMs: 2400, count: 2, startDelayMs: 2000 },
+      { kind: 'charger_elite', intervalMs: 14_000, count: 2, maxTotal: 4, startDelayMs: 4000 },
+    ],
+  },
+  {
+    wave: 10,
+    realmName: '金丹期',
+    durationMs: 55_000,
+    hpMultiplier: 3.8,
+    groups: [
+      { kind: 'grunt', intervalMs: 1150, count: 4 },
+      { kind: 'rusher', intervalMs: 1700, count: 2 },
+      { kind: 'shooter', intervalMs: 2200, count: 2, startDelayMs: 2000 },
+      { kind: 'tank', intervalMs: 4500, count: 2, startDelayMs: 2000 },
+      { kind: 'charger_elite', intervalMs: 14_000, count: 1, maxTotal: 3, startDelayMs: 6000 },
     ],
   },
 ];
