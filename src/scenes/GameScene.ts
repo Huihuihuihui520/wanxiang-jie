@@ -1,35 +1,103 @@
 import Phaser from 'phaser';
 import { ARENA } from '../config/arena';
-import { GAME_HEIGHT, GAME_WIDTH } from '../config/display';
+import { GAME_HEIGHT } from '../config/display';
 import { LIMITS } from '../config/limits';
+import { createStartingSlots } from '../data/artifacts';
+import { PLAYER_BASE, SHOP_PARAMS } from '../data/shop';
+import type { ElementRelation, GamePhase, PillKind, SlotArtifact } from '../data/types';
+import { MVP_WAVES } from '../data/waves';
+import { AttackManager, type AttackCallbacks } from '../game/AttackManager';
+import { AudioFx } from '../game/AudioFx';
+import { EnemyManager } from '../game/EnemyManager';
 import { FloatingJoystick } from '../game/FloatingJoystick';
+import { Hud } from '../game/Hud';
+import { OrbManager } from '../game/OrbManager';
 import { PlayerInput } from '../game/PlayerInput';
+import { PlayerView } from '../game/PlayerView';
+import { ResultOverlay } from '../game/ResultOverlay';
+import { ShopOverlay } from '../game/ShopOverlay';
 import { clampToArena } from '../systems/arena';
-import { orbitPositions } from '../systems/geometry';
+import {
+  consumeAnnihilation,
+  createCycleState,
+  getSlotLinkRelations,
+  isGrandCycle,
+  resetWaveCycle,
+  stepCycle,
+  type CycleState,
+} from '../systems/cycle';
+import { createRng, type Rng } from '../systems/rng';
+import {
+  buyOffer,
+  buyPill,
+  createShopState,
+  openWaveShop,
+  refreshShop,
+  sellSlot,
+  swapSlots,
+  toggleLockOffer,
+  type RunShopContext,
+  type ShopOffer,
+  type ShopState,
+} from '../systems/shop';
+import { computePlayerStats, createPillCounts } from '../systems/stats';
+import { createWaveState, isWaveFinished, remainingWaveSeconds, stepWaveSpawns, type WaveState } from '../systems/wave';
 
-const PLAYER_RADIUS = 18;
-const PLAYER_SPEED = 240;
-const RING_RADIUS = 36;
-const RING_SPEED_RAD = 1.6;
 const MAX_DELTA_MS = 50;
-
-/** 五行节点颜色：金、水、木、火、土 */
-const ELEMENT_COLORS = [0xf5d061, 0x4ea8de, 0x52b788, 0xef5b5b, 0xc98a4b] as const;
 
 export interface DebugState {
   scene: 'GameScene';
+  phase: GamePhase;
+  wave: number;
   x: number;
   y: number;
+  hp: number;
+  maxHp: number;
+  orbs: number;
+  pressure: number;
+  cursor: number;
+  slots: (SlotArtifact | null)[];
+  links: (ElementRelation | null)[];
+  grandCycle: boolean;
+  kills: number;
+  annihilations: number;
+  grandCycles: number;
+  enemies: number;
+  pills: Record<PillKind, number>;
+  shopOffers: ShopOffer[];
   arena: typeof ARENA;
 }
 
-// 阶段 0 单屏封闭竞技场底座：展示 HUD、四壁道域边界、主角与脚下 5 点五行圆环
+// 阶段 1 主场景：单屏竞技场战斗、五行 5 槽周天轮转、灵珠拾取、波间坊市与前 5 波试炼
 export class GameScene extends Phaser.Scene {
+  private rng!: Rng;
+  private phase: GamePhase = 'combat';
+  private waveIndex = 0;
   private playerX: number = ARENA.centerX;
   private playerY: number = ARENA.centerY;
-  private ringPhase = -Math.PI / 2;
-  private playerMarker!: Phaser.GameObjects.Arc;
-  private ringDots: Phaser.GameObjects.Arc[] = [];
+  private hp: number = PLAYER_BASE.maxHp;
+  private maxHp: number = PLAYER_BASE.maxHp;
+  private orbs: number = SHOP_PARAMS.startingOrbs;
+  private invulnMs = 0;
+  private kills = 0;
+  private annihilations = 0;
+  private grandCycles = 0;
+  private totalOrbsEarned: number = SHOP_PARAMS.startingOrbs;
+
+  private slots: (SlotArtifact | null)[] = [];
+  private pills: Record<PillKind, number> = createPillCounts();
+  private cycle!: CycleState;
+  private waveState!: WaveState;
+  private shop!: ShopState;
+
+  private playerView!: PlayerView;
+  private hud!: Hud;
+  private audio!: AudioFx;
+  private orbManager!: OrbManager;
+  private enemies!: EnemyManager;
+  private attacks!: AttackManager;
+  private shopOverlay!: ShopOverlay;
+  private resultOverlay!: ResultOverlay;
   private joystick!: FloatingJoystick;
   private controls!: PlayerInput;
 
@@ -37,107 +105,266 @@ export class GameScene extends Phaser.Scene {
     super('GameScene');
   }
 
-  create(): void {
+  init(): void {
+    this.rng = createRng(20261213);
+    this.phase = 'combat';
+    this.waveIndex = 0;
     this.playerX = ARENA.centerX;
     this.playerY = ARENA.centerY;
-    this.ringPhase = -Math.PI / 2;
+    this.pills = createPillCounts();
+    const stats = computePlayerStats(this.pills);
+    this.maxHp = stats.maxHp;
+    this.hp = stats.maxHp;
+    this.orbs = SHOP_PARAMS.startingOrbs;
+    this.invulnMs = 0;
+    this.kills = 0;
+    this.annihilations = 0;
+    this.grandCycles = 0;
+    this.totalOrbsEarned = SHOP_PARAMS.startingOrbs;
+    this.slots = createStartingSlots();
+    this.cycle = createCycleState();
+    this.waveState = createWaveState(MVP_WAVES[0]);
+    this.shop = createShopState(this.rng, 1);
+  }
 
-    this.drawArena();
-    this.drawHud();
-    this.createPlayer();
+  create(): void {
+    this.playerView = new PlayerView(this);
+    this.hud = new Hud(this);
+    this.audio = new AudioFx();
+    this.orbManager = new OrbManager(this);
+    this.enemies = new EnemyManager(this);
+    this.attacks = new AttackManager(this);
 
+    this.shopOverlay = new ShopOverlay(this, {
+      onBuyOffer: (i) => {
+        const ctx = this.shopContext();
+        const res = buyOffer(ctx, i);
+        if (res.ok) { this.audio.play(res.merged ? 'merge' : 'buy'); this.applyShop(ctx); }
+      },
+      onToggleLock: (i) => {
+        if (toggleLockOffer(this.shop, i)) this.shopOverlay.refresh(this.shopContext(), this.waveIndex + 1);
+      },
+      onRefresh: () => {
+        const ctx = this.shopContext();
+        if (refreshShop(ctx, this.rng, this.waveIndex + 2)) { this.audio.play('buy'); this.applyShop(ctx); }
+      },
+      onSwapSlots: (from, to) => {
+        if (swapSlots(this.slots, from, to)) { this.audio.play('buy'); this.applyShop(this.shopContext()); }
+      },
+      onSellSlot: (i) => {
+        const ctx = this.shopContext();
+        if (sellSlot(ctx, i).ok) { this.audio.play('orb'); this.applyShop(ctx); }
+      },
+      onBuyPill: (kind) => {
+        const ctx = this.shopContext();
+        if (buyPill(ctx, kind)) { this.audio.play('buy'); this.applyShop(ctx); }
+      },
+      onNextWave: () => this.startNextWave(),
+    });
+
+    this.resultOverlay = new ResultOverlay(this, () => this.scene.restart());
     this.joystick = new FloatingJoystick(this, GAME_HEIGHT);
     this.controls = new PlayerInput(this, this.joystick);
+    this.joystick.setEnabled(true);
+
+    this.events.once('shutdown', () => {
+      this.audio.destroy();
+      this.enemies.clearAll();
+      this.attacks.clearAll();
+      this.orbManager.clear();
+    });
+
+    this.syncVisualsAndHud(0);
   }
 
   update(_time: number, delta: number): void {
-    const dt = Math.min(delta, MAX_DELTA_MS) / 1000;
+    if (this.phase !== 'combat') return;
+    const dtMs = Math.min(delta, MAX_DELTA_MS);
+    const dt = dtMs / 1000;
+    const stats = computePlayerStats(this.pills);
+    if (this.invulnMs > 0) this.invulnMs = Math.max(0, this.invulnMs - dtMs);
+
     const move = this.controls.vector;
     if (move.x !== 0 || move.y !== 0) {
       const next = clampToArena(
-        this.playerX + move.x * PLAYER_SPEED * dt,
-        this.playerY + move.y * PLAYER_SPEED * dt,
-        PLAYER_RADIUS,
+        this.playerX + move.x * stats.moveSpeed * dt,
+        this.playerY + move.y * stats.moveSpeed * dt,
+        PLAYER_BASE.radius,
         ARENA,
       );
       this.playerX = next.x;
       this.playerY = next.y;
-      this.playerMarker.setPosition(this.playerX, this.playerY);
     }
 
-    this.ringPhase += RING_SPEED_RAD * dt;
-    this.syncRingDots();
+    const waveDef = MVP_WAVES[this.waveIndex];
+    for (const kind of stepWaveSpawns(this.waveState, waveDef, dtMs, this.enemies.count, LIMITS.maxEnemies)) {
+      this.enemies.spawn(kind, waveDef.hpMultiplier, this.rng);
+    }
+
+    const attackCb: AttackCallbacks = {
+      onHit: () => this.audio.play('hit'),
+      onKill: (kx, ky, orbVal) => { this.kills += 1; this.orbManager.spawn(kx, ky, orbVal); },
+      onAnnihilate: (ax, ay) => this.triggerAnnihilation(ax, ay, stats.damageMul),
+    };
+
+    const cycleRes = stepCycle(this.cycle, this.slots, dtMs, stats.rotationSpeedMul);
+    for (const cast of cycleRes.casts) {
+      this.audio.play('cast');
+      this.attacks.executeCast(cast, this.playerX, this.playerY, stats.damageMul, this.enemies, attackCb);
+    }
+    for (const rev of cycleRes.revolutions) {
+      if (rev.isGrandCycle) this.grandCycles += 1;
+    }
+
+    this.attacks.update(dt, this.enemies, attackCb);
+    const tick = this.enemies.update(dtMs, dt, this.playerX, this.playerY, PLAYER_BASE.radius);
+
+    const gained = this.orbManager.update(dt, this.playerX, this.playerY, PLAYER_BASE.pickupRadius);
+    if (gained > 0) {
+      this.orbs += gained;
+      this.totalOrbsEarned += gained;
+      this.audio.play('orb');
+    }
+
+    const incoming = tick.bulletDamage + (this.invulnMs <= 0 ? tick.contactDamage : 0);
+    if (incoming > 0) {
+      this.hp = Math.max(0, this.hp - incoming);
+      if (tick.contactDamage > 0 && this.invulnMs <= 0) this.invulnMs = PLAYER_BASE.contactInvulnMs;
+      this.audio.play('hurt');
+      if (this.hp <= 0) { this.enterResult(false); return; }
+    }
+
+    this.syncVisualsAndHud(dt);
+    if (isWaveFinished(this.waveState)) this.completeCurrentWave();
   }
 
   debugState(): DebugState {
     return {
       scene: 'GameScene',
+      phase: this.phase,
+      wave: this.waveIndex + 1,
       x: this.playerX,
       y: this.playerY,
+      hp: this.hp,
+      maxHp: this.maxHp,
+      orbs: this.orbs,
+      pressure: this.cycle.pressure,
+      cursor: this.cycle.cursor,
+      slots: this.slots.map((s) => (s ? { ...s } : null)),
+      links: getSlotLinkRelations(this.slots),
+      grandCycle: isGrandCycle(this.slots),
+      kills: this.kills,
+      annihilations: this.annihilations,
+      grandCycles: this.grandCycles,
+      enemies: this.enemies.count,
+      pills: { ...this.pills },
+      shopOffers: this.shop.offers.map((o) => ({ ...o })),
       arena: ARENA,
     };
   }
 
-  private drawArena(): void {
-    const g = this.add.graphics();
-    // 竞技场底色与网格
-    g.fillStyle(0x131926, 1);
-    g.fillRect(ARENA.left, ARENA.top, ARENA.width, ARENA.height);
-    g.lineStyle(1, 0x1f293d, 0.75);
-    for (let x = ARENA.left + 60; x < ARENA.right; x += 60) {
-      g.lineBetween(x, ARENA.top, x, ARENA.bottom);
-    }
-    for (let y = ARENA.top + 60; y < ARENA.bottom; y += 60) {
-      g.lineBetween(ARENA.left, y, ARENA.right, y);
-    }
-    // 封闭矩形四壁边界
-    g.lineStyle(4, 0x56cfe1, 0.9);
-    g.strokeRect(ARENA.left, ARENA.top, ARENA.width, ARENA.height);
+  debugFinishWave(): void {
+    if (this.phase === 'combat') this.completeCurrentWave();
   }
 
-  private drawHud(): void {
-    this.add
-      .text(GAME_WIDTH / 2, 46, '万象界 · 五行周天', {
-        fontSize: '30px',
-        color: '#f1f5f9',
-        fontStyle: 'bold',
-      })
-      .setOrigin(0.5);
-
-    this.add
-      .text(GAME_WIDTH / 2, 96, '第 1/20 波 · 阶段 0 竞技场底座', {
-        fontSize: '20px',
-        color: '#94a3b8',
-      })
-      .setOrigin(0.5);
-
-    this.add
-      .text(GAME_WIDTH / 2, 1130, '电脑：WASD / 方向键移动　｜　触屏：下方区域拖动摇杆', {
-        fontSize: '20px',
-        color: '#94a3b8',
-      })
-      .setOrigin(0.5);
+  debugKillPlayer(): void {
+    if (this.phase === 'combat') { this.hp = 0; this.enterResult(false); }
   }
 
-  private createPlayer(): void {
-    this.playerMarker = this.add
-      .circle(this.playerX, this.playerY, PLAYER_RADIUS, 0xe2e8f0, 1)
-      .setStrokeStyle(3, 0x38bdf8, 1);
-
-    this.ringDots = [];
-    for (let i = 0; i < LIMITS.maxCycleSlots; i++) {
-      const dot = this.add
-        .circle(this.playerX, this.playerY, 6, ELEMENT_COLORS[i], 1)
-        .setStrokeStyle(1.5, 0x0b0d14, 1);
-      this.ringDots.push(dot);
-    }
-    this.syncRingDots();
+  debugGrantOrbs(amount: number): void {
+    this.orbs += amount;
+    this.totalOrbsEarned += Math.max(0, amount);
+    if (this.phase === 'shop') this.shopOverlay.refresh(this.shopContext(), this.waveIndex + 1);
+    this.syncVisualsAndHud(0);
   }
 
-  private syncRingDots(): void {
-    const pts = orbitPositions(this.playerX, this.playerY, this.ringDots.length, RING_RADIUS, this.ringPhase);
-    for (let i = 0; i < this.ringDots.length; i++) {
-      this.ringDots[i].setPosition(pts[i].x, pts[i].y);
+  private triggerAnnihilation(ax: number, ay: number, playerDamageMul: number): void {
+    const res = consumeAnnihilation(this.cycle, playerDamageMul);
+    if (!res) return;
+    this.annihilations += 1;
+    this.audio.play('annihilate');
+    this.attacks.playAnnihilationVfx(ax, ay, res.radius);
+    for (const enemy of this.enemies.queryCircle(ax, ay, res.radius)) {
+      this.enemies.damage(enemy, res.damage, ax, ay, res.knockback, (kx, ky, orbVal) => {
+        this.kills += 1;
+        this.orbManager.spawn(kx, ky, orbVal);
+      });
     }
+  }
+
+  private completeCurrentWave(): void {
+    const leftover = this.orbManager.collectAllOnWaveEnd();
+    this.orbs += leftover;
+    this.totalOrbsEarned += leftover;
+    this.enemies.clearAll();
+    this.attacks.clearAll();
+    this.audio.play('waveClear');
+
+    if (this.waveIndex >= MVP_WAVES.length - 1) { this.enterResult(true); return; }
+    this.phase = 'shop';
+    this.joystick.setEnabled(false);
+    openWaveShop(this.shop, this.rng, this.waveIndex + 2);
+    this.shopOverlay.show(this.shopContext(), this.waveIndex + 1);
+    this.syncVisualsAndHud(0);
+  }
+
+  private startNextWave(): void {
+    if (this.phase !== 'shop') return;
+    this.shopOverlay.hide();
+    this.waveIndex += 1;
+    this.waveState = createWaveState(MVP_WAVES[this.waveIndex]);
+    resetWaveCycle(this.cycle);
+    this.playerX = ARENA.centerX;
+    this.playerY = ARENA.centerY;
+    this.phase = 'combat';
+    this.joystick.setEnabled(true);
+    this.syncVisualsAndHud(0);
+  }
+
+  private enterResult(victory: boolean): void {
+    this.phase = victory ? 'victory' : 'defeat';
+    this.joystick.setEnabled(false);
+    this.enemies.clearAll();
+    this.attacks.clearAll();
+    this.orbManager.clear();
+    this.shopOverlay.hide();
+    this.resultOverlay.show(victory, {
+      wavesCleared: victory ? MVP_WAVES.length : this.waveIndex,
+      kills: this.kills,
+      annihilations: this.annihilations,
+      grandCycles: this.grandCycles,
+      totalOrbsEarned: this.totalOrbsEarned,
+    });
+    this.syncVisualsAndHud(0);
+  }
+
+  private shopContext(): RunShopContext {
+    return { slots: this.slots, orbs: this.orbs, hp: this.hp, maxHp: this.maxHp, pills: this.pills, shop: this.shop };
+  }
+
+  private applyShop(ctx: RunShopContext): void {
+    this.orbs = ctx.orbs;
+    this.hp = ctx.hp;
+    this.maxHp = computePlayerStats(this.pills).maxHp;
+    this.shopOverlay.refresh(this.shopContext(), this.waveIndex + 1);
+    this.syncVisualsAndHud(0);
+  }
+
+  private syncVisualsAndHud(dt: number): void {
+    this.playerView.sync(this.playerX, this.playerY, this.cycle.pressure, this.cycle.cursor, this.invulnMs, this.slots, dt);
+    const waveDef = MVP_WAVES[this.waveIndex];
+    this.hud.update({
+      wave: this.waveIndex + 1,
+      totalWaves: MVP_WAVES.length,
+      realmName: waveDef.realmName,
+      remainingSec: remainingWaveSeconds(this.waveState),
+      hp: this.hp,
+      maxHp: this.maxHp,
+      orbs: this.orbs,
+      pressure: this.cycle.pressure,
+      grandCycle: isGrandCycle(this.slots),
+      cursor: this.cycle.cursor,
+      slots: this.slots,
+    });
   }
 }

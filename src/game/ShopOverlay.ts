@@ -1,0 +1,340 @@
+// 波间坊市界面：5 槽拖拽/点选调序、生克连线、卖出、4 格刷新锁定与属性丹
+
+import Phaser from 'phaser';
+import { GAME_HEIGHT, GAME_WIDTH } from '../config/display';
+import { DEPTH } from '../config/depth';
+import { ARTIFACT_BY_ID, TIER_NAMES } from '../data/artifacts';
+import { ELEMENT_META } from '../data/elements';
+import { PILL_DEFS } from '../data/shop';
+import type { ElementRelation, PillKind } from '../data/types';
+import { getSlotLinkRelations, isGrandCycle } from '../systems/cycle';
+import {
+  artifactSellValue,
+  canDirectMerge,
+  pillPrice,
+  refreshCost,
+  type RunShopContext,
+} from '../systems/shop';
+
+export interface ShopCallbacks {
+  readonly onBuyOffer: (index: number) => void;
+  readonly onToggleLock: (index: number) => void;
+  readonly onRefresh: () => void;
+  readonly onSwapSlots: (from: number, to: number) => void;
+  readonly onSellSlot: (index: number) => void;
+  readonly onBuyPill: (kind: PillKind) => void;
+  readonly onNextWave: () => void;
+}
+
+interface SlotCardView {
+  readonly x: number;
+  readonly y: number;
+  readonly bg: Phaser.GameObjects.Rectangle;
+  readonly title: Phaser.GameObjects.Text;
+  readonly sub: Phaser.GameObjects.Text;
+}
+
+interface OfferCardView {
+  readonly bg: Phaser.GameObjects.Rectangle;
+  readonly title: Phaser.GameObjects.Text;
+  readonly desc: Phaser.GameObjects.Text;
+  readonly tag: Phaser.GameObjects.Text;
+  readonly lockBg: Phaser.GameObjects.Rectangle;
+  readonly lockText: Phaser.GameObjects.Text;
+}
+
+interface PillCardView {
+  readonly kind: PillKind;
+  readonly bg: Phaser.GameObjects.Rectangle;
+  readonly title: Phaser.GameObjects.Text;
+  readonly desc: Phaser.GameObjects.Text;
+}
+
+const SLOT_X = [96, 228, 360, 492, 624] as const;
+const SLOT_Y = 265;
+const FORM_LABEL = { melee: '近身', projectile: '投射', area: '范围' } as const;
+const REL_TEXT: Record<ElementRelation, { label: string; color: string }> = {
+  generate: { label: '生', color: '#34d399' },
+  counter: { label: '克', color: '#f87171' },
+  neutral: { label: '平', color: '#94a3b8' },
+};
+
+export class ShopOverlay {
+  private readonly container: Phaser.GameObjects.Container;
+  private readonly titleText: Phaser.GameObjects.Text;
+  private readonly orbsText: Phaser.GameObjects.Text;
+  private readonly statusText: Phaser.GameObjects.Text;
+  private readonly slotCards: SlotCardView[] = [];
+  private readonly linkTexts: Phaser.GameObjects.Text[] = [];
+  private readonly sellBg: Phaser.GameObjects.Rectangle;
+  private readonly sellText: Phaser.GameObjects.Text;
+  private readonly offerCards: OfferCardView[] = [];
+  private readonly refreshBg: Phaser.GameObjects.Rectangle;
+  private readonly refreshText: Phaser.GameObjects.Text;
+  private readonly pillCards: PillCardView[] = [];
+  private readonly nextBtnBg: Phaser.GameObjects.Rectangle;
+  private readonly nextBtnText: Phaser.GameObjects.Text;
+  private readonly dragGhost: Phaser.GameObjects.Text;
+  private selectedSlot: number | null = null;
+  private completedWave = 1;
+  private latestCtx: RunShopContext | null = null;
+
+  constructor(scene: Phaser.Scene, private readonly cb: ShopCallbacks) {
+    this.container = scene.add
+      .container(0, 0)
+      .setDepth(DEPTH.overlay)
+      .setVisible(false)
+      .setName('shop-overlay');
+
+    const backdrop = scene.add
+      .rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x05070c, 0.88)
+      .setInteractive();
+    const panel = scene.add
+      .rectangle(GAME_WIDTH / 2, 600, 680, 960, 0x111827, 1)
+      .setStrokeStyle(2, 0x334155, 1);
+
+    this.titleText = scene.add.text(46, 152, '', { fontSize: '25px', color: '#f8fafc', fontStyle: 'bold' });
+    this.orbsText = scene.add
+      .text(GAME_WIDTH - 46, 152, '', { fontSize: '24px', color: '#fbbf24', fontStyle: 'bold' })
+      .setOrigin(1, 0);
+    this.statusText = scene.add
+      .text(GAME_WIDTH / 2, 192, '', { fontSize: '16px', color: '#94a3b8' })
+      .setOrigin(0.5);
+
+    this.container.add([backdrop, panel, this.titleText, this.orbsText, this.statusText]);
+    this.buildSlots(scene);
+    this.sellBg = this.makeBtn(scene, 360, 384, 240, 38, 0x334155, 0x475569, () => {
+      if (this.selectedSlot !== null) this.cb.onSellSlot(this.selectedSlot);
+    });
+    this.sellText = scene.add.text(360, 384, '点选上方槽位可换位或卖出', { fontSize: '15px', color: '#cbd5e1' }).setOrigin(0.5);
+    this.container.add([this.sellBg, this.sellText]);
+
+    this.buildOffers(scene);
+    this.refreshBg = this.makeBtn(scene, 360, 742, 260, 44, 0x1e3a5f, 0x2563eb, () => this.cb.onRefresh());
+    this.refreshText = scene.add.text(360, 742, '', { fontSize: '18px', color: '#e2e8f0', fontStyle: 'bold' }).setOrigin(0.5);
+    this.container.add([this.refreshBg, this.refreshText]);
+
+    this.buildPills(scene);
+    this.nextBtnBg = this.makeBtn(scene, 360, 995, 320, 62, 0x059669, 0x10b981, () => this.cb.onNextWave());
+    this.nextBtnText = scene.add.text(360, 995, '', { fontSize: '24px', color: '#ffffff', fontStyle: 'bold' }).setOrigin(0.5);
+    this.container.add([this.nextBtnBg, this.nextBtnText]);
+
+    this.dragGhost = scene.add
+      .text(0, 0, '', { fontSize: '16px', color: '#fef08a', backgroundColor: '#1e293b', padding: { x: 8, y: 4 } })
+      .setOrigin(0.5)
+      .setVisible(false);
+    this.container.add(this.dragGhost);
+  }
+
+  show(ctx: RunShopContext, completedWave: number): void {
+    this.selectedSlot = null;
+    this.container.setVisible(true);
+    this.refresh(ctx, completedWave);
+  }
+
+  hide(): void {
+    this.selectedSlot = null;
+    this.dragGhost.setVisible(false);
+    this.container.setVisible(false);
+  }
+
+  refresh(ctx: RunShopContext, completedWave: number): void {
+    this.latestCtx = ctx;
+    this.completedWave = completedWave;
+    this.titleText.setText(`坊市整备 · 第 ${completedWave} 波结束`);
+    this.orbsText.setText(`灵珠 ${ctx.orbs}`);
+    const grand = isGrandCycle(ctx.slots);
+    this.statusText
+      .setText(grand ? '★ 大周天闭环已成：满 5 层灵压常驻且每圈加速！' : '拖拽或依次点击两槽调序（金→水→木→火→土→金）')
+      .setColor(grand ? '#f5d061' : '#94a3b8');
+
+    const links = getSlotLinkRelations(ctx.slots);
+    for (let i = 0; i < 5; i++) {
+      const card = this.slotCards[i];
+      const item = ctx.slots[i];
+      const selected = this.selectedSlot === i;
+      if (!item) {
+        card.bg.setFillStyle(0x161e2e, 1).setStrokeStyle(selected ? 3 : 1.5, selected ? 0xfef08a : 0x334155, 1);
+        card.title.setText(`${i + 1}. 空槽`).setColor('#64748b');
+        card.sub.setText('等待购买').setColor('#475569');
+      } else {
+        const def = ARTIFACT_BY_ID[item.defId];
+        const meta = ELEMENT_META[def.element];
+        card.bg.setFillStyle(0x1e293b, 1).setStrokeStyle(selected ? 3.5 : 2, selected ? 0xfef08a : meta.hex, 1);
+        card.title.setText(`${meta.label}·${def.name}`).setColor(meta.css);
+        card.sub.setText(`${TIER_NAMES[item.tier]}阶·${FORM_LABEL[def.form]}`).setColor('#e2e8f0');
+      }
+
+      const rel = links[i];
+      const prefix = i === 4 ? '5→1 ' : '';
+      if (!rel) {
+        this.linkTexts[i].setText(prefix ? '5→1 —' : '—').setColor('#475569');
+      } else {
+        this.linkTexts[i].setText(`${prefix}${REL_TEXT[rel].label}`).setColor(REL_TEXT[rel].color);
+      }
+    }
+
+    const selItem = this.selectedSlot !== null ? ctx.slots[this.selectedSlot] : null;
+    if (selItem && this.selectedSlot !== null) {
+      this.sellBg.setFillStyle(0x7f1d1d, 1);
+      this.sellText.setText(`卖出 ${this.selectedSlot + 1} 号槽 (+${artifactSellValue(selItem.defId, selItem.tier)} 灵珠)`).setColor('#fecaca');
+    } else {
+      this.sellBg.setFillStyle(0x1e293b, 1);
+      this.sellText.setText('拖拽或点选两个槽位换位，点选法宝可卖出').setColor('#94a3b8');
+    }
+
+    for (let i = 0; i < 4; i++) {
+      const view = this.offerCards[i];
+      const offer = ctx.shop.offers[i];
+      if (!offer || offer.sold) {
+        view.bg.setFillStyle(0x0f172a, 0.7).setStrokeStyle(1.5, 0x1e293b, 1);
+        view.title.setText('已售罄').setColor('#475569');
+        view.desc.setText('');
+        view.tag.setText('');
+        view.lockBg.setVisible(false);
+        view.lockText.setVisible(false);
+        continue;
+      }
+      const def = ARTIFACT_BY_ID[offer.defId];
+      const meta = ELEMENT_META[def.element];
+      const mergeable = canDirectMerge(ctx.slots, offer.defId, offer.tier) >= 0;
+      const affordable = ctx.orbs >= offer.price;
+      view.bg.setFillStyle(0x1e293b, 1).setStrokeStyle(mergeable ? 2.5 : 1.8, mergeable ? 0xfbbf24 : meta.hex, 1);
+      view.title.setText(`${meta.label}·${def.name} [${TIER_NAMES[offer.tier]}阶]`).setColor(meta.css);
+      view.desc.setText(`${FORM_LABEL[def.form]} · ${def.desc}\n价格：${offer.price} 灵珠`).setColor(affordable ? '#e2e8f0' : '#f87171');
+      view.tag.setText(mergeable ? '可2合1升阶!' : '').setColor('#fbbf24');
+      view.lockBg.setVisible(true).setFillStyle(offer.locked ? 0xb45309 : 0x334155, 1);
+      view.lockText.setVisible(true).setText(offer.locked ? '已锁' : '锁定');
+    }
+
+    const rCost = refreshCost(ctx.shop.refreshCount);
+    this.refreshText.setText(`刷新商店 (${rCost} 灵珠)`).setColor(ctx.orbs >= rCost ? '#e2e8f0' : '#f87171');
+
+    for (const pill of this.pillCards) {
+      const def = PILL_DEFS[pill.kind];
+      const price = pillPrice(pill.kind, ctx.pills[pill.kind]);
+      pill.title.setText(`${def.name} (${price}珠)`);
+      pill.desc.setText(`${def.desc}\n已服 ${ctx.pills[pill.kind]} 颗`).setColor(ctx.orbs >= price ? '#cbd5e1' : '#f87171');
+    }
+
+    this.nextBtnText.setText(`开始第 ${completedWave + 1} 波`);
+  }
+
+  private buildSlots(scene: Phaser.Scene): void {
+    for (let i = 0; i < 5; i++) {
+      const x = SLOT_X[i];
+      const bg = scene.add
+        .rectangle(x, SLOT_Y, 108, 106, 0x1e293b, 1)
+        .setStrokeStyle(2, 0x475569, 1)
+        .setInteractive({ useHandCursor: true });
+      scene.input.setDraggable(bg);
+      const title = scene.add.text(x, SLOT_Y - 18, '', { fontSize: '15px', fontStyle: 'bold', align: 'center' }).setOrigin(0.5);
+      const sub = scene.add.text(x, SLOT_Y + 20, '', { fontSize: '13px', align: 'center' }).setOrigin(0.5);
+      this.container.add([bg, title, sub]);
+      this.slotCards.push({ x, y: SLOT_Y, bg, title, sub });
+
+      bg.on('pointerdown', () => this.onSlotClick(i));
+      bg.on('dragstart', () => {
+        const item = this.latestCtx?.slots[i];
+        if (!item) return;
+        this.dragGhost.setText(ARTIFACT_BY_ID[item.defId].name).setPosition(x, SLOT_Y).setVisible(true);
+      });
+      bg.on('drag', (_p: Phaser.Input.Pointer, dragX: number, dragY: number) => {
+        if (this.dragGhost.visible) this.dragGhost.setPosition(dragX, dragY);
+      });
+      bg.on('dragend', (pointer: Phaser.Input.Pointer) => {
+        this.dragGhost.setVisible(false);
+        const target = this.findDropSlot(pointer.x, pointer.y);
+        if (target >= 0 && target !== i) {
+          this.selectedSlot = null;
+          this.cb.onSwapSlots(i, target);
+        }
+      });
+
+      const linkX = i < 4 ? (SLOT_X[i] + SLOT_X[i + 1]) / 2 : 360;
+      const linkY = i < 4 ? SLOT_Y : 342;
+      const linkText = scene.add.text(linkX, linkY, '', { fontSize: '16px', fontStyle: 'bold' }).setOrigin(0.5);
+      this.container.add(linkText);
+      this.linkTexts.push(linkText);
+    }
+  }
+
+  private buildOffers(scene: Phaser.Scene): void {
+    const pos = [
+      { x: 192, y: 495 },
+      { x: 528, y: 495 },
+      { x: 192, y: 635 },
+      { x: 528, y: 635 },
+    ];
+    for (let i = 0; i < 4; i++) {
+      const { x, y } = pos[i];
+      const bg = this.makeBtn(scene, x, y, 304, 122, 0x1e293b, 0x283548, () => this.cb.onBuyOffer(i));
+      const title = scene.add.text(x - 138, y - 44, '', { fontSize: '17px', fontStyle: 'bold' });
+      const desc = scene.add.text(x - 138, y - 12, '', { fontSize: '14px', lineSpacing: 6 });
+      const tag = scene.add.text(x - 138, y + 34, '', { fontSize: '14px', fontStyle: 'bold' });
+      const lockBg = this.makeBtn(scene, x + 114, y - 40, 56, 28, 0x334155, 0x475569, () => this.cb.onToggleLock(i));
+      const lockText = scene.add.text(x + 114, y - 40, '锁定', { fontSize: '13px', color: '#f8fafc' }).setOrigin(0.5);
+      this.container.add([bg, title, desc, tag, lockBg, lockText]);
+      this.offerCards.push({ bg, title, desc, tag, lockBg, lockText });
+    }
+  }
+
+  private buildPills(scene: Phaser.Scene): void {
+    const kinds: PillKind[] = ['physique', 'agility', 'spirit'];
+    const xs = [138, 360, 582];
+    for (let i = 0; i < 3; i++) {
+      const kind = kinds[i];
+      const x = xs[i];
+      const y = 856;
+      const bg = this.makeBtn(scene, x, y, 202, 96, 0x1a2639, 0x263854, () => this.cb.onBuyPill(kind));
+      const title = scene.add.text(x, y - 24, '', { fontSize: '17px', color: '#f5d061', fontStyle: 'bold' }).setOrigin(0.5);
+      const desc = scene.add.text(x, y + 14, '', { fontSize: '13px', align: 'center', lineSpacing: 4 }).setOrigin(0.5);
+      this.container.add([bg, title, desc]);
+      this.pillCards.push({ kind, bg, title, desc });
+    }
+  }
+
+  private makeBtn(
+    scene: Phaser.Scene,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    baseColor: number,
+    hoverColor: number,
+    onClick: () => void,
+  ): Phaser.GameObjects.Rectangle {
+    const rect = scene.add
+      .rectangle(x, y, w, h, baseColor, 1)
+      .setStrokeStyle(1.8, 0x475569, 1)
+      .setInteractive({ useHandCursor: true });
+    rect.on('pointerover', () => rect.setFillStyle(hoverColor, 1));
+    rect.on('pointerout', () => rect.setFillStyle(baseColor, 1));
+    rect.on('pointerdown', onClick);
+    return rect;
+  }
+
+  private onSlotClick(index: number): void {
+    if (this.selectedSlot === null) {
+      this.selectedSlot = index;
+      if (this.latestCtx) this.refresh(this.latestCtx, this.completedWave);
+      return;
+    }
+    if (this.selectedSlot === index) {
+      this.selectedSlot = null;
+      if (this.latestCtx) this.refresh(this.latestCtx, this.completedWave);
+      return;
+    }
+    const from = this.selectedSlot;
+    this.selectedSlot = null;
+    this.cb.onSwapSlots(from, index);
+  }
+
+  private findDropSlot(px: number, py: number): number {
+    if (Math.abs(py - SLOT_Y) > 76) return -1;
+    for (let i = 0; i < SLOT_X.length; i++) {
+      if (Math.abs(px - SLOT_X[i]) <= 58) return i;
+    }
+    return -1;
+  }
+}
