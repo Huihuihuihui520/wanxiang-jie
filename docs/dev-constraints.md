@@ -55,3 +55,7 @@
 - **相克槽刚好空挥没打到怪就把灵压清零**
   → 原因：在出招瞬间直接清零灵压，而非在首段命中时结算
   → 解法：出招只标记 `armedAnnihilate`，仅当该次出招**首段命中敌人**时才调用 `consumeAnnihilation` 清零灵压并引爆；若完全空挥则保留灵压。
+
+- **点击「再来一局」触发 `scene.restart()` 后界面卡死在战败态**
+  → 原因：Phaser 3.90 的 `CameraManager.shutdown()` 会先于用户注册的 `SHUTDOWN` 回调将 `cameras.main` 置为 `undefined`，此时 `shutdown` 里调用 `cameras.main.setScroll(0, 0)` 会抛出异常并打断重启流程
+  → 解法：在 `shutdown` 可能触及的场景清理方法中始终对 `scene.cameras?.main` 与 `scene.tweens` 使用可选链防空。
