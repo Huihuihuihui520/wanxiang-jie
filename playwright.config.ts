@@ -1,4 +1,4 @@
-import { defineConfig, devices } from '@playwright/test';
+import { defineConfig } from '@playwright/test';
 
 export default defineConfig({
   testDir: 'e2e',
@@ -7,8 +7,8 @@ export default defineConfig({
   reporter: [['list']],
   use: {
     baseURL: 'http://localhost:4173',
-    ...devices['Pixel 7'],
-    // CI 使用 GitHub runner 预装的 Google Chrome，避免每次下载浏览器和系统依赖（apt 镜像偶尔极慢）
+    viewport: { width: 1280, height: 720 },
+    // CI 使用 GitHub runner 预装的 Google Chrome，避免每次下载浏览器和系统依赖
     channel: process.env.CI ? 'chrome' : undefined,
   },
   webServer: {

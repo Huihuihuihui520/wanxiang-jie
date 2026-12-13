@@ -1,8 +1,8 @@
-// 波间坊市界面：5 槽拖拽/点选调序、生克连线、卖出、4 格刷新锁定与属性丹
+// 横屏波间坊市界面（1280×720）：5 槽横排拖拽/点选调序、生克连线、4 格横排商店与属性丹
 
 import Phaser from 'phaser';
-import { GAME_HEIGHT, GAME_WIDTH } from '../config/display';
 import { DEPTH } from '../config/depth';
+import { GAME_HEIGHT, GAME_WIDTH } from '../config/display';
 import { ARTIFACT_BY_ID, TIER_NAMES } from '../data/artifacts';
 import { ELEMENT_META } from '../data/elements';
 import { PILL_DEFS } from '../data/shop';
@@ -50,8 +50,10 @@ interface PillCardView {
   readonly desc: Phaser.GameObjects.Text;
 }
 
-const SLOT_X = [96, 228, 360, 492, 624] as const;
-const SLOT_Y = 265;
+const SLOT_X = [210, 425, 640, 855, 1070] as const;
+const SLOT_Y = 162;
+const OFFER_X = [215, 498, 781, 1064] as const;
+const OFFER_Y = 352;
 const FORM_LABEL = { melee: '近身', projectile: '投射', area: '范围' } as const;
 const REL_TEXT: Record<ElementRelation, { label: string; color: string }> = {
   generate: { label: '生', color: '#34d399' },
@@ -90,33 +92,35 @@ export class ShopOverlay {
       .rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x05070c, 0.88)
       .setInteractive();
     const panel = scene.add
-      .rectangle(GAME_WIDTH / 2, 600, 680, 960, 0x111827, 1)
+      .rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, 1180, 650, 0x111827, 1)
       .setStrokeStyle(2, 0x334155, 1);
 
-    this.titleText = scene.add.text(46, 152, '', { fontSize: '25px', color: '#f8fafc', fontStyle: 'bold' });
-    this.orbsText = scene.add
-      .text(GAME_WIDTH - 46, 152, '', { fontSize: '24px', color: '#fbbf24', fontStyle: 'bold' })
-      .setOrigin(1, 0);
+    this.titleText = scene.add.text(78, 56, '', { fontSize: '24px', color: '#f8fafc', fontStyle: 'bold' });
     this.statusText = scene.add
-      .text(GAME_WIDTH / 2, 192, '', { fontSize: '16px', color: '#94a3b8' })
+      .text(GAME_WIDTH / 2, 68, '', { fontSize: '16px', color: '#94a3b8' })
       .setOrigin(0.5);
+    this.orbsText = scene.add
+      .text(1202, 56, '', { fontSize: '24px', color: '#fbbf24', fontStyle: 'bold' })
+      .setOrigin(1, 0);
 
-    this.container.add([backdrop, panel, this.titleText, this.orbsText, this.statusText]);
+    this.container.add([backdrop, panel, this.titleText, this.statusText, this.orbsText]);
     this.buildSlots(scene);
-    this.sellBg = this.makeBtn(scene, 360, 384, 240, 38, 0x334155, 0x475569, () => {
+
+    this.sellBg = this.makeBtn(scene, 880, 228, 310, 34, 0x334155, 0x475569, () => {
       if (this.selectedSlot !== null) this.cb.onSellSlot(this.selectedSlot);
     });
-    this.sellText = scene.add.text(360, 384, '点选上方槽位可换位或卖出', { fontSize: '15px', color: '#cbd5e1' }).setOrigin(0.5);
+    this.sellText = scene.add.text(880, 228, '点选上方槽位可换位或卖出', { fontSize: '14px', color: '#cbd5e1' }).setOrigin(0.5);
     this.container.add([this.sellBg, this.sellText]);
 
     this.buildOffers(scene);
-    this.refreshBg = this.makeBtn(scene, 360, 742, 260, 44, 0x1e3a5f, 0x2563eb, () => this.cb.onRefresh());
-    this.refreshText = scene.add.text(360, 742, '', { fontSize: '18px', color: '#e2e8f0', fontStyle: 'bold' }).setOrigin(0.5);
+    this.buildPills(scene);
+
+    this.refreshBg = this.makeBtn(scene, 1025, 516, 270, 88, 0x1e3a5f, 0x2563eb, () => this.cb.onRefresh());
+    this.refreshText = scene.add.text(1025, 516, '', { fontSize: '18px', color: '#e2e8f0', fontStyle: 'bold', align: 'center' }).setOrigin(0.5);
     this.container.add([this.refreshBg, this.refreshText]);
 
-    this.buildPills(scene);
-    this.nextBtnBg = this.makeBtn(scene, 360, 995, 320, 62, 0x059669, 0x10b981, () => this.cb.onNextWave());
-    this.nextBtnText = scene.add.text(360, 995, '', { fontSize: '24px', color: '#ffffff', fontStyle: 'bold' }).setOrigin(0.5);
+    this.nextBtnBg = this.makeBtn(scene, GAME_WIDTH / 2, 626, 340, 58, 0x059669, 0x10b981, () => this.cb.onNextWave());
+    this.nextBtnText = scene.add.text(GAME_WIDTH / 2, 626, '', { fontSize: '23px', color: '#ffffff', fontStyle: 'bold' }).setOrigin(0.5);
     this.container.add([this.nextBtnBg, this.nextBtnText]);
 
     this.dragGhost = scene.add
@@ -181,7 +185,7 @@ export class ShopOverlay {
       this.sellText.setText(`卖出 ${this.selectedSlot + 1} 号槽 (+${artifactSellValue(selItem.defId, selItem.tier)} 灵珠)`).setColor('#fecaca');
     } else {
       this.sellBg.setFillStyle(0x1e293b, 1);
-      this.sellText.setText('拖拽或点选两个槽位换位，点选法宝可卖出').setColor('#94a3b8');
+      this.sellText.setText('拖拽或点选两槽换位，点选法宝可卖出').setColor('#94a3b8');
     }
 
     for (let i = 0; i < 4; i++) {
@@ -209,7 +213,7 @@ export class ShopOverlay {
     }
 
     const rCost = refreshCost(ctx.shop.refreshCount);
-    this.refreshText.setText(`刷新商店 (${rCost} 灵珠)`).setColor(ctx.orbs >= rCost ? '#e2e8f0' : '#f87171');
+    this.refreshText.setText(`刷新商店\n(${rCost} 灵珠)`).setColor(ctx.orbs >= rCost ? '#e2e8f0' : '#f87171');
 
     for (const pill of this.pillCards) {
       const def = PILL_DEFS[pill.kind];
@@ -225,12 +229,12 @@ export class ShopOverlay {
     for (let i = 0; i < 5; i++) {
       const x = SLOT_X[i];
       const bg = scene.add
-        .rectangle(x, SLOT_Y, 108, 106, 0x1e293b, 1)
+        .rectangle(x, SLOT_Y, 164, 94, 0x1e293b, 1)
         .setStrokeStyle(2, 0x475569, 1)
         .setInteractive({ useHandCursor: true });
       scene.input.setDraggable(bg);
-      const title = scene.add.text(x, SLOT_Y - 18, '', { fontSize: '15px', fontStyle: 'bold', align: 'center' }).setOrigin(0.5);
-      const sub = scene.add.text(x, SLOT_Y + 20, '', { fontSize: '13px', align: 'center' }).setOrigin(0.5);
+      const title = scene.add.text(x, SLOT_Y - 16, '', { fontSize: '16px', fontStyle: 'bold', align: 'center' }).setOrigin(0.5);
+      const sub = scene.add.text(x, SLOT_Y + 18, '', { fontSize: '14px', align: 'center' }).setOrigin(0.5);
       this.container.add([bg, title, sub]);
       this.slotCards.push({ x, y: SLOT_Y, bg, title, sub });
 
@@ -252,29 +256,28 @@ export class ShopOverlay {
         }
       });
 
-      const linkX = i < 4 ? (SLOT_X[i] + SLOT_X[i + 1]) / 2 : 360;
-      const linkY = i < 4 ? SLOT_Y : 342;
-      const linkText = scene.add.text(linkX, linkY, '', { fontSize: '16px', fontStyle: 'bold' }).setOrigin(0.5);
+      const linkX = i < 4 ? (SLOT_X[i] + SLOT_X[i + 1]) / 2 : 420;
+      const linkY = i < 4 ? SLOT_Y : 228;
+      const linkText = scene.add.text(linkX, linkY, '', { fontSize: '17px', fontStyle: 'bold' }).setOrigin(0.5);
       this.container.add(linkText);
       this.linkTexts.push(linkText);
     }
   }
 
   private buildOffers(scene: Phaser.Scene): void {
-    const pos = [
-      { x: 192, y: 495 },
-      { x: 528, y: 495 },
-      { x: 192, y: 635 },
-      { x: 528, y: 635 },
-    ];
     for (let i = 0; i < 4; i++) {
-      const { x, y } = pos[i];
-      const bg = this.makeBtn(scene, x, y, 304, 122, 0x1e293b, 0x283548, () => this.cb.onBuyOffer(i));
-      const title = scene.add.text(x - 138, y - 44, '', { fontSize: '17px', fontStyle: 'bold' });
-      const desc = scene.add.text(x - 138, y - 12, '', { fontSize: '14px', lineSpacing: 6 });
-      const tag = scene.add.text(x - 138, y + 34, '', { fontSize: '14px', fontStyle: 'bold' });
-      const lockBg = this.makeBtn(scene, x + 114, y - 40, 56, 28, 0x334155, 0x475569, () => this.cb.onToggleLock(i));
-      const lockText = scene.add.text(x + 114, y - 40, '锁定', { fontSize: '13px', color: '#f8fafc' }).setOrigin(0.5);
+      const x = OFFER_X[i];
+      const y = OFFER_Y;
+      const bg = this.makeBtn(scene, x, y, 262, 154, 0x1e293b, 0x283548, () => this.cb.onBuyOffer(i));
+      const title = scene.add.text(x - 116, y - 58, '', { fontSize: '16px', fontStyle: 'bold' });
+      const desc = scene.add.text(x - 116, y - 14, '', {
+        fontSize: '14px',
+        lineSpacing: 6,
+        wordWrap: { width: 232 },
+      });
+      const tag = scene.add.text(x - 116, y + 46, '', { fontSize: '14px', fontStyle: 'bold' });
+      const lockBg = this.makeBtn(scene, x + 92, y - 54, 58, 26, 0x334155, 0x475569, () => this.cb.onToggleLock(i));
+      const lockText = scene.add.text(x + 92, y - 54, '锁定', { fontSize: '12px', color: '#f8fafc' }).setOrigin(0.5);
       this.container.add([bg, title, desc, tag, lockBg, lockText]);
       this.offerCards.push({ bg, title, desc, tag, lockBg, lockText });
     }
@@ -282,13 +285,13 @@ export class ShopOverlay {
 
   private buildPills(scene: Phaser.Scene): void {
     const kinds: PillKind[] = ['physique', 'agility', 'spirit'];
-    const xs = [138, 360, 582];
+    const xs = [215, 465, 715];
     for (let i = 0; i < 3; i++) {
       const kind = kinds[i];
       const x = xs[i];
-      const y = 856;
-      const bg = this.makeBtn(scene, x, y, 202, 96, 0x1a2639, 0x263854, () => this.cb.onBuyPill(kind));
-      const title = scene.add.text(x, y - 24, '', { fontSize: '17px', color: '#f5d061', fontStyle: 'bold' }).setOrigin(0.5);
+      const y = 516;
+      const bg = this.makeBtn(scene, x, y, 228, 88, 0x1a2639, 0x263854, () => this.cb.onBuyPill(kind));
+      const title = scene.add.text(x, y - 22, '', { fontSize: '17px', color: '#f5d061', fontStyle: 'bold' }).setOrigin(0.5);
       const desc = scene.add.text(x, y + 14, '', { fontSize: '13px', align: 'center', lineSpacing: 4 }).setOrigin(0.5);
       this.container.add([bg, title, desc]);
       this.pillCards.push({ kind, bg, title, desc });
@@ -332,9 +335,9 @@ export class ShopOverlay {
   }
 
   private findDropSlot(px: number, py: number): number {
-    if (Math.abs(py - SLOT_Y) > 76) return -1;
+    if (Math.abs(py - SLOT_Y) > 64) return -1;
     for (let i = 0; i < SLOT_X.length; i++) {
-      if (Math.abs(px - SLOT_X[i]) <= 58) return i;
+      if (Math.abs(px - SLOT_X[i]) <= 86) return i;
     }
     return -1;
   }

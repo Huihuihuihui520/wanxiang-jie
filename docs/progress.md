@@ -1,12 +1,12 @@
 # 项目进度（v5）
 
 ## 当前阶段
-**阶段 1.5 已实现**：在阶段 1 MVP 基础上完成 SNKRX 教科书级打击手感重做（弹簧形变、真实时间顿帧、创伤震屏、阻尼击退滑行、SpawnMarker 出生闪烁预警、弹道拖尾、碎裂粒子与音调爬升），并完成第 1–5 波经济/伤害粗调。
+**阶段 1.5 更新中**：已切换至横屏 `1280×720` 大竞技场（`1240×618`），接入 Google Flow Music 生成的两首仙侠纯音乐 BGM（战斗/坊市自动切换），并重做五声音阶飘逸仙侠音效。
 
 ## 冻结约束（不得擅自改动）
 - **策划案冻结**：[docs/design.md](design.md) 现阶段暂不更改；任何玩法、规则或结构调整必须事先获得项目负责人明确授权。
 - **开发约束**：[docs/dev-constraints.md](dev-constraints.md)（Phaser 3.90 钉死、`shutdown` 清理、视觉层级 `DEPTH`、纯走位可躲硬约束、双轴防循环、双端输入隔离）。
-- **技术栈与分辨率**：Phaser 3.x + TypeScript + Vite，竖屏 `720×1280`（浏览器居中自适应）。
+- **技术栈与分辨率**：Phaser 3.x + TypeScript + Vite，横屏 `1280×720`（电脑浏览器铺满自适应）。
 - **测试优先级**：以电脑/网页端（GitHub Pages 预览 + Playwright CI）为主要试玩和验收方式；Android APK 构建改为 Actions 按需手动触发。
 - **代码红线**：数值放 `src/data/*.ts`，上限放 `src/config/limits.ts`，纯函数规则放 `src/systems/`，单个 `.ts` 文件不超过 400 行。
 - **本机环境约束**：8GB 内存本机只读写代码与 git 提交推送，不在本机跑 npm 构建/测试/lint，全部以 GitHub Actions CI 为准。

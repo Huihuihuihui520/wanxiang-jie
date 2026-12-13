@@ -1,9 +1,8 @@
-// 竞技场底图、主角弹簧形变、灵压光环与脚下 5 点脉冲圆环
+// 横屏竞技场底图、主角弹簧形变、灵压光环与脚下 5 点脉冲圆环
 
 import Phaser from 'phaser';
 import { ARENA } from '../config/arena';
 import { DEPTH } from '../config/depth';
-import { GAME_WIDTH } from '../config/display';
 import { LIMITS } from '../config/limits';
 import { ARTIFACT_BY_ID } from '../data/artifacts';
 import { ELEMENT_META } from '../data/elements';
@@ -12,7 +11,7 @@ import type { SlotArtifact } from '../data/types';
 import { orbitPositions } from '../systems/geometry';
 import { createSpring, pullSpring, stepSpring, type SpringState } from '../systems/spring';
 
-const RING_RADIUS = 36;
+const RING_RADIUS = 34;
 const RING_SPEED_RAD = 1.6;
 
 export class PlayerView {
@@ -27,18 +26,19 @@ export class PlayerView {
     const g = scene.add.graphics().setDepth(DEPTH.arenaBg);
     g.fillStyle(0x131926, 1);
     g.fillRect(ARENA.left, ARENA.top, ARENA.width, ARENA.height);
-    g.lineStyle(1, 0x1f293d, 0.75);
-    for (let x = ARENA.left + 60; x < ARENA.right; x += 60) g.lineBetween(x, ARENA.top, x, ARENA.bottom);
-    for (let y = ARENA.top + 60; y < ARENA.bottom; y += 60) g.lineBetween(ARENA.left, y, ARENA.right, y);
+    g.lineStyle(1, 0x1f293d, 0.72);
+    for (let x = ARENA.left + 62; x < ARENA.right; x += 62) g.lineBetween(x, ARENA.top, x, ARENA.bottom);
+    for (let y = ARENA.top + 62; y < ARENA.bottom; y += 62) g.lineBetween(ARENA.left, y, ARENA.right, y);
     g.lineStyle(4, 0x56cfe1, 0.9);
     g.strokeRect(ARENA.left, ARENA.top, ARENA.width, ARENA.height);
 
     scene.add
-      .text(GAME_WIDTH / 2, 1130, '电脑：WASD / 方向键移动　｜　触屏：下方区域拖动摇杆', {
-        fontSize: '20px',
+      .text(ARENA.right - 12, ARENA.bottom - 10, '移动：WASD / 方向键　｜　触屏拖动下半区', {
+        fontSize: '13px',
         color: '#94a3b8',
       })
-      .setOrigin(0.5)
+      .setOrigin(1, 1)
+      .setAlpha(0.55)
       .setScrollFactor(0)
       .setDepth(DEPTH.hud);
 
@@ -53,7 +53,7 @@ export class PlayerView {
 
     for (let i = 0; i < LIMITS.maxCycleSlots; i++) {
       const dot = scene.add
-        .circle(ARENA.centerX, ARENA.centerY, 6, 0x475569, 1)
+        .circle(ARENA.centerX, ARENA.centerY, 5.5, 0x475569, 1)
         .setStrokeStyle(1.5, 0x0b0d14, 1)
         .setDepth(DEPTH.entities + 1);
       this.ringDots.push(dot);
@@ -106,7 +106,7 @@ export class PlayerView {
       const dotScale = Math.max(0.7, stepSpring(this.dotSprings[i], dt));
       this.ringDots[i]
         .setPosition(pts[i].x, pts[i].y)
-        .setRadius(isCursor ? 8 : 5.5)
+        .setRadius(isCursor ? 7.5 : 5)
         .setScale(dotScale)
         .setFillStyle(color, 1)
         .setStrokeStyle(isCursor ? 2 : 1.5, isCursor ? 0xffffff : 0x0b0d14, 1);

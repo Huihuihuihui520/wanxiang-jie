@@ -5,10 +5,10 @@ import type { PillDef, PillKind } from './types';
 export const PLAYER_BASE = {
   maxHp: 100,
   /** 基础移动速度（px/s） */
-  speed: 230,
-  radius: 18,
+  speed: 250,
+  radius: 16,
   /** 灵珠主动吸引半径（px） */
-  pickupRadius: 84,
+  pickupRadius: 92,
   /** 受击后短暂接触无敌（ms），防单帧连续扣血 */
   contactInvulnMs: 450,
 } as const;

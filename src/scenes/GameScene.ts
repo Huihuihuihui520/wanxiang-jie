@@ -4,10 +4,11 @@ import { GAME_HEIGHT } from '../config/display';
 import { LIMITS } from '../config/limits';
 import { createStartingSlots } from '../data/artifacts';
 import { PLAYER_BASE, SHOP_PARAMS } from '../data/shop';
-import type { ElementRelation, GamePhase, PillKind, SlotArtifact } from '../data/types';
+import type { GamePhase, PillKind, SlotArtifact } from '../data/types';
 import { MVP_WAVES } from '../data/waves';
 import { AttackManager, type AttackCallbacks } from '../game/AttackManager';
 import { AudioFx } from '../game/AudioFx';
+import { BgmPlayer } from '../game/BgmPlayer';
 import { EnemyManager } from '../game/EnemyManager';
 import { FloatingJoystick } from '../game/FloatingJoystick';
 import { Hud } from '../game/Hud';
@@ -16,12 +17,12 @@ import { OrbManager } from '../game/OrbManager';
 import { PlayerInput } from '../game/PlayerInput';
 import { PlayerView } from '../game/PlayerView';
 import { ResultOverlay } from '../game/ResultOverlay';
+import { buildDebugState, type DebugState } from '../game/RunDebug';
 import { ShopOverlay } from '../game/ShopOverlay';
 import { clampToArena } from '../systems/arena';
 import {
   consumeAnnihilation,
   createCycleState,
-  getSlotLinkRelations,
   isGrandCycle,
   resetWaveCycle,
   stepCycle,
@@ -38,7 +39,6 @@ import {
   swapSlots,
   toggleLockOffer,
   type RunShopContext,
-  type ShopOffer,
   type ShopState,
 } from '../systems/shop';
 import { computePlayerStats, createPillCounts } from '../systems/stats';
@@ -46,30 +46,9 @@ import { createWaveState, isWaveFinished, remainingWaveSeconds, stepWaveSpawns, 
 
 const MAX_DELTA_MS = 50;
 
-export interface DebugState {
-  scene: 'GameScene';
-  phase: GamePhase;
-  wave: number;
-  x: number;
-  y: number;
-  hp: number;
-  maxHp: number;
-  orbs: number;
-  pressure: number;
-  cursor: number;
-  slots: (SlotArtifact | null)[];
-  links: (ElementRelation | null)[];
-  grandCycle: boolean;
-  kills: number;
-  annihilations: number;
-  grandCycles: number;
-  enemies: number;
-  pills: Record<PillKind, number>;
-  shopOffers: ShopOffer[];
-  arena: typeof ARENA;
-}
+export type { DebugState };
 
-// 阶段 1.5 主场景：SNKRX 打击手感（弹簧/顿帧/震屏/跳字/碎裂）+ 五行周天 + 坊市 + 前5波
+// 横屏主场景：大竞技场战斗、Flow Music 仙侠 BGM、五声音阶音效、SNKRX 手感与坊市
 export class GameScene extends Phaser.Scene {
   private rng!: Rng;
   private phase: GamePhase = 'combat';
@@ -94,6 +73,7 @@ export class GameScene extends Phaser.Scene {
   private playerView!: PlayerView;
   private hud!: Hud;
   private audio!: AudioFx;
+  private bgm!: BgmPlayer;
   private juice!: JuiceSystem;
   private orbManager!: OrbManager;
   private enemies!: EnemyManager;
@@ -131,8 +111,9 @@ export class GameScene extends Phaser.Scene {
 
   create(): void {
     this.playerView = new PlayerView(this);
-    this.hud = new Hud(this);
     this.audio = new AudioFx();
+    this.bgm = new BgmPlayer(this);
+    this.hud = new Hud(this, () => this.toggleMute());
     this.juice = new JuiceSystem(this);
     this.orbManager = new OrbManager(this);
     this.enemies = new EnemyManager(this);
@@ -169,8 +150,10 @@ export class GameScene extends Phaser.Scene {
     this.joystick = new FloatingJoystick(this, GAME_HEIGHT);
     this.controls = new PlayerInput(this, this.joystick);
     this.joystick.setEnabled(true);
+    this.bgm.playMode('battle');
 
     this.events.once('shutdown', () => {
+      this.bgm.destroy();
       this.audio.destroy();
       this.juice.clear();
       this.enemies.clearAll();
@@ -256,8 +239,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   debugState(): DebugState {
-    return {
-      scene: 'GameScene',
+    return buildDebugState({
       phase: this.phase,
       wave: this.waveIndex + 1,
       x: this.playerX,
@@ -267,17 +249,15 @@ export class GameScene extends Phaser.Scene {
       orbs: this.orbs,
       pressure: this.cycle.pressure,
       cursor: this.cycle.cursor,
-      slots: this.slots.map((s) => (s ? { ...s } : null)),
-      links: getSlotLinkRelations(this.slots),
-      grandCycle: isGrandCycle(this.slots),
+      slots: this.slots,
       kills: this.kills,
       annihilations: this.annihilations,
       grandCycles: this.grandCycles,
       enemies: this.enemies.count,
-      pills: { ...this.pills },
-      shopOffers: this.shop.offers.map((o) => ({ ...o })),
-      arena: ARENA,
-    };
+      pills: this.pills,
+      shopOffers: this.shop.offers,
+      muted: this.audio.isMuted,
+    });
   }
 
   debugFinishWave(): void {
@@ -293,6 +273,13 @@ export class GameScene extends Phaser.Scene {
     this.totalOrbsEarned += Math.max(0, amount);
     if (this.phase === 'shop') this.shopOverlay.refresh(this.shopContext(), this.waveIndex + 1);
     this.syncVisualsAndHud(0, 0, 0);
+  }
+
+  private toggleMute(): void {
+    const next = !this.audio.isMuted;
+    this.audio.setMuted(next);
+    this.bgm.setMuted(next);
+    this.hud.setMuted(next);
   }
 
   private triggerAnnihilation(ax: number, ay: number, playerDamageMul: number): void {
@@ -323,6 +310,7 @@ export class GameScene extends Phaser.Scene {
     if (this.waveIndex >= MVP_WAVES.length - 1) { this.enterResult(true); return; }
     this.phase = 'shop';
     this.joystick.setEnabled(false);
+    this.bgm.playMode('shop');
     openWaveShop(this.shop, this.rng, this.waveIndex + 2);
     this.shopOverlay.show(this.shopContext(), this.waveIndex + 1);
     this.syncVisualsAndHud(0, 0, 0);
@@ -338,12 +326,14 @@ export class GameScene extends Phaser.Scene {
     this.playerY = ARENA.centerY;
     this.phase = 'combat';
     this.joystick.setEnabled(true);
+    this.bgm.playMode('battle');
     this.syncVisualsAndHud(0, 0, 0);
   }
 
   private enterResult(victory: boolean): void {
     this.phase = victory ? 'victory' : 'defeat';
     this.joystick.setEnabled(false);
+    this.bgm.playMode('shop');
     this.juice.clear();
     this.enemies.clearAll();
     this.attacks.clearAll();

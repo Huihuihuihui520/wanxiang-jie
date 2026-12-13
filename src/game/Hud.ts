@@ -1,8 +1,8 @@
-// 顶部极简战斗 HUD（y: 0..140）：波次倒计时、气血、灵珠、灵压与 5 槽周天状态条
+// 横屏顶部极简战斗 HUD（y: 0..78）：波次、气血、5 槽周天状态条、灵珠、灵压与静音开关
 
 import Phaser from 'phaser';
-import { GAME_WIDTH } from '../config/display';
 import { DEPTH } from '../config/depth';
+import { GAME_WIDTH } from '../config/display';
 import { ARTIFACT_BY_ID, TIER_NAMES } from '../data/artifacts';
 import { CYCLE_PARAMS, ELEMENT_META } from '../data/elements';
 import type { SlotArtifact } from '../data/types';
@@ -26,6 +26,8 @@ interface MiniSlotView {
   readonly label: Phaser.GameObjects.Text;
 }
 
+const SLOT_X = [400, 514, 628, 742, 856] as const;
+
 export class Hud {
   private readonly waveText: Phaser.GameObjects.Text;
   private readonly timerText: Phaser.GameObjects.Text;
@@ -33,68 +35,87 @@ export class Hud {
   private readonly hpFill: Phaser.GameObjects.Rectangle;
   private readonly hpText: Phaser.GameObjects.Text;
   private readonly pressureText: Phaser.GameObjects.Text;
+  private readonly muteBg: Phaser.GameObjects.Rectangle;
+  private readonly muteText: Phaser.GameObjects.Text;
   private readonly slotViews: MiniSlotView[] = [];
 
-  constructor(scene: Phaser.Scene) {
-    scene.add.rectangle(GAME_WIDTH / 2, 70, GAME_WIDTH, 140, 0x0b0d14, 0.96).setScrollFactor(0).setDepth(DEPTH.hud);
+  constructor(scene: Phaser.Scene, onToggleMute: () => void) {
+    scene.add.rectangle(GAME_WIDTH / 2, 39, GAME_WIDTH, 78, 0x0b0d14, 0.96).setScrollFactor(0).setDepth(DEPTH.hud);
 
     this.waveText = scene.add
-      .text(30, 22, '', { fontSize: '21px', color: '#f1f5f9', fontStyle: 'bold' })
+      .text(24, 22, '', { fontSize: '19px', color: '#f1f5f9', fontStyle: 'bold' })
       .setOrigin(0, 0.5)
       .setScrollFactor(0)
       .setDepth(DEPTH.hud);
 
-    this.timerText = scene.add
-      .text(GAME_WIDTH / 2, 22, '', { fontSize: '23px', color: '#38bdf8', fontStyle: 'bold' })
-      .setOrigin(0.5)
-      .setScrollFactor(0)
-      .setDepth(DEPTH.hud);
-
-    this.orbsText = scene.add
-      .text(GAME_WIDTH - 30, 22, '', { fontSize: '21px', color: '#fbbf24', fontStyle: 'bold' })
-      .setOrigin(1, 0.5)
-      .setScrollFactor(0)
-      .setDepth(DEPTH.hud);
-
     scene.add
-      .rectangle(30, 58, 280, 18, 0x1e293b, 1)
+      .rectangle(24, 54, 220, 16, 0x1e293b, 1)
       .setOrigin(0, 0.5)
       .setStrokeStyle(1.5, 0x475569, 1)
       .setScrollFactor(0)
       .setDepth(DEPTH.hud);
     this.hpFill = scene.add
-      .rectangle(31, 58, 278, 16, 0x22c55e, 1)
+      .rectangle(25, 54, 218, 14, 0x22c55e, 1)
       .setOrigin(0, 0.5)
       .setScrollFactor(0)
       .setDepth(DEPTH.hud);
     this.hpText = scene.add
-      .text(170, 58, '', { fontSize: '14px', color: '#ffffff', fontStyle: 'bold' })
+      .text(134, 54, '', { fontSize: '13px', color: '#ffffff', fontStyle: 'bold' })
       .setOrigin(0.5)
       .setScrollFactor(0)
       .setDepth(DEPTH.hud);
 
-    this.pressureText = scene.add
-      .text(GAME_WIDTH - 30, 58, '', { fontSize: '18px', color: '#e2e8f0', fontStyle: 'bold' })
-      .setOrigin(1, 0.5)
-      .setScrollFactor(0)
-      .setDepth(DEPTH.hud);
-
-    const startX = 96;
-    const stepX = 132;
     for (let i = 0; i < 5; i++) {
-      const x = startX + i * stepX;
+      const x = SLOT_X[i];
       const bg = scene.add
-        .rectangle(x, 105, 122, 38, 0x161f30, 1)
+        .rectangle(x, 39, 106, 46, 0x161f30, 1)
         .setStrokeStyle(2, 0x334155, 1)
         .setScrollFactor(0)
         .setDepth(DEPTH.hud);
       const label = scene.add
-        .text(x, 105, `${i + 1}.空`, { fontSize: '14px', color: '#94a3b8' })
+        .text(x, 39, `${i + 1}.空`, { fontSize: '13px', color: '#94a3b8', align: 'center' })
         .setOrigin(0.5)
         .setScrollFactor(0)
         .setDepth(DEPTH.hud);
       this.slotViews.push({ bg, label });
     }
+
+    this.timerText = scene.add
+      .text(980, 22, '', { fontSize: '21px', color: '#38bdf8', fontStyle: 'bold' })
+      .setOrigin(0.5)
+      .setScrollFactor(0)
+      .setDepth(DEPTH.hud);
+
+    this.orbsText = scene.add
+      .text(1156, 22, '', { fontSize: '19px', color: '#fbbf24', fontStyle: 'bold' })
+      .setOrigin(1, 0.5)
+      .setScrollFactor(0)
+      .setDepth(DEPTH.hud);
+
+    this.pressureText = scene.add
+      .text(1156, 54, '', { fontSize: '16px', color: '#e2e8f0', fontStyle: 'bold' })
+      .setOrigin(1, 0.5)
+      .setScrollFactor(0)
+      .setDepth(DEPTH.hud);
+
+    this.muteBg = scene.add
+      .rectangle(1224, 39, 72, 38, 0x1e293b, 1)
+      .setStrokeStyle(1.5, 0x475569, 1)
+      .setScrollFactor(0)
+      .setDepth(DEPTH.hud)
+      .setInteractive({ useHandCursor: true });
+    this.muteText = scene.add
+      .text(1224, 39, '声开', { fontSize: '14px', color: '#cbd5e1', fontStyle: 'bold' })
+      .setOrigin(0.5)
+      .setScrollFactor(0)
+      .setDepth(DEPTH.hud);
+    this.muteBg.on('pointerover', () => this.muteBg.setFillStyle(0x334155, 1));
+    this.muteBg.on('pointerout', () => this.muteBg.setFillStyle(0x1e293b, 1));
+    this.muteBg.on('pointerdown', onToggleMute);
+  }
+
+  setMuted(muted: boolean): void {
+    this.muteText.setText(muted ? '静音' : '声开').setColor(muted ? '#f87171' : '#cbd5e1');
   }
 
   update(snap: HudSnapshot): void {
@@ -103,7 +124,7 @@ export class Hud {
     this.orbsText.setText(`灵珠 ${snap.orbs}`);
 
     const ratio = snap.maxHp > 0 ? Math.max(0, Math.min(1, snap.hp / snap.maxHp)) : 0;
-    this.hpFill.width = Math.max(0, 278 * ratio);
+    this.hpFill.width = Math.max(0, 218 * ratio);
     this.hpFill.fillColor = ratio > 0.35 ? 0x22c55e : 0xef4444;
     this.hpText.setText(`气血 ${Math.max(0, Math.ceil(snap.hp))}/${Math.ceil(snap.maxHp)}`);
 
