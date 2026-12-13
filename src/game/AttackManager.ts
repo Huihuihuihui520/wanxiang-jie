@@ -5,7 +5,7 @@ import { ARENA } from '../config/arena';
 import { DEPTH } from '../config/depth';
 import { ARTIFACT_BY_ID } from '../data/artifacts';
 import { ELEMENT_META } from '../data/elements';
-import type { ArtifactDef, ArtifactTier, Element } from '../data/types';
+import type { ArtifactDef, Element } from '../data/types';
 import { clampToArena } from '../systems/arena';
 import { calcArtifactDamage } from '../systems/combat';
 import type { CycleCastEvent } from '../systems/cycle';
@@ -124,7 +124,7 @@ export class AttackManager {
         this.execSpiritWhisk(def, cast, px, py, damage, token, mods, enemies, callbacks);
         return;
       case 'return_origin':
-        this.execReturnOrigin(def, cast, px, py, token, mods, enemies, callbacks);
+        this.execReturnOrigin(def, cast, px, py, mods, enemies, callbacks);
         return;
       case 'soul_palm':
         this.execSoulPalm(def, cast, px, py, damage, token, mods, enemies, callbacks);
@@ -254,7 +254,7 @@ export class AttackManager {
     }
   }
 
-  private execReturnOrigin(def: ArtifactDef, cast: CycleCastEvent, px: number, py: number, token: CastToken, mods: XinfaModifiers, enemies: EnemyManager, callbacks: AttackCallbacks): void {
+  private execReturnOrigin(def: ArtifactDef, cast: CycleCastEvent, px: number, py: number, mods: XinfaModifiers, enemies: EnemyManager, callbacks: AttackCallbacks): void {
     const overheal = cast.tier >= 4;
     const immediate = Math.round(((def.healAmount ?? 4) + cast.pressure * 1.5) * (1 + (cast.tier - 1) * 0.3) * mods.healMul);
     callbacks.onHeal(immediate, overheal);
