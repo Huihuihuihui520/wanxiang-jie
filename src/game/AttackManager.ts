@@ -217,7 +217,7 @@ export class AttackManager {
       tr.visual.setVisible(false);
     }
     for (const r of this.vfxRings) {
-      this.scene.tweens.killTweensOf(r);
+      this.scene.tweens?.killTweensOf(r);
       r.setVisible(false);
     }
   }

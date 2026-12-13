@@ -105,7 +105,7 @@ export class JuiceSystem {
     if (this.hitstopMs > 0) this.hitstopMs = Math.max(0, this.hitstopMs - realDtMs);
 
     const offset = stepTrauma(this.trauma, dt);
-    this.scene.cameras.main.setScroll(offset.x, offset.y);
+    this.scene.cameras?.main?.setScroll(offset.x, offset.y);
 
     if (this.hurtAlpha > 0) {
       this.hurtAlpha = Math.max(0, this.hurtAlpha - dt * 3.2);
@@ -205,7 +205,7 @@ export class JuiceSystem {
     this.trauma.trauma = 0;
     this.hurtAlpha = 0;
     this.hurtBorder.setAlpha(0);
-    this.scene.cameras.main.setScroll(0, 0);
+    this.scene.cameras?.main?.setScroll(0, 0);
     for (const p of this.particles) {
       p.active = false;
       p.visual.setVisible(false);
