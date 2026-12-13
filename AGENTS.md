@@ -1,6 +1,6 @@
 # 执行规则（所有 AI 执行者必须遵守）
 
-设计蓝图见 docs/design.md，进度见 docs/progress.md。
+设计蓝图见 docs/design.md，开发约束与避坑见 docs/dev-constraints.md，进度见 docs/progress.md。
 
 ## 1. 环境约束
 - **运行在用户本机（Antigravity、Codex 本地客户端等）**：用户电脑只有 8GB 内存。只允许读写代码和 git 提交推送。禁止执行 `npm install`、构建、测试、lint、开发服务器、APK 构建，禁止打开浏览器自测，禁止使用 Antigravity 的浏览器自测功能。同一时间只开一个 Agent。
