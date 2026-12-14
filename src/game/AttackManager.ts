@@ -17,6 +17,7 @@ import type { AttackCallbacks, CastToken, HitTelemetry } from './AttackTypes';
 import type { ReflectedBulletSeed } from './EnemyAux';
 import type { EnemyInstance, EnemyManager } from './EnemyManager';
 import { PersistentAttacks } from './PersistentAttacks';
+import { PixelVfxManager } from './PixelVfxManager';
 import { ProjectileSystem } from './ProjectileSystem';
 
 export type { AttackCallbacks, HitTelemetry };
@@ -27,6 +28,7 @@ export class AttackManager {
   private readonly scene: Phaser.Scene;
   readonly projectiles: ProjectileSystem;
   readonly persistent: PersistentAttacks;
+  readonly pixelVfx: PixelVfxManager;
   private readonly vfxRings: Phaser.GameObjects.Arc[] = [];
   private readonly slashGraphics: Phaser.GameObjects.Graphics;
   private vfxCursor = 0;
@@ -35,7 +37,8 @@ export class AttackManager {
   constructor(scene: Phaser.Scene) {
     this.scene = scene;
     this.projectiles = new ProjectileSystem(scene);
-    this.persistent = new PersistentAttacks(scene);
+    this.pixelVfx = new PixelVfxManager(scene);
+    this.persistent = new PersistentAttacks(scene, (id, x, y, opts) => this.pixelVfx.play(id, x, y, opts));
     for (let i = 0; i < MAX_VFX_RINGS; i++) {
       this.vfxRings.push(scene.add.circle(0, 0, 40, 0xffffff, 0.16).setStrokeStyle(3, 0xffffff, 0.9).setDepth(DEPTH.playerVfx).setVisible(false));
     }
@@ -157,6 +160,7 @@ export class AttackManager {
     this.slashGraphics.clear();
     this.projectiles.clearAll();
     this.persistent.clearAll();
+    this.pixelVfx.clearAll();
     for (const r of this.vfxRings) { this.scene.tweens?.killTweensOf(r); r.setVisible(false); }
   }
 
@@ -175,6 +179,7 @@ export class AttackManager {
   private execQiRing(def: ArtifactDef, cast: CycleCastEvent, px: number, py: number, damage: number, token: CastToken, enemies: EnemyManager): void {
     const r = def.arcOrRadius * cast.areaMul;
     if (token.element === 'water') enemies.slowBulletsInRadius(px, py, r * 1.15, 0.5, 1100);
+    this.pixelVfx.play('thunderclap', px, py, { tint: token.colorHex, scale: Math.max(0.75, r / 155) });
     this.persistent.spawnQiRing(px, py, r, damage, def.knockback, cast.tier >= 3, cast.tier >= 4, token);
   }
 
@@ -195,6 +200,7 @@ export class AttackManager {
     for (const t of targets) {
       this.persistent.drawPolylineBeam([{ x: t.x, y: ARENA.top }, { x: t.x, y: t.y }], token.colorHex, 10, 220);
       this.spawnRingVfx(t.x, t.y, r, token.colorHex, 0.35, 0xffffff, 220);
+      this.pixelVfx.play('lightning_strike', t.x, t.y, { tint: token.colorHex, scale: Math.max(0.8, r / 72) });
       if (token.bulletClear && enemies.clearBulletsInRadius(t.x, t.y, r * mods.metalClearMul) > 0) callbacks.onBulletCleared(t.x, t.y);
       for (const e of enemies.queryCircle(t.x, t.y, r)) hitFn(e, damage, t.x, t.y, def.knockback, token);
       if (cast.tier >= 4) this.persistent.spawnDamagePool(t.x, t.y, r * 0.9, Math.max(6, Math.round(damage * 0.35)), 1500, 420, token);
@@ -218,6 +224,7 @@ export class AttackManager {
     const rootMs = ((cast.tier >= 3 ? 1000 : def.rootMs ?? 600)) * mods.controlDurationMul;
     const pts = picked.map((e) => ({ x: e.x, y: e.y }));
     this.persistent.drawPolylineBeam([{ x: px, y: py }, ...pts], token.colorHex, 5, 220);
+    for (const e of picked.slice(0, 3)) this.pixelVfx.play('root_snare', e.x, e.y, { tint: token.colorHex });
     for (const e of picked) {
       const pulled = clampToArena(cx + (e.x - cx) * 0.32, cy + (e.y - cy) * 0.32, e.radius, ARENA);
       e.x = pulled.x; e.y = pulled.y;
@@ -231,6 +238,7 @@ export class AttackManager {
     const shieldVal = Math.round(((def.shieldAmount ?? 14) + cast.pressure * 4) * (1 + (cast.tier - 1) * 0.45) * mods.guardBonusMul * mods.earthShieldMul);
     callbacks.onAddShield({ amount: shieldVal, fromMystic: true, slotIndex: cast.slotIndex, deflectBullets: cast.tier >= 3, breakShockwave: cast.tier >= 4 });
     this.spawnRingVfx(px, py, 58, token.colorHex, 0.28, 0xffffff, 240);
+    this.pixelVfx.play('divine_shield', px, py, { tint: token.colorHex });
     this.triggerNonAttackTrait(cast.element, px, py, def.range, mods, enemies, callbacks);
   }
 
@@ -241,6 +249,7 @@ export class AttackManager {
     const enemyTarget = bulletTarget ?? findNearest(px, py, enemies.active, range * 1.4);
     const angle = enemyTarget ? Math.atan2(enemyTarget.y - py, enemyTarget.x - px) : 0;
     this.drawSlashArc(px, py, range, angle, arcRad, token.colorHex);
+    this.pixelVfx.play('double_slash', px + Math.cos(angle) * 44, py + Math.sin(angle) * 44, { tint: token.colorHex, rotation: angle, scale: Math.max(0.9, range / 170) });
     const reflected: ReflectedBulletSeed[] = [];
     const cleared = enemies.clearBulletsInSector(px, py, angle, arcRad, range * (token.bulletClear ? mods.metalClearMul : 1), cast.tier >= 4 ? reflected : undefined);
     if (cleared > 0) callbacks.onBulletCleared(px, py);
@@ -261,6 +270,7 @@ export class AttackManager {
       this.persistent.spawnSpiritDew(px + Math.cos(ang) * 95, py + Math.sin(ang) * 95, dewHeal, overheal);
     }
     this.spawnRingVfx(px, py, 50, 0x34d399, 0.28, 0xffffff, 200);
+    this.pixelVfx.play('heal', px, py);
     this.triggerNonAttackTrait(cast.element, px, py, def.range, mods, enemies, callbacks);
   }
 
@@ -270,6 +280,7 @@ export class AttackManager {
     const nearest = findNearest(px, py, enemies.active, range * 1.3);
     const angle = nearest ? Math.atan2(nearest.y - py, nearest.x - px) : 0;
     this.drawSlashArc(px, py, range, angle, arc, token.colorHex);
+    this.pixelVfx.play('double_slash', px + Math.cos(angle) * 38, py + Math.sin(angle) * 38, { tint: token.colorHex, rotation: angle, scale: Math.max(0.85, range / 135) });
     let hits = 0;
     let kills = 0;
     for (const e of enemies.queryCircle(px, py, range)) {
@@ -287,6 +298,7 @@ export class AttackManager {
   private execTaijiTurn(def: ArtifactDef, cast: CycleCastEvent, px: number, py: number, damage: number, token: CastToken, mods: XinfaModifiers, enemies: EnemyManager, callbacks: AttackCallbacks): void {
     const r = def.arcOrRadius;
     this.spawnRingVfx(px, py, r, token.colorHex, 0.22, 0xffffff, 200);
+    this.pixelVfx.play('rune_circle', px, py, { tint: token.colorHex, scale: 0.9 });
     for (const e of enemies.queryCircle(px, py, r)) this.hitEnemy(e, damage, px, py, def.knockback, token, mods, enemies, callbacks);
     if (mods.taijiShield > 0) callbacks.onAddShield({ amount: mods.taijiShield });
     if (cast.retriggerPrevElement) this.triggerNonAttackTrait(cast.retriggerPrevElement, px, py, 190, mods, enemies, callbacks);
