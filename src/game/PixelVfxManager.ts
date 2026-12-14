@@ -1,9 +1,9 @@
-// 像素技能特效对象池管理器：复用精灵上限池，按五行染色播放 pixelfx 动画
+// 像素技能特效对象池管理器：支持 1:1 范围校准缩放、循环精灵绑定与五行染色播放
 
 import Phaser from 'phaser';
 import { DEPTH } from '../config/depth';
 import { LIMITS } from '../config/limits';
-import { VFX_BY_ID, type VfxId } from '../data/vfxCatalog';
+import { computeAreaVfxScale, VFX_BY_ID, type VfxId } from '../data/vfxCatalog';
 
 export interface PixelVfxPlayOpts {
   readonly scale?: number;
@@ -14,6 +14,20 @@ export interface PixelVfxPlayOpts {
 }
 
 export type PlayPixelVfxFn = (id: VfxId, x: number, y: number, opts?: PixelVfxPlayOpts) => void;
+
+/** 为持久化投射物/场域精灵绑定像素动画并同步混合模式与五行染色 */
+export function applySpriteVfx(sprite: Phaser.GameObjects.Sprite, id: VfxId, tint?: number): void {
+  const spec = VFX_BY_ID[id];
+  const animKey = `vfx_${id}`;
+  sprite
+    .setOrigin(spec.originX, spec.originY)
+    .setBlendMode(spec.additive ? Phaser.BlendModes.ADD : Phaser.BlendModes.NORMAL);
+  if (tint !== undefined) sprite.setTint(tint);
+  else sprite.clearTint();
+  if (sprite.scene.textures.exists(spec.key) && sprite.scene.anims.exists(animKey)) {
+    sprite.setTexture(spec.key, 0).play(animKey);
+  }
+}
 
 export class PixelVfxManager {
   private readonly scene: Phaser.Scene;
@@ -46,6 +60,13 @@ export class PixelVfxManager {
     else sprite.clearTint();
 
     sprite.play(animKey);
+  }
+
+  /** 按真实命中半径 1:1 校准缩放播放区域/反应像素特效 */
+  playArea(id: VfxId, x: number, y: number, targetRadius: number, opts?: Omit<PixelVfxPlayOpts, 'scale'>): void {
+    const spec = VFX_BY_ID[id];
+    const scale = computeAreaVfxScale(targetRadius, spec);
+    this.play(id, x, y, { ...opts, scale });
   }
 
   clearAll(): void {

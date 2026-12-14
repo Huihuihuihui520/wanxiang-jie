@@ -4,11 +4,13 @@ import Phaser from 'phaser';
 import { ARENA } from '../config/arena';
 import { PASSIVE_MECHANIC_PARAMS } from '../data/passiveParams';
 import { SKILL_MECHANIC_PARAMS } from '../data/skillParams';
+import type { VfxId } from '../data/vfxCatalog';
 import type { XinfaModifiers } from '../systems/xinfa';
-import type { AttackCallbacks, CastToken, HitEnemyFn, RingVfxFn } from './AttackTypes';
+import type { AttackCallbacks, CastToken, HitEnemyFn } from './AttackTypes';
 import type { DeployableSystem } from './DeployableSystem';
 import type { EnemyManager } from './EnemyManager';
 import type { GroundAndBeamSystem } from './GroundAndBeamSystem';
+import type { PixelVfxPlayOpts } from './PixelVfxManager';
 
 export type ProjBehavior = 'straight' | 'sword' | 'boomerang' | 'shieldThrow';
 
@@ -85,8 +87,10 @@ export interface ProjSlot {
   chillStepDist: number;
   hitsDone: number;
   absorbed: boolean;
+  baseScale: number;
+  spinVisual: boolean;
   readonly hitIds: Set<number>;
-  readonly visual: Phaser.GameObjects.Rectangle;
+  readonly visual: Phaser.GameObjects.Sprite;
 }
 
 export interface ProjectileUpdateCtx {
@@ -103,7 +107,7 @@ export interface ProjectileUpdateCtx {
   readonly callbacks: AttackCallbacks;
   readonly batchCounters: Map<number, number>;
   readonly hitEnemy: HitEnemyFn;
-  readonly spawnRing: RingVfxFn;
+  readonly playAreaVfx: (id: VfxId, x: number, y: number, radius: number, opts?: Omit<PixelVfxPlayOpts, 'scale'>) => void;
 }
 
 export type SpawnDerivedFn = (cfg: ProjectileSpawn) => void;
@@ -142,7 +146,8 @@ export function stepProjFlight(p: ProjSlot, ctx: ProjectileUpdateCtx, p14Moving:
     else if (p.y > ARENA.bottom) p.y = ARENA.top + p.radius + 2;
     p.damage = Math.round(p.damage * (1 + PASSIVE_MECHANIC_PARAMS.P10.wrapDmgBonus));
     p.radius *= 1 + PASSIVE_MECHANIC_PARAMS.P10.wrapRadiusBonus;
-    p.visual.setScale(1 + PASSIVE_MECHANIC_PARAMS.P10.wrapRadiusBonus);
+    p.baseScale *= 1 + PASSIVE_MECHANIC_PARAMS.P10.wrapRadiusBonus;
+    p.visual.setScale(p.baseScale);
     p.hitIds.clear();
     return;
   }
@@ -155,7 +160,7 @@ export function stepProjFlight(p: ProjSlot, ctx: ProjectileUpdateCtx, p14Moving:
     p.hitIds.clear();
     if (p.token.defId === 'S03' && p.token.tier >= 3) {
       const shockDmg = Math.round(p.damage * SKILL_MECHANIC_PARAMS.S03.tier3WallShockDmgRatio);
-      ctx.spawnRing(p.x, p.y, SKILL_MECHANIC_PARAMS.S03.tier3WallShockRadiusPx, p.token.colorHex, 0.25, 0xffffff, 180);
+      ctx.playAreaVfx('fx_star_impact', p.x, p.y, SKILL_MECHANIC_PARAMS.S03.tier3WallShockRadiusPx, { tint: p.token.colorHex });
       for (const e of ctx.enemies.queryCircle(p.x, p.y, SKILL_MECHANIC_PARAMS.S03.tier3WallShockRadiusPx)) {
         ctx.hitEnemy(e, shockDmg, p.x, p.y, 120, p.token, false);
       }
@@ -270,7 +275,7 @@ export function triggerProjExpire(p: ProjSlot, ctx: ProjectileUpdateCtx, spawnFn
   }
   if (p.splashOnExpireRadius > 0) {
     const dmg = Math.round(p.damage * p.splashOnExpireRatio);
-    ctx.spawnRing(p.x, p.y, p.splashOnExpireRadius, p.token.colorHex, 0.25, 0xffffff, 180);
+    ctx.playAreaVfx('fx_react_fire_metal', p.x, p.y, p.splashOnExpireRadius, { tint: p.token.colorHex });
     for (const e of ctx.enemies.queryCircle(p.x, p.y, p.splashOnExpireRadius)) {
       ctx.hitEnemy(e, dmg, p.x, p.y, 110, p.token, false);
     }

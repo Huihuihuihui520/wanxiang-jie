@@ -1,7 +1,6 @@
 // v2.0 攻击与特效总管：协调统一投射物池、部署场域、地面光束与像素特效、五行双词条与 150ms 引雷触发
 
 import Phaser from 'phaser';
-import { DEPTH } from '../config/depth';
 import { ARTIFACT_BY_ID } from '../data/artifacts';
 import { ELEMENT_META } from '../data/elements';
 import { PASSIVE_MECHANIC_PARAMS } from '../data/passiveParams';
@@ -13,7 +12,7 @@ import { applyArmorBreak, applyBurn, applySeed, applySlow, applySurge, tickEarth
 import { findBounceTarget } from '../systems/targeting';
 import type { XinfaModifiers } from '../systems/xinfa';
 import { dispatchGongfaCast, resolveCastAim, type DispatchDeps } from './AttackSkillDispatch';
-import { DUMMY_CAST_TOKEN, type AttackCallbacks, type CastToken, type RingVfxFn } from './AttackTypes';
+import { DUMMY_CAST_TOKEN, type AttackCallbacks, type CastToken } from './AttackTypes';
 import { DeployableSystem } from './DeployableSystem';
 import type { EnemyInstance, EnemyManager } from './EnemyManager';
 import { GroundAndBeamSystem } from './GroundAndBeamSystem';
@@ -22,7 +21,6 @@ import { ProjectileSystem, type ProjectileSpawn } from './ProjectileSystem';
 
 interface PendingS04Shot { delayMs: number; px: number; py: number; aim: number; dmg: number; token: CastToken; isFinal: boolean; }
 interface PendingEchoShot { delayMs: number; sourceId: string; px: number; py: number; aim: number; dmg: number; token: CastToken; }
-interface RingEffect { active: boolean; elapsedMs: number; durationMs: number; readonly arc: Phaser.GameObjects.Arc; }
 
 export class AttackManager {
   readonly pixelVfx: PixelVfxManager;
@@ -30,7 +28,6 @@ export class AttackManager {
   readonly deploy: DeployableSystem;
   readonly ground: GroundAndBeamSystem;
   readonly batchCounters = new Map<number, number>();
-  private readonly rings: RingEffect[] = [];
   private readonly s04Queue: PendingS04Shot[] = [];
   private readonly echoQueue: PendingEchoShot[] = [];
   private shareGroupSeq = 1;
@@ -38,14 +35,8 @@ export class AttackManager {
   constructor(scene: Phaser.Scene) {
     this.pixelVfx = new PixelVfxManager(scene);
     this.projectiles = new ProjectileSystem(scene);
-    const playFn = (id: Parameters<PixelVfxManager['play']>[0], x: number, y: number, opts?: Parameters<PixelVfxManager['play']>[3]): void => {
-      this.pixelVfx.play(id, x, y, opts);
-    };
-    this.deploy = new DeployableSystem(scene, playFn);
-    this.ground = new GroundAndBeamSystem(scene, playFn);
-    for (let i = 0; i < 24; i++) {
-      this.rings.push({ active: false, elapsedMs: 0, durationMs: 220, arc: scene.add.circle(0, 0, 40, 0xffffff, 0.25).setDepth(DEPTH.playerVfx).setVisible(false) });
-    }
+    this.deploy = new DeployableSystem(scene, this.pixelVfx);
+    this.ground = new GroundAndBeamSystem(scene, this.pixelVfx);
   }
 
   executeCast(
@@ -150,7 +141,6 @@ export class AttackManager {
   ): void {
     const dt = dtMs / 1000;
     const deps = this.createDeps(mods, enemies, callbacks, getShield, setShield);
-    const spawnRing: RingVfxFn = (x, y, r, fc, fa, sc, dur) => this.spawnRingVfx(x, y, r, fc, fa, sc, dur);
     const spawnBolt = (x: number, y: number, ang: number, spd: number, bdmg: number, pierce: number, el: Element, col: number, homing = false): void => {
       this.fireDerivedBolt(x, y, ang, spd, bdmg, pierce, el, col, mods, homing);
     };
@@ -178,32 +168,22 @@ export class AttackManager {
       dispatchGongfaCast(q.sourceId, q.px, q.py, q.aim, q.dmg, 0, q.token, deps);
     }
 
-    this.projectiles.update({ dtMs, dt, px, py, playerFullHp, playerMovingMs, enemies, deploy: this.deploy, ground: this.ground, mods, callbacks, batchCounters: this.batchCounters, hitEnemy: deps.hitEnemy, spawnRing });
-    this.deploy.update(dtMs, dt, px, py, enemies, deps.hitEnemy, spawnRing, spawnBolt, callbacks);
-    this.ground.update(dtMs, px, py, pickupRadius, enemies, deps.hitEnemy, spawnRing, callbacks, (sx, sy, tok) => {
+    this.projectiles.update({
+      dtMs, dt, px, py, playerFullHp, playerMovingMs, enemies, deploy: this.deploy, ground: this.ground,
+      mods, callbacks, batchCounters: this.batchCounters, hitEnemy: deps.hitEnemy,
+      playAreaVfx: (id, x, y, r, opts) => this.pixelVfx.playArea(id, x, y, r, opts),
+    });
+    this.deploy.update(dtMs, dt, px, py, enemies, deps.hitEnemy, spawnBolt, callbacks);
+    this.ground.update(dtMs, px, py, pickupRadius, enemies, deps.hitEnemy, callbacks, (sx, sy, tok) => {
       for (let k = 0; k < SKILL_MECHANIC_PARAMS.S06.tier3SparkCount; k++) {
         spawnBolt(sx, sy, (Math.PI * 2 * k) / 4, 480, Math.round(tok.spiritPower * SKILL_MECHANIC_PARAMS.S06.tier3SparkDmgRatio), 0, tok.element, tok.colorHex, false);
       }
     });
-    for (const r of this.rings) {
-      if (!r.active) continue;
-      r.elapsedMs += dtMs;
-      const u = Math.min(1, r.elapsedMs / r.durationMs);
-      r.arc.setScale(0.35 + u * 0.65).setAlpha(Math.max(0, 1 - u));
-      if (u >= 1) { r.active = false; r.arc.setVisible(false); }
-    }
-  }
-
-  spawnRingVfx(x: number, y: number, radius: number, fillColor: number, fillAlpha: number, strokeColor: number, durationMs = 220): void {
-    const slot = this.rings.find((r) => !r.active) ?? this.rings[0];
-    slot.active = true; slot.elapsedMs = 0; slot.durationMs = durationMs;
-    slot.arc.setPosition(x, y).setRadius(radius).setFillStyle(fillColor, fillAlpha).setStrokeStyle(2, strokeColor, 0.9).setScale(0.35).setAlpha(1).setVisible(true);
   }
 
   clearAll(): void {
     this.s04Queue.length = 0; this.echoQueue.length = 0; this.batchCounters.clear();
     this.projectiles.clearAll(); this.deploy.clearAll(); this.ground.clearAll(); this.pixelVfx.clearAll();
-    for (const r of this.rings) { r.active = false; r.arc.setVisible(false); }
   }
 
   private createDeps(mods: XinfaModifiers, enemies: EnemyManager, callbacks: AttackCallbacks, getShield: () => number, setShield: (v: number) => void): DispatchDeps {
@@ -237,11 +217,11 @@ export class AttackManager {
     return {
       enemies, deploy: this.deploy, ground: this.ground,
       pixelVfx: (id, x, y, opts) => this.pixelVfx.play(id, x, y, opts),
+      playAreaVfx: (id, x, y, r, opts) => this.pixelVfx.playArea(id, x, y, r, opts),
       mods, batchCounters: this.batchCounters, getShield, setShield, spawnProj,
       queueS04Shot: (delayMs, px, py, aim, dmg, token, isFinal) => this.s04Queue.push({ delayMs, px, py, aim, dmg, token, isFinal }),
       queueEchoAftershock: (delayMs, sourceId, px, py, aim, dmg, token) => this.echoQueue.push({ delayMs, sourceId, px, py, aim, dmg, token }),
       hitEnemy,
-      spawnRing: (x, y, r, fc, fa, sc, dur) => this.spawnRingVfx(x, y, r, fc, fa, sc, dur),
       strikeRod: (target, baseDmg, token, chainLeft, visited) => this.strikeRod(target, baseDmg, token, chainLeft, visited, enemies, hitEnemy),
       nextShareGroupId: () => this.shareGroupSeq++,
       callbacks,
@@ -270,7 +250,7 @@ export class AttackManager {
         e.status.seedStacks = 0;
         if (mods.metalWoodSynergyOn) applyArmorBreak(e.status, PASSIVE_MECHANIC_PARAMS.P21.metalSeedArmorBreakStacks, 4000);
         const mult = mods.metalWoodSynergyOn && e.status.armorBreakStacks > 0 ? PASSIVE_MECHANIC_PARAMS.P21.metalSeedBurstMult : 1;
-        this.spawnRingVfx(e.x, e.y, 48, ELEMENT_META.wood.hex, 0.25, 0xffffff, 180);
+        this.pixelVfx.playArea('fx_react_metal_wood', e.x, e.y, 48);
         enemies.damage(e, Math.round(token.spiritPower * 0.45 * mult), fx, fy, 40, callbacks.onKill, false);
       }
     } else if (el === 'water') {
@@ -281,7 +261,7 @@ export class AttackManager {
       if (mods.iceFireShatterOn && e.status.slowMs > 0 && e.status.shatterIcdMs <= 0) {
         e.status.shatterIcdMs = 1200;
         const sDmg = Math.round(token.spiritPower * PASSIVE_MECHANIC_PARAMS.P20.shatterDmgRatio);
-        this.spawnRingVfx(e.x, e.y, PASSIVE_MECHANIC_PARAMS.P20.shatterRadiusPx, 0x38bdf8, 0.28, 0xff7a26, 200);
+        this.pixelVfx.playArea('fx_react_water_fire', e.x, e.y, PASSIVE_MECHANIC_PARAMS.P20.shatterRadiusPx);
         for (const near of enemies.queryCircle(e.x, e.y, PASSIVE_MECHANIC_PARAMS.P20.shatterRadiusPx)) {
           hitEnemy(near, sDmg, e.x, e.y, 90, { ...token, isDerived: true, batchId: null }, false);
         }
@@ -293,7 +273,7 @@ export class AttackManager {
 
   private strikeRod(target: EnemyInstance, dmg: number, token: CastToken, chainLeft: number, visited: Set<number>, enemies: EnemyManager, hitEnemy: DispatchDeps['hitEnemy']): void {
     this.pixelVfx.play('lightning_strike', target.x, target.y, { tint: ELEMENT_META.water.hex, scale: 0.7 });
-    this.spawnRingVfx(target.x, target.y, SKILL_MECHANIC_PARAMS.S07.strikeRadiusPx, 0x3cc8f5, 0.28, 0xffffff, 180);
+    this.pixelVfx.playArea('fx_bagua_pulse', target.x, target.y, SKILL_MECHANIC_PARAMS.S07.strikeRadiusPx, { tint: 0x3cc8f5 });
     for (const e of enemies.queryCircle(target.x, target.y, SKILL_MECHANIC_PARAMS.S07.strikeRadiusPx)) {
       hitEnemy(e, dmg, target.x, target.y, 40, { ...token, isDerived: true, batchId: null }, false);
     }
@@ -301,7 +281,7 @@ export class AttackManager {
     const next = findBounceTarget(target.x, target.y, enemies.active, SKILL_MECHANIC_PARAMS.S07.chainJumpRangePx, visited);
     if (next) {
       visited.add(next.id);
-      this.ground.drawBeam([{ x: target.x, y: target.y }, { x: next.x, y: next.y }], 0x3cc8f5, 4, 150);
+      this.ground.drawBeam([{ x: target.x, y: target.y }, { x: next.x, y: next.y }], 0x3cc8f5, 5, 160, 'lightning');
       this.strikeRod(next, Math.round(dmg * 0.78), token, chainLeft - 1, visited, enemies, hitEnemy);
     }
   }

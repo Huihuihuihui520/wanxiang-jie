@@ -68,16 +68,6 @@ export type HitEnemyFn = (
   isProjectileHit?: boolean,
 ) => boolean;
 
-export type RingVfxFn = (
-  x: number,
-  y: number,
-  radius: number,
-  fillColor: number,
-  fillAlpha: number,
-  strokeColor: number,
-  durationMs: number,
-) => void;
-
 export const DUMMY_CAST_TOKEN: CastToken = {
   slotIndex: 0,
   defId: 'S01',

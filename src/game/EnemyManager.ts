@@ -6,6 +6,7 @@ import { DEPTH } from '../config/depth';
 import { LIMITS } from '../config/limits';
 import type { EnemyDef, EnemyKind } from '../data/types';
 import { ENEMY_DEFS } from '../data/waves';
+import { VFX_BY_ID } from '../data/vfxCatalog';
 import { clampToArena } from '../systems/arena';
 import { createEnemyStatus, resetEnemyStatus, stepEnemyStatus, type EnemyStatus } from '../systems/enemyStatus';
 import { computeKnockbackVelocity, decayVelocity } from '../systems/juice';
@@ -16,6 +17,7 @@ import { findNearest } from '../systems/targeting';
 import { distanceSq } from '../systems/vec';
 import { stepAscensionBoss, stepCharger, stepTeleporter } from './BossController';
 import { EnemyAux, type ReflectedBulletSeed, type TelegraphHandle } from './EnemyAux';
+import { applySpriteVfx } from './PixelVfxManager';
 
 export interface EnemyInstance {
   readonly id: number;
@@ -45,7 +47,7 @@ export interface EnemyInstance {
   bossPendingAction: 'charge' | 'beam';
   telegraph: TelegraphHandle | null;
   readonly body: Phaser.GameObjects.Arc;
-  readonly rodMark: Phaser.GameObjects.Rectangle;
+  readonly rodMark: Phaser.GameObjects.Sprite;
   readonly hpBg: Phaser.GameObjects.Rectangle;
   readonly hpFill: Phaser.GameObjects.Rectangle;
 }
@@ -82,7 +84,7 @@ export class EnemyManager {
     this.aux = new EnemyAux(scene);
     for (let i = 0; i < LIMITS.maxEnemies; i++) {
       const body = scene.add.circle(0, 0, 14, 0x94a3b8, 1).setDepth(DEPTH.entities).setVisible(false);
-      const rodMark = scene.add.rectangle(0, 0, 6, 16, 0x3cc8f5, 1).setStrokeStyle(1, 0xffffff, 1).setDepth(DEPTH.entities + 1).setVisible(false);
+      const rodMark = scene.add.sprite(0, 0, VFX_BY_ID.fx_lightning_rod.key, 0).setScale(0.7).setDepth(DEPTH.entities + 1).setVisible(false);
       const hpBg = scene.add.rectangle(0, 0, 28, 4, 0x0f172a, 0.9).setDepth(DEPTH.entities).setVisible(false);
       const hpFill = scene.add.rectangle(0, 0, 28, 4, 0xef4444, 1).setDepth(DEPTH.entities).setVisible(false);
       this.pool.push({
@@ -324,6 +326,7 @@ export class EnemyManager {
     slot.chargeLeft = 0; slot.bossRingTimerMs = 0; slot.bossPendingAction = 'charge'; slot.telegraph = null;
     slot.body.setPosition(x, y).setRadius(def.radius).setScale(slot.scaleSpring.x).setFillStyle(def.color, 1)
       .setStrokeStyle(def.isElite ? 3 : 1.5, def.isElite ? 0xfef08a : 0x0f172a, 1).setVisible(true);
+    applySpriteVfx(slot.rodMark, 'fx_lightning_rod');
     this.syncHpBar(slot);
     this.activeList.push(slot);
     return true;
