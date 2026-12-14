@@ -2,7 +2,7 @@
 
 import { ARTIFACT_BY_ID, ARTIFACTS, STARTER_GONGFA_IDS, TIER_NAMES } from '../data/artifacts';
 import { ELEMENTS_ORDER } from '../data/elements';
-import { PILL_DEFS, SHOP_PARAMS, SKILL_TIER_PRICE } from '../data/shop';
+import { PILL_DEFS, PILL_EFFECTS, SHOP_PARAMS, SKILL_TIER_PRICE } from '../data/shop';
 import type { ArtifactDef, ArtifactTier, BuildTag, Element, PillKind, SlotArtifact, XinfaDef } from '../data/types';
 import { MVP_WAVES } from '../data/waves';
 import { BREAKTHROUGH_IMMORTAL_IDS, XINFA_BY_ID, XINFAS } from '../data/xinfa';

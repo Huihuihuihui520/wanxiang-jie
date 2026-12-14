@@ -3,7 +3,6 @@
 import Phaser from 'phaser';
 import { ARENA } from '../config/arena';
 import { ARTIFACT_BY_ID } from '../data/artifacts';
-import { ELEMENT_META } from '../data/elements';
 import { PASSIVE_MECHANIC_PARAMS } from '../data/passiveParams';
 import { SKILL_MECHANIC_PARAMS } from '../data/skillParams';
 import { clampToArena } from '../systems/arena';

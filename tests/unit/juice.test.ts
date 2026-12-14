@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { ARTIFACTS } from '../../src/data/artifacts';
-import { SHOP_PARAMS } from '../../src/data/shop';
+import { ARTIFACTS, STARTER_GONGFA_IDS } from '../../src/data/artifacts';
+import { PLAYER_BASE, SHOP_PARAMS, SKILL_TIER_PRICE } from '../../src/data/shop';
 import { ENEMY_DEFS, MVP_WAVES } from '../../src/data/waves';
 import {
   addTrauma,
@@ -57,9 +57,11 @@ describe('手感弹簧、创伤震屏与阻尼击退', () => {
     expect(vy).toBe(0);
   });
 
-  it('经济上下限与首波清兵效率：满杀买不满3件，60%击杀也稳买最贵1阶功法，6本初始功法均两招内带走妖卒', () => {
-    for (const def of ARTIFACTS.filter((a) => ['flying_sword', 'qi_ring', 'sword_rain', 'heaven_smite', 'spirit_whisk', 'soul_palm'].includes(a.id))) {
-      expect(def.baseDamage * 2).toBeGreaterThan(ENEMY_DEFS.grunt.hp);
+  it('经济上下限与首波清兵效率：满杀买不满3件1阶，60%击杀稳买1阶功法，6本初始功法两拍内带走妖卒', () => {
+    const starterSet = new Set<string>(STARTER_GONGFA_IDS);
+    for (const def of ARTIFACTS.filter((a) => starterSet.has(a.id))) {
+      const castDmg = PLAYER_BASE.spiritPower * def.baseDamageRatio * Math.max(1, def.baseProjectileCount);
+      expect(castDmg * 2).toBeGreaterThan(ENEMY_DEFS.grunt.hp);
     }
 
     const wave1 = MVP_WAVES[0];
@@ -72,11 +74,7 @@ describe('手感弹簧、创伤震屏与阻尼击退', () => {
     const maxWave1Orbs = totalSpawns * ENEMY_DEFS.grunt.orbDrop + SHOP_PARAMS.startingOrbs;
     const realisticOrbs = Math.floor(totalSpawns * 0.6) * ENEMY_DEFS.grunt.orbDrop + SHOP_PARAMS.startingOrbs;
 
-    const prices = ARTIFACTS.map((a) => a.basePrice).sort((a, b) => a - b);
-    const cheapestThree = prices.slice(0, 3).reduce((s, p) => s + p, 0);
-    const mostExpensiveOne = prices[prices.length - 1];
-
-    expect(maxWave1Orbs).toBeLessThan(cheapestThree);
-    expect(realisticOrbs).toBeGreaterThanOrEqual(mostExpensiveOne);
+    expect(maxWave1Orbs).toBeLessThan(SKILL_TIER_PRICE[1] * 3);
+    expect(realisticOrbs).toBeGreaterThanOrEqual(SKILL_TIER_PRICE[1]);
   });
 });

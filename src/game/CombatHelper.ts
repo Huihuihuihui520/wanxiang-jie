@@ -201,7 +201,10 @@ export interface ShopCallbackDeps {
 }
 
 export function createShopCallbacks(deps: ShopCallbackDeps): ShopCallbacks {
-  const playTone = (t: 'buy' | 'fail' | 'refresh'): void => deps.audio.play(t);
+  const playTone = (t: 'buy' | 'fail' | 'refresh'): void => {
+    if (t === 'buy') deps.audio.play('buy');
+    else if (t === 'refresh') deps.audio.play('merge');
+  };
   return {
     onBuyOffer: (idx) => {
       const ctx = deps.getCtx();

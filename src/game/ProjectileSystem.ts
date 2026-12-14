@@ -29,7 +29,7 @@ export class ProjectileSystem {
 
   constructor(scene: Phaser.Scene) {
     for (let i = 0; i < LIMITS.maxProjectiles; i++) {
-      const visual = scene.add.rectangle(0, 0, 14, 6, 0xf6c84c, 1).setDepth(DEPTH.projectiles).setVisible(false);
+      const visual = scene.add.rectangle(0, 0, 14, 6, 0xf6c84c, 1).setDepth(DEPTH.playerVfx).setVisible(false);
       this.pool.push({
         active: false, x: 0, y: 0, originX: 0, originY: 0, vx: 0, vy: 0,
         radius: 6, damage: 10, knockback: 80, lifeMs: 1000, pierceLeft: 0,
@@ -77,7 +77,7 @@ export class ProjectileSystem {
     slot.pierceLeft = cfg.pierceLeft + mods.extraPierce;
     slot.behavior = cfg.behavior; slot.token = cfg.token;
     slot.homingTurnRad = cfg.homingTurnRad ?? 0;
-    slot.bouncesLeft = Math.min(LIMITS.maxBouncesPerProjectile, bounceGrant);
+    slot.bouncesLeft = Math.min(LIMITS.maxWallTriggersPerProjectile, bounceGrant);
     slot.wrapLeft = wrapFlag; slot.bounceDmgGain = cfg.bounceDmgGain ?? 0; slot.bounceSpeedGain = cfg.bounceSpeedGain ?? 0;
     slot.enemyBouncesLeft = cfg.enemyBouncesLeft ?? 0;
     slot.swordPhase = 'out'; slot.swordDist = 0; slot.swordMaxDist = cfg.swordMaxDist ?? 160;
@@ -142,9 +142,7 @@ export class ProjectileSystem {
           p.absorbed = true; this.deactivateAt(i, ctx); continue;
         }
       }
-      if (p.behavior === 'straight' && ctx.deploy.checkVortexHit(p.x, p.y, p.radius, ctx.enemies, (e, dmg, fx, fy, kb) => {
-        ctx.hitEnemy(e, dmg, fx, fy, kb, p.token, false);
-      }, ctx.spawnRing, (bx, by, ang, spd, bdmg, pierce, _el, _col, homing) => {
+      if (p.behavior === 'straight' && ctx.deploy.checkVortexHit(p.x, p.y, p.radius, ctx.enemies, (e, dmg, fx, fy, kb) => ctx.hitEnemy(e, dmg, fx, fy, kb, p.token, false), ctx.spawnRing, (bx, by, ang, spd, bdmg, pierce, _el, _col, homing) => {
         spawnDerived({
           x: bx, y: by, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, radius: 7, damage: bdmg, knockback: 90,
           lifeMs: 900, pierceLeft: pierce, behavior: 'straight', homingTurnRad: homing ? 3.2 : 0,

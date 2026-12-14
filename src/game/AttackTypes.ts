@@ -15,6 +15,8 @@ export interface CastToken {
   readonly dualTraitElement: Element | null;
   readonly role: GongfaRole;
   readonly pressure: number;
+  readonly speedMul: number;
+  readonly areaMul: number;
   readonly batchId: number | null;
   readonly spiritPower: number;
   readonly playerDamageMul: number;
@@ -84,6 +86,8 @@ export const DUMMY_CAST_TOKEN: CastToken = {
   dualTraitElement: null,
   role: 'aoe',
   pressure: 0,
+  speedMul: 1,
+  areaMul: 1,
   batchId: null,
   spiritPower: 20,
   playerDamageMul: 1,

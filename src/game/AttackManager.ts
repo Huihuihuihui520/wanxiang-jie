@@ -35,7 +35,7 @@ export class AttackManager {
   private readonly echoQueue: PendingEchoShot[] = [];
   private shareGroupSeq = 1;
 
-  constructor(private readonly scene: Phaser.Scene) {
+  constructor(scene: Phaser.Scene) {
     this.pixelVfx = new PixelVfxManager(scene);
     this.projectiles = new ProjectileSystem(scene);
     const playFn = (id: Parameters<PixelVfxManager['play']>[0], x: number, y: number, opts?: Parameters<PixelVfxManager['play']>[3]): void => {
@@ -69,6 +69,7 @@ export class AttackManager {
     const token: CastToken = {
       slotIndex: cast.slotIndex, defId: cast.defId, tier: cast.tier, element: cast.element,
       dualTraitElement: cast.dualTraitElement, role: cast.role, pressure: cast.pressure,
+      speedMul: cast.speedMul, areaMul: cast.areaMul,
       batchId: cast.batchId, spiritPower, playerDamageMul,
       critRate: baseCritRate + cast.critBonus, critMult,
       colorHex: meta.hex, colorCss: meta.css, isDerived: false,
@@ -191,7 +192,6 @@ export class AttackManager {
       r.arc.setScale(0.35 + u * 0.65).setAlpha(Math.max(0, 1 - u));
       if (u >= 1) { r.active = false; r.arc.setVisible(false); }
     }
-    this.pixelVfx.update(dtMs);
   }
 
   spawnRingVfx(x: number, y: number, radius: number, fillColor: number, fillAlpha: number, strokeColor: number, durationMs = 220): void {
