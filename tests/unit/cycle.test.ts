@@ -19,7 +19,8 @@ describe('v2.0 周天五行轮转、硬下限溢出、回响与 B03 单批湮灭
     expect(getElementRelation('metal', 'water')).toBe('generate');
     expect(getElementRelation('water', 'wood')).toBe('generate');
     expect(getElementRelation('metal', 'earth', true)).toBe('generate');
-    expect(getElementRelation('earth', 'metal', true)).toBe('generate');
+    expect(getElementRelation('earth', 'fire', true)).toBe('generate');
+    expect(getElementRelation('earth', 'metal', true)).toBe('neutral');
 
     expect(getElementRelation('metal', 'wood')).toBe('counter');
     expect(getElementRelation('wood', 'metal')).toBe('counter');
