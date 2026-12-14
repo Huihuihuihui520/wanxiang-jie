@@ -11,12 +11,13 @@ import { applyExposed, applyLightningRod, applyRoot, tickEarthPoise } from '../s
 import { spreadAngles } from '../systems/targeting';
 import { distanceSq } from '../systems/vec';
 import type { XinfaModifiers } from '../systems/xinfa';
-import type { AttackCallbacks, CastToken, HitEnemyFn, RingVfxFn } from './AttackTypes';
+import type { VfxId } from '../data/vfxCatalog';
+import type { AttackCallbacks, CastToken, HitEnemyFn } from './AttackTypes';
 import type { DeployableSystem } from './DeployableSystem';
 import type { ReflectedBulletSeed } from './EnemyAux';
 import type { EnemyInstance, EnemyManager } from './EnemyManager';
 import type { GroundAndBeamSystem } from './GroundAndBeamSystem';
-import type { PlayPixelVfxFn } from './PixelVfxManager';
+import type { PixelVfxPlayOpts, PlayPixelVfxFn } from './PixelVfxManager';
 import type { ProjectileSpawn } from './ProjectileSystem';
 
 export interface DispatchDeps {
@@ -24,6 +25,7 @@ export interface DispatchDeps {
   readonly deploy: DeployableSystem;
   readonly ground: GroundAndBeamSystem;
   readonly pixelVfx: PlayPixelVfxFn;
+  readonly playAreaVfx: (id: VfxId, x: number, y: number, radius: number, opts?: Omit<PixelVfxPlayOpts, 'scale'>) => void;
   readonly mods: XinfaModifiers;
   readonly batchCounters: Map<number, number>;
   readonly getShield: () => number;
@@ -32,7 +34,6 @@ export interface DispatchDeps {
   readonly queueS04Shot: (delayMs: number, px: number, py: number, aim: number, dmg: number, token: CastToken, isFinal: boolean) => void;
   readonly queueEchoAftershock: (delayMs: number, sourceId: string, px: number, py: number, aim: number, dmg: number, token: CastToken) => void;
   readonly hitEnemy: HitEnemyFn;
-  readonly spawnRing: RingVfxFn;
   readonly strikeRod: (target: EnemyInstance, baseDmg: number, token: CastToken, chainLeft: number, visited: Set<number>) => void;
   readonly nextShareGroupId: () => number;
   readonly callbacks: AttackCallbacks;
@@ -213,7 +214,7 @@ export function dispatchGongfaCast(
       const cx = picked.reduce((s, e) => s + e.x, 0) / picked.length;
       const cy = picked.reduce((s, e) => s + e.y, 0) / picked.length;
       const gid = token.tier >= 4 ? deps.nextShareGroupId() : 0;
-      deps.ground.drawBeam(picked.map((e) => ({ x: e.x, y: e.y })), token.colorHex, 8, 220);
+      deps.ground.drawBeam(picked.map((e) => ({ x: e.x, y: e.y })), token.colorHex, 8, 240, 'chain');
       for (const e of picked) {
         if (!e.def.isBoss) { e.x = Phaser.Math.Linear(e.x, cx, 0.38); e.y = Phaser.Math.Linear(e.y, cy, 0.38); }
         applyRoot(e.status, m.rootDurationMs);
@@ -222,7 +223,7 @@ export function dispatchGongfaCast(
         deps.hitEnemy(e, baseDmg, px, py, 0, token, false);
       }
       if (token.tier >= 3) {
-        deps.spawnRing(cx, cy, m.tier3CenterBurstRadiusPx, token.colorHex, 0.3, 0xffffff, 220);
+        deps.playAreaVfx('fx_bagua_pulse', cx, cy, m.tier3CenterBurstRadiusPx, { tint: token.colorHex });
         for (const e of deps.enemies.queryCircle(cx, cy, m.tier3CenterBurstRadiusPx)) deps.hitEnemy(e, Math.round(baseDmg * m.tier3CenterBurstDmgRatio), cx, cy, 80, token, false);
       }
       return;
@@ -254,8 +255,7 @@ export function dispatchGongfaCast(
         deps.callbacks.onBulletCleared(ox, oy, cleared);
         if (token.tier >= 4) deps.callbacks.onApplySpeedBuff(Math.min(0.6, cleared * m.tier4MoveSpeedBuffPerClear), m.tier4MoveSpeedBuffMs);
       }
-      deps.spawnRing(ox, oy, r * 0.72, token.colorHex, 0.22, 0xffffff, 180);
-      deps.pixelVfx('double_slash', ox + Math.cos(aim) * 32, oy + Math.sin(aim) * 32, { tint: token.colorHex, rotation: aim });
+      deps.playAreaVfx('fx_whisk_sweep', ox, oy, r, { tint: token.colorHex, rotation: aim });
       for (const e of deps.enemies.queryCircle(ox, oy, r)) deps.hitEnemy(e, baseDmg, px, py, def.knockback, token, false);
       return;
     }
@@ -274,8 +274,8 @@ export function dispatchGongfaCast(
       deps.callbacks.onAddShield({ amount: m.baseShieldGain + p * m.pressureExtraShieldPerStack, fromMystic: true });
       const plateCnt = Math.min(6, 2 + Math.floor(p / m.pressurePerExtraPlate));
       deps.deploy.spawnOrbitPlates(plateCnt, baseDmg, token);
-      deps.spawnRing(px, py, m.castPulseRadiusPx, token.colorHex, 0.25, 0xffffff, 200);
-      deps.pixelVfx('divine_shield', px, py, { tint: token.colorHex, scale: 0.75 });
+      deps.playAreaVfx('fx_bagua_pulse', px, py, m.castPulseRadiusPx, { tint: token.colorHex });
+      deps.pixelVfx('divine_shield', px, py, { tint: token.colorHex, scale: 0.72 });
       for (const e of deps.enemies.queryCircle(px, py, m.castPulseRadiusPx)) {
         if ((e.def.knockbackResist ?? 1) === 0 && tickEarthPoise(e.status)) deps.hitEnemy(e, Math.round(baseDmg * 0.8), px, py, 0, token, false);
         deps.hitEnemy(e, Math.round(baseDmg * 0.7), px, py, def.knockback, token, false);
@@ -300,7 +300,7 @@ export function dispatchGongfaCast(
     case 'S15': {
       const m = SKILL_MECHANIC_PARAMS.S15;
       deps.deploy.spawnTurret(px, py, m.baseDurationMs + p * m.pressureExtraDurationMsPerStack, baseDmg, p, token);
-      deps.pixelVfx('rune_circle', px, py, { tint: token.colorHex, scale: 0.65 });
+      deps.playAreaVfx('fx_bagua_pulse', px, py, 56, { tint: token.colorHex });
       return;
     }
     default: {

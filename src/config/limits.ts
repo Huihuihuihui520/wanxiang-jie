@@ -48,7 +48,7 @@ export const LIMITS = {
   /** 碰撞空间网格单元边长（像素） */
   spatialGridCellSize: 64,
   /** 像素技能特效精灵对象池上限 */
-  maxPixelVfxSprites: 48,
+  maxPixelVfxSprites: 64,
   /** 帧率低于该值时降低非关键特效 */
   lowFpsThreshold: 45,
 } as const;

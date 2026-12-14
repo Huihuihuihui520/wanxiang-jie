@@ -121,7 +121,7 @@ export function triggerS12BreakShock(
   attacks: AttackManager,
   onKill: EnemyKillCallback,
 ): void {
-  attacks.spawnRingVfx(px, py, SKILL_MECHANIC_PARAMS.S12.tier3BreakShockRadiusPx, 0xc88f52, 0.3, 0xffffff, 220);
+  attacks.pixelVfx.playArea('fx_bagua_pulse', px, py, SKILL_MECHANIC_PARAMS.S12.tier3BreakShockRadiusPx, { tint: 0xc88f52 });
   for (const e of enemies.queryCircle(px, py, SKILL_MECHANIC_PARAMS.S12.tier3BreakShockRadiusPx)) {
     enemies.damage(e, Math.round(spiritPower * SKILL_MECHANIC_PARAMS.S12.tier3BreakShockDmgRatio), px, py, 180, onKill, false);
   }

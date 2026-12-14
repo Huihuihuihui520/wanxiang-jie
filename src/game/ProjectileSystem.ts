@@ -5,10 +5,12 @@ import { DEPTH } from '../config/depth';
 import { LIMITS } from '../config/limits';
 import { PASSIVE_MECHANIC_PARAMS } from '../data/passiveParams';
 import { SKILL_MECHANIC_PARAMS } from '../data/skillParams';
+import { VFX_BY_ID, type VfxId } from '../data/vfxCatalog';
 import { registerBatchEntity } from '../systems/cycle';
 import { distanceSq } from '../systems/vec';
 import type { XinfaModifiers } from '../systems/xinfa';
 import { DUMMY_CAST_TOKEN } from './AttackTypes';
+import { applySpriteVfx } from './PixelVfxManager';
 import {
   refractProjThroughMirror,
   steerProjToward,
@@ -29,7 +31,7 @@ export class ProjectileSystem {
 
   constructor(scene: Phaser.Scene) {
     for (let i = 0; i < LIMITS.maxProjectiles; i++) {
-      const visual = scene.add.rectangle(0, 0, 14, 6, 0xf6c84c, 1).setDepth(DEPTH.playerVfx).setVisible(false);
+      const visual = scene.add.sprite(0, 0, VFX_BY_ID.proj_qi_blade.key, 0).setDepth(DEPTH.playerVfx).setVisible(false);
       this.pool.push({
         active: false, x: 0, y: 0, originX: 0, originY: 0, vx: 0, vy: 0,
         radius: 6, damage: 10, knockback: 80, lifeMs: 1000, pierceLeft: 0,
@@ -40,7 +42,8 @@ export class ProjectileSystem {
         scarTimerMs: 0, healPerCatch: 0, catchedAnyHit: false, fullHpReboundsLeft: 0,
         splitOnHit: 0, burstOnExpire: 0, splashOnExpireRadius: 0, splashOnExpireRatio: 0,
         isLineProj: false, mirrorRefracted: false, mireBoosted: false,
-        chillStepDist: 0, hitsDone: 0, absorbed: false, hitIds: new Set(), visual,
+        chillStepDist: 0, hitsDone: 0, absorbed: false, baseScale: 1, spinVisual: false,
+        hitIds: new Set(), visual,
       });
     }
   }
@@ -91,10 +94,11 @@ export class ProjectileSystem {
     slot.mireBoosted = false; slot.chillStepDist = 0; slot.hitsDone = 0; slot.absorbed = false;
     slot.hitIds.clear();
 
-    const w = cfg.behavior === 'sword' ? Math.max(22, cfg.radius * 2) : Math.max(10, cfg.radius * 2);
-    const h = cfg.behavior === 'sword' ? 8 : Math.max(6, cfg.radius * 1.1);
-    slot.visual.setSize(w, h).setFillStyle(cfg.token.colorHex, 1).setStrokeStyle(1, 0xffffff, 0.85)
-      .setPosition(slot.x, slot.y).setRotation(Math.atan2(slot.vy, slot.vx)).setVisible(true);
+    const vfxId = this.pickProjVfxId(cfg);
+    slot.spinVisual = cfg.behavior === 'boomerang' || cfg.behavior === 'shieldThrow' || cfg.token.defId === 'S03';
+    slot.baseScale = vfxId === 'proj_flying_sword' ? 1.15 : vfxId === 'proj_orb' ? Math.max(0.85, cfg.radius / 10) : Math.max(0.9, cfg.radius / 7.5);
+    applySpriteVfx(slot.visual, vfxId, cfg.token.colorHex);
+    slot.visual.setScale(slot.baseScale).setPosition(slot.x, slot.y).setRotation(Math.atan2(slot.vy, slot.vx)).setVisible(true);
 
     if (cfg.token.batchId !== null && batchCounters) {
       batchCounters.set(cfg.token.batchId, (batchCounters.get(cfg.token.batchId) ?? 0) + 1);
@@ -121,7 +125,7 @@ export class ProjectileSystem {
       if (!p.active) { this.deactivateAt(i, ctx); continue; }
 
       if (!p.mireBoosted && ctx.ground.checkMireBoost(p.x, p.y)) {
-        p.mireBoosted = true; p.vx *= 1.25; p.vy *= 1.25; p.radius *= 1.25; p.visual.setScale(1.25);
+        p.mireBoosted = true; p.vx *= 1.25; p.vy *= 1.25; p.radius *= 1.25; p.baseScale *= 1.25; p.visual.setScale(p.baseScale);
       }
 
       if ((p.token.element === 'metal' || p.token.dualTraitElement === 'metal') && p.token.clearBudget.left > 0) {
@@ -142,7 +146,7 @@ export class ProjectileSystem {
           p.absorbed = true; this.deactivateAt(i, ctx); continue;
         }
       }
-      if (p.behavior === 'straight' && ctx.deploy.checkVortexHit(p.x, p.y, p.radius, ctx.enemies, (e, dmg, fx, fy, kb) => ctx.hitEnemy(e, dmg, fx, fy, kb, p.token, false), ctx.spawnRing, (bx, by, ang, spd, bdmg, pierce, _el, _col, homing) => {
+      if (p.behavior === 'straight' && ctx.deploy.checkVortexHit(p.x, p.y, p.radius, ctx.enemies, (e, dmg, fx, fy, kb) => ctx.hitEnemy(e, dmg, fx, fy, kb, p.token, false), (bx, by, ang, spd, bdmg, pierce, _el, _col, homing) => {
         spawnDerived({
           x: bx, y: by, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, radius: 7, damage: bdmg, knockback: 90,
           lifeMs: 900, pierceLeft: pierce, behavior: 'straight', homingTurnRad: homing ? 3.2 : 0,
@@ -152,7 +156,9 @@ export class ProjectileSystem {
         p.absorbed = true; this.deactivateAt(i, ctx); continue;
       }
 
-      p.visual.setPosition(p.x, p.y).setRotation(Math.atan2(p.vy, p.vx));
+      p.visual.setPosition(p.x, p.y);
+      if (p.spinVisual) p.visual.rotation += 9 * ctx.dt;
+      else p.visual.setRotation(Math.atan2(p.vy, p.vx));
       if (!this.checkEnemyHits(p, ctx, spawnDerived)) this.deactivateAt(i, ctx);
     }
   }
@@ -217,6 +223,15 @@ export class ProjectileSystem {
       return false;
     }
     return true;
+  }
+
+  private pickProjVfxId(cfg: ProjectileSpawn): VfxId {
+    if (cfg.behavior === 'sword') return 'proj_flying_sword';
+    if (cfg.behavior === 'boomerang') return 'proj_boomerang';
+    if (cfg.behavior === 'shieldThrow') return 'proj_shield_plate';
+    if (cfg.token.defId === 'S03') return 'proj_orb';
+    if (!cfg.token.isDerived && (cfg.token.defId === 'S02' || cfg.token.defId === 'S04')) return 'proj_needle';
+    return 'proj_qi_blade';
   }
 
   private deactivateAt(index: number, ctx: ProjectileUpdateCtx): void {

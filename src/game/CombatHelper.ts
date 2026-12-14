@@ -69,8 +69,12 @@ export function triggerBatchAnnihilationFx(
 
   deps.audio.playAnnihilate();
   deps.juice.onAnnihilate(ax, ay, radius, damage);
-  deps.attacks.spawnRingVfx(ax, ay, radius, meta.colorHex, 0.28, 0xffffff, 260);
-  deps.attacks.pixelVfx.play('mana_burst', ax, ay, { tint: meta.colorHex, scale: Math.max(0.85, radius / 135) });
+  const reactVfx =
+    pair === 'water_fire' ? 'fx_react_water_fire'
+      : pair === 'fire_metal' ? 'fx_react_fire_metal'
+        : pair === 'metal_wood' ? 'fx_react_metal_wood'
+          : pair === 'wood_earth' ? 'fx_react_wood_earth' : 'fx_react_earth_water';
+  deps.attacks.pixelVfx.playArea(reactVfx, ax, ay, radius);
 
   const targets = deps.enemies.queryCircle(ax, ay, radius);
   if (pair === 'water_fire') {
@@ -126,7 +130,7 @@ export function handleWallCrash(
   const p12 = PASSIVE_MECHANIC_PARAMS.P12;
   const pct = enemy.def.isBoss ? p12.bossMaxHpPctPerStack : p12.normalMaxHpPctPerStack;
   const shockDmg = Math.round((enemy.maxHp * pct + spiritPower * p12.spiritRatioPerStack) * mods.wallCrashStacks);
-  attacks.spawnRingVfx(enemy.x, enemy.y, p12.shockRadiusPx, 0xc88f52, 0.3, 0xffffff, 200);
+  attacks.pixelVfx.playArea('fx_react_earth_water', enemy.x, enemy.y, p12.shockRadiusPx);
   for (const near of enemies.queryCircle(enemy.x, enemy.y, p12.shockRadiusPx)) {
     enemies.damage(near, shockDmg, enemy.x, enemy.y, 130, onKill, false);
   }
@@ -153,7 +157,7 @@ export function handleEnemyCollide(
   const cx = (a.x + b.x) * 0.5;
   const cy = (a.y + b.y) * 0.5;
   attacks.pixelVfx.play('lightning_strike', cx, cy, { tint: 0x3cc8f5, scale: 0.72 });
-  attacks.spawnRingVfx(cx, cy, 44, 0x3cc8f5, 0.28, 0xffffff, 180);
+  attacks.pixelVfx.playArea('fx_bagua_pulse', cx, cy, 44, { tint: 0x3cc8f5 });
   for (const e of enemies.queryCircle(cx, cy, 44)) {
     enemies.damage(e, dmg, cx, cy, 50, onKill, false);
   }
@@ -169,8 +173,7 @@ export function handleBurnDeathSplash(
 ): void {
   const r = 68;
   const dmg = Math.max(1, Math.round(spiritPower * 0.55));
-  attacks.spawnRingVfx(kx, ky, r, 0xff7a26, 0.26, 0xfef08a, 180);
-  attacks.pixelVfx.play('mana_burst', kx, ky, { tint: 0xff7a26, scale: 0.65 });
+  attacks.pixelVfx.playArea('fx_react_fire_metal', kx, ky, r);
   for (const e of enemies.queryCircle(kx, ky, r)) enemies.damage(e, dmg, kx, ky, 130, onKill, false);
 }
 
@@ -184,7 +187,7 @@ export function handleRodDeathBlast(
   if (enemy.status.lightningRodMs <= 0) return;
   const r = SKILL_MECHANIC_PARAMS.S07.tier4DeathBlastRadiusPx;
   const dmg = Math.max(1, Math.round(spiritPower * SKILL_MECHANIC_PARAMS.S07.tier4DeathBlastDmgRatio));
-  attacks.spawnRingVfx(enemy.x, enemy.y, r, 0x3cc8f5, 0.3, 0xffffff, 220);
+  attacks.pixelVfx.playArea('fx_react_earth_water', enemy.x, enemy.y, r);
   attacks.pixelVfx.play('lightning_strike', enemy.x, enemy.y, { tint: 0x3cc8f5, scale: 0.9 });
   for (const e of enemies.queryCircle(enemy.x, enemy.y, r)) enemies.damage(e, dmg, enemy.x, enemy.y, 120, onKill, false);
 }

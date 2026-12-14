@@ -64,8 +64,8 @@ export class BootScene extends Phaser.Scene {
           end: spec.frameCount - 1,
         }),
         frameRate: spec.fps,
-        repeat: 0,
-        hideOnComplete: true,
+        repeat: spec.loop ? -1 : 0,
+        hideOnComplete: !spec.loop,
       });
     }
   }

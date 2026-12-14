@@ -1,4 +1,6 @@
-// 主角精灵表与 pixelfx 像素技能特效目录（纯数据与纯函数，不依赖 Phaser）
+// 主角精灵表与 pixelfx + 自研仙侠像素技能特效总目录（纯数据与纯函数，不依赖 Phaser）
+
+import { CUSTOM_VFX_CATALOG, type CustomVfxId } from './customVfxCatalog';
 
 /** 主角四向朝向 */
 export type FacingDir = 'S' | 'E' | 'N' | 'W';
@@ -21,8 +23,8 @@ export function resolveFacingDir(dx: number, dy: number, current: FacingDir): Fa
   return dy >= 0 ? 'S' : 'N';
 }
 
-/** 已接入的像素技能特效 ID */
-export type VfxId =
+/** 旧版 pixelfx 技能特效 ID */
+export type LegacyVfxId =
   | 'lightning_strike'
   | 'star_fall'
   | 'thunderclap'
@@ -33,6 +35,9 @@ export type VfxId =
   | 'root_snare'
   | 'mana_burst'
   | 'collect_burst';
+
+/** 已接入的全部像素技能特效 ID */
+export type VfxId = LegacyVfxId | CustomVfxId;
 
 /** 单套像素技能特效精灵表规格 */
 export interface VfxSpriteSpec {
@@ -48,10 +53,11 @@ export interface VfxSpriteSpec {
   readonly baseScale: number;
   readonly additive: boolean;
   readonly groundLayer: boolean;
+  readonly loop?: boolean;
+  readonly contentDiameterPx?: number;
 }
 
-/** 10 套 pixelfx 导出的技能特效精灵表配置（数值与 JSON pivot 严格对齐） */
-export const VFX_CATALOG: readonly VfxSpriteSpec[] = [
+const LEGACY_VFX_CATALOG: readonly VfxSpriteSpec[] = [
   {
     id: 'lightning_strike',
     key: 'vfx_lightning_strike',
@@ -194,6 +200,17 @@ export const VFX_CATALOG: readonly VfxSpriteSpec[] = [
   },
 ] as const;
 
+export const VFX_CATALOG: readonly VfxSpriteSpec[] = [
+  ...LEGACY_VFX_CATALOG,
+  ...CUSTOM_VFX_CATALOG,
+];
+
 export const VFX_BY_ID: Record<VfxId, VfxSpriteSpec> = Object.fromEntries(
   VFX_CATALOG.map((spec) => [spec.id, spec]),
 ) as Record<VfxId, VfxSpriteSpec>;
+
+/** 按真实碰撞半径 1:1 换算精灵渲染缩放比，确保画面与判定边界严格一致 */
+export function computeAreaVfxScale(targetRadius: number, spec: VfxSpriteSpec): number {
+  const diameter = spec.contentDiameterPx ?? spec.frameWidth;
+  return (Math.max(8, targetRadius) * 2) / Math.max(1, diameter);
+}
