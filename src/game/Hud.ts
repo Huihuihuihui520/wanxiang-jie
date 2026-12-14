@@ -154,12 +154,10 @@ export class Hud {
         continue;
       }
       const def = ARTIFACT_BY_ID[item.defId];
-      const isTaiji = item.defId === 'taiji_turn';
       const meta = ELEMENT_META[item.element];
-      view.bg.setFillStyle(0x1b2436, 1).setStrokeStyle(active ? 3 : 1.8, active ? 0xffffff : isTaiji ? 0xf5d061 : meta.hex, 1);
+      view.bg.setFillStyle(0x1b2436, 1).setStrokeStyle(active ? 3 : 1.8, active ? 0xffffff : meta.hex, 1);
       const shortName = def.name.slice(0, 2);
-      const prefix = isTaiji ? '太' : meta.label;
-      view.label.setText(`${prefix}·${shortName}[${TIER_NAMES[item.tier]}]`).setColor(isTaiji ? '#f8fafc' : meta.css);
+      view.label.setText(`${meta.label}·${shortName}[${TIER_NAMES[item.tier]}]`).setColor(meta.css);
     }
   }
 }

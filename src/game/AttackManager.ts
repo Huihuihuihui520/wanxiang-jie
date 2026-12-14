@@ -1,354 +1,308 @@
-// 进攻轴功法执行器：12 本功法形态 + 五行命中/施放双触发词条 + 3/4 阶质变 + 回响诀复刻
+// v2.0 攻击与特效总管：协调统一投射物池、部署场域、地面光束与像素特效、五行双词条与 150ms 引雷触发
 
 import Phaser from 'phaser';
-import { ARENA } from '../config/arena';
 import { DEPTH } from '../config/depth';
 import { ARTIFACT_BY_ID } from '../data/artifacts';
 import { ELEMENT_META } from '../data/elements';
-import type { ArtifactDef, Element } from '../data/types';
-import { clampToArena } from '../systems/arena';
+import { PASSIVE_MECHANIC_PARAMS } from '../data/passiveParams';
+import { SKILL_MECHANIC_PARAMS } from '../data/skillParams';
+import type { Element } from '../data/types';
 import { calcArtifactDamage } from '../systems/combat';
 import type { CycleCastEvent } from '../systems/cycle';
-import { applyBurn, applyRoot, applySlow, applyVuln } from '../systems/enemyStatus';
-import { inSector } from '../systems/geometry';
-import { findBounceTarget, findNearest } from '../systems/targeting';
+import { applyArmorBreak, applyBurn, applySeed, applySlow, applySurge, tickEarthPoise } from '../systems/enemyStatus';
+import { findBounceTarget } from '../systems/targeting';
 import type { XinfaModifiers } from '../systems/xinfa';
-import type { AttackCallbacks, CastToken, HitTelemetry } from './AttackTypes';
-import type { ReflectedBulletSeed } from './EnemyAux';
+import { dispatchGongfaCast, resolveCastAim, type DispatchDeps } from './AttackSkillDispatch';
+import { DUMMY_CAST_TOKEN, type AttackCallbacks, type CastToken, type RingVfxFn } from './AttackTypes';
+import { DeployableSystem } from './DeployableSystem';
 import type { EnemyInstance, EnemyManager } from './EnemyManager';
-import { PersistentAttacks } from './PersistentAttacks';
+import { GroundAndBeamSystem } from './GroundAndBeamSystem';
 import { PixelVfxManager } from './PixelVfxManager';
-import { ProjectileSystem } from './ProjectileSystem';
+import { ProjectileSystem, type ProjectileSpawn } from './ProjectileSystem';
 
-export type { AttackCallbacks, HitTelemetry };
-
-const MAX_VFX_RINGS = 24;
+interface PendingS04Shot { delayMs: number; px: number; py: number; aim: number; dmg: number; token: CastToken; isFinal: boolean; }
+interface PendingEchoShot { delayMs: number; sourceId: string; px: number; py: number; aim: number; dmg: number; token: CastToken; }
+interface RingEffect { active: boolean; elapsedMs: number; durationMs: number; readonly arc: Phaser.GameObjects.Arc; }
 
 export class AttackManager {
-  private readonly scene: Phaser.Scene;
-  readonly projectiles: ProjectileSystem;
-  readonly persistent: PersistentAttacks;
   readonly pixelVfx: PixelVfxManager;
-  private readonly vfxRings: Phaser.GameObjects.Arc[] = [];
-  private readonly slashGraphics: Phaser.GameObjects.Graphics;
-  private vfxCursor = 0;
-  private slashTimerMs = 0;
+  readonly projectiles: ProjectileSystem;
+  readonly deploy: DeployableSystem;
+  readonly ground: GroundAndBeamSystem;
+  readonly batchCounters = new Map<number, number>();
+  private readonly rings: RingEffect[] = [];
+  private readonly s04Queue: PendingS04Shot[] = [];
+  private readonly echoQueue: PendingEchoShot[] = [];
+  private shareGroupSeq = 1;
 
-  constructor(scene: Phaser.Scene) {
-    this.scene = scene;
-    this.projectiles = new ProjectileSystem(scene);
+  constructor(private readonly scene: Phaser.Scene) {
     this.pixelVfx = new PixelVfxManager(scene);
-    this.persistent = new PersistentAttacks(scene, (id, x, y, opts) => this.pixelVfx.play(id, x, y, opts));
-    for (let i = 0; i < MAX_VFX_RINGS; i++) {
-      this.vfxRings.push(scene.add.circle(0, 0, 40, 0xffffff, 0.16).setStrokeStyle(3, 0xffffff, 0.9).setDepth(DEPTH.playerVfx).setVisible(false));
+    this.projectiles = new ProjectileSystem(scene);
+    const playFn = (id: Parameters<PixelVfxManager['play']>[0], x: number, y: number, opts?: Parameters<PixelVfxManager['play']>[3]): void => {
+      this.pixelVfx.play(id, x, y, opts);
+    };
+    this.deploy = new DeployableSystem(scene, playFn);
+    this.ground = new GroundAndBeamSystem(scene, playFn);
+    for (let i = 0; i < 24; i++) {
+      this.rings.push({ active: false, elapsedMs: 0, durationMs: 220, arc: scene.add.circle(0, 0, 40, 0xffffff, 0.25).setDepth(DEPTH.playerVfx).setVisible(false) });
     }
-    this.slashGraphics = scene.add.graphics().setDepth(DEPTH.playerVfx);
   }
 
   executeCast(
     cast: CycleCastEvent,
     px: number,
     py: number,
+    cursorAngle: number,
+    spiritPower: number,
     playerDamageMul: number,
+    baseCritRate: number,
+    critMult: number,
     mods: XinfaModifiers,
     enemies: EnemyManager,
     callbacks: AttackCallbacks,
-    powerScale = 1,
+    getShield: () => number,
+    setShield: (v: number) => void,
   ): void {
     const def = ARTIFACT_BY_ID[cast.defId];
     if (!def) return;
-
-    if (def.form === 'echo_chant') {
-      if (cast.echoSource) {
-        const echoPower = (cast.tier >= 4 ? 1 : cast.tier >= 3 ? 0.8 : 0.6) + mods.echoPowerBonus;
-        const echoedCast: CycleCastEvent = {
-          ...cast,
-          defId: cast.echoSource.defId,
-          tier: cast.echoSource.tier,
-          element: cast.tier >= 4 ? cast.element : cast.echoSource.element,
-          echoSource: null,
-        };
-        this.executeCast(echoedCast, px, py, playerDamageMul, mods, enemies, callbacks, echoPower);
-        if (cast.tier >= 4) this.triggerNonAttackTrait(cast.element, px, py, 200, mods, enemies, callbacks);
-      } else {
-        this.triggerNonAttackTrait(cast.element, px, py, 200, mods, enemies, callbacks);
-      }
-      return;
-    }
-
-    const elemDamageMul = cast.element === 'metal' ? mods.metalDamageMul : 1;
-    const swordMul = def.form === 'sword_rain' || def.form === 'flying_sword' ? mods.swordDamageMul : 1;
-    const guardMul = def.role === 'guard' ? mods.guardBonusMul : 1;
-    const rawDamage = calcArtifactDamage(def, cast.tier, cast.damageMul, playerDamageMul * elemDamageMul * swordMul * guardMul);
-    const damage = Math.round(rawDamage * cast.aoeBonusMul * powerScale);
     const meta = ELEMENT_META[cast.element];
-
     const token: CastToken = {
-      element: cast.element,
-      tier: cast.tier,
-      role: def.role,
-      armedAnnihilate: cast.armedAnnihilate,
-      pressure: cast.pressure,
-      bulletClear: cast.element === 'metal' || cast.inheritedBulletClear,
-      burnOnHit: cast.element === 'fire' || cast.inheritedBurn,
-      woodHealCap: 4 + mods.woodHealCapBonus,
-      woodHealed: 0,
-      colorHex: meta.hex,
-      colorCss: meta.css,
-      consumed: false,
+      slotIndex: cast.slotIndex, defId: cast.defId, tier: cast.tier, element: cast.element,
+      dualTraitElement: cast.dualTraitElement, role: cast.role, pressure: cast.pressure,
+      batchId: cast.batchId, spiritPower, playerDamageMul,
+      critRate: baseCritRate + cast.critBonus, critMult,
+      colorHex: meta.hex, colorCss: meta.css, isDerived: false,
+      shieldCannonBonusDmg: 0, shieldCannonExtraPierce: 0, clearBudget: { left: 6 },
     };
 
-    const hitFn = (enemy: EnemyInstance, dmg: number, fx: number, fy: number, kb: number, t: CastToken): void =>
-      this.hitEnemy(enemy, dmg, fx, fy, kb, t, mods, enemies, callbacks);
+    const deps = this.createDeps(mods, enemies, callbacks, getShield, setShield);
+    const extraProj = mods.emptySlotProjBonus + cast.extraProjFromP02;
 
-    switch (def.form) {
-      case 'sword_rain':
-        this.execSwordRain(def, cast, px, py, damage, token, enemies);
-        return;
-      case 'qi_ring':
-        this.execQiRing(def, cast, px, py, damage, token, enemies);
-        return;
-      case 'heaven_smite':
-        this.execHeavenSmite(def, cast, px, py, damage, token, mods, enemies, callbacks, hitFn);
-        return;
-      case 'flying_sword':
-        this.projectiles.spawnFlyingSword(def, px, py, damage, cast.areaMul, token, enemies, mods.metalClearMul);
-        return;
-      case 'spirit_chain':
-        this.execSpiritChain(def, cast, px, py, damage, token, mods, enemies, hitFn);
-        return;
-      case 'bagua_array':
-        this.persistent.spawnBagua(px, py, def.arcOrRadius * cast.areaMul, damage, def.knockback, (def.durationMs ?? 2500) * mods.controlDurationMul, def.tickIntervalMs ?? 480, def.slowFactor ?? 0.5, cast.tier >= 3 || token.bulletClear, cast.tier >= 4, token);
-        return;
-      case 'mystic_shield':
-        this.execMysticShield(def, cast, px, py, token, mods, enemies, callbacks);
-        return;
-      case 'spirit_whisk':
-        this.execSpiritWhisk(def, cast, px, py, damage, token, mods, enemies, callbacks);
-        return;
-      case 'return_origin':
-        this.execReturnOrigin(def, cast, px, py, mods, enemies, callbacks);
-        return;
-      case 'soul_palm':
-        this.execSoulPalm(def, cast, px, py, damage, token, mods, enemies, callbacks);
-        return;
-      case 'taiji_turn':
-        this.execTaijiTurn(def, cast, px, py, damage, token, mods, enemies, callbacks);
-        return;
+    if (cast.defId === 'S14' && cast.echoSource) {
+      const echoDef = ARTIFACT_BY_ID[cast.echoSource.defId];
+      const echoMult = 0.85 + Math.min(0.3, cast.pressure * SKILL_MECHANIC_PARAMS.S14.pressureEchoMultGainPerStack);
+      const echoDmg = Math.round(calcArtifactDamage(echoDef, cast.tier, spiritPower, cast.damageMul, playerDamageMul) * echoMult);
+      const aim = resolveCastAim(cast.echoSource.defId, px, py, cursorAngle, mods, enemies);
+      dispatchGongfaCast(cast.echoSource.defId, px, py, aim, echoDmg, extraProj, token, deps);
+      if (cast.tier >= 3) {
+        this.echoQueue.push({
+          delayMs: SKILL_MECHANIC_PARAMS.S14.tier3AfterEchoDelayMs,
+          sourceId: cast.echoSource.defId, px, py, aim,
+          dmg: Math.round(echoDmg * SKILL_MECHANIC_PARAMS.S14.tier3AfterEchoDmgMult),
+          token: { ...token, isDerived: true, batchId: null },
+        });
+      }
+    } else {
+      const dmg = calcArtifactDamage(def, cast.tier, spiritPower, cast.damageMul, playerDamageMul);
+      const aim = resolveCastAim(cast.defId, px, py, cursorAngle, mods, enemies);
+      dispatchGongfaCast(cast.defId, px, py, aim, dmg, extraProj, token, deps);
+    }
+
+    if (cast.overflowArrowsCount > 0) this.fireOverflowArrows(px, py, cursorAngle, spiritPower, cast.element, cast.overflowArrowsCount, mods, enemies);
+    this.deploy.fireAllTurrets(enemies, (x, y, ang, spd, bdmg, pierce, el, col, homing) => {
+      this.fireDerivedBolt(x, y, ang, spd, bdmg, pierce, el, col, mods, homing);
+    });
+  }
+
+  fireOverflowArrows(px: number, py: number, fallbackAng: number, spiritPower: number, el: Element, count: number, mods: XinfaModifiers, enemies: EnemyManager): void {
+    const col = ELEMENT_META[el].hex;
+    const t = enemies.findPriorityTarget(px, py, 560, 'shooter_first');
+    const baseAng = t ? Math.atan2(t.y - py, t.x - px) : fallbackAng;
+    const dmg = Math.max(1, Math.round(spiritPower * PASSIVE_MECHANIC_PARAMS.P03.arrowDmgRatio));
+    for (let i = 0; i < count; i++) {
+      const a = baseAng + (i - (count - 1) / 2) * 0.16;
+      this.fireDerivedBolt(px, py, a, PASSIVE_MECHANIC_PARAMS.P03.arrowSpeedPx, dmg, 0, el, col, mods, true);
     }
   }
 
-  update(dtMs: number, dt: number, px: number, py: number, pickupRadius: number, mods: XinfaModifiers, enemies: EnemyManager, callbacks: AttackCallbacks): void {
-    if (this.slashTimerMs > 0) {
-      this.slashTimerMs -= dtMs;
-      if (this.slashTimerMs <= 0) this.slashGraphics.clear();
+  fireClearReflectBlades(px: number, py: number, spiritPower: number, mods: XinfaModifiers, enemies: EnemyManager, count = 1): void {
+    const col = ELEMENT_META.metal.hex;
+    const t = enemies.findPriorityTarget(px, py, 600, 'shooter_first');
+    const baseAng = t ? Math.atan2(t.y - py, t.x - px) : 0;
+    const dmg = Math.max(1, Math.round(spiritPower * PASSIVE_MECHANIC_PARAMS.P13.bladeDmgRatio));
+    for (let i = 0; i < Math.min(PASSIVE_MECHANIC_PARAMS.P13.maxBladesPerCast, count); i++) {
+      this.fireDerivedBolt(px, py, baseAng + i * 0.18, PASSIVE_MECHANIC_PARAMS.P13.bladeSpeedPx, dmg, PASSIVE_MECHANIC_PARAMS.P13.bladePierce, 'metal', col, mods, false);
     }
-    const hitFn = (enemy: EnemyInstance, dmg: number, fx: number, fy: number, kb: number, t: CastToken): void =>
-      this.hitEnemy(enemy, dmg, fx, fy, kb, t, mods, enemies, callbacks);
+  }
 
-    this.projectiles.update(dtMs, dt, px, py, enemies, hitFn, (cx, cy, dmg, t) => {
-      this.spawnRingVfx(cx, cy, 130, t.colorHex, 0.25, 0xffffff, 200);
-      for (const e of enemies.queryCircle(cx, cy, 130)) hitFn(e, dmg, cx, cy, 260, t);
+  fireDerivedBolt(x: number, y: number, ang: number, speed: number, dmg: number, pierce: number, element: Element, colorHex: number, mods: XinfaModifiers, homing = false): void {
+    this.projectiles.spawn({
+      x, y, vx: Math.cos(ang) * speed, vy: Math.sin(ang) * speed, radius: 6,
+      damage: dmg, knockback: 65, lifeMs: 950, pierceLeft: pierce, behavior: 'straight',
+      homingTurnRad: homing ? 3.8 : 0, mirrorRefracted: true,
+      token: { ...DUMMY_CAST_TOKEN, element, colorHex, colorCss: ELEMENT_META[element].css, isDerived: true, batchId: null },
+    }, mods, this.batchCounters);
+  }
+
+  update(
+    dtMs: number,
+    px: number,
+    py: number,
+    playerFullHp: boolean,
+    playerMovingMs: number,
+    pickupRadius: number,
+    mods: XinfaModifiers,
+    enemies: EnemyManager,
+    callbacks: AttackCallbacks,
+    getShield: () => number,
+    setShield: (v: number) => void,
+  ): void {
+    const dt = dtMs / 1000;
+    const deps = this.createDeps(mods, enemies, callbacks, getShield, setShield);
+    const spawnRing: RingVfxFn = (x, y, r, fc, fa, sc, dur) => this.spawnRingVfx(x, y, r, fc, fa, sc, dur);
+    const spawnBolt = (x: number, y: number, ang: number, spd: number, bdmg: number, pierce: number, el: Element, col: number, homing = false): void => {
+      this.fireDerivedBolt(x, y, ang, spd, bdmg, pierce, el, col, mods, homing);
+    };
+
+    for (let i = this.s04Queue.length - 1; i >= 0; i--) {
+      const q = this.s04Queue[i];
+      q.delayMs -= dtMs;
+      if (q.delayMs > 0) continue;
+      this.s04Queue.splice(i, 1);
+      const spd = ARTIFACT_BY_ID.S04.baseSpeedPx;
+      this.projectiles.spawn({
+        x: q.px, y: q.py, vx: Math.cos(q.aim) * spd, vy: Math.sin(q.aim) * spd, radius: 6, damage: q.dmg, knockback: 50,
+        lifeMs: 1100, pierceLeft: q.token.shieldCannonExtraPierce, behavior: 'straight',
+        homingTurnRad: SKILL_MECHANIC_PARAMS.S04.homingTurnRateRadPerSec,
+        splashOnExpireRadius: q.isFinal && q.token.tier >= 3 ? SKILL_MECHANIC_PARAMS.S04.tier3FinalSplashRadiusPx : 0,
+        splashOnExpireRatio: SKILL_MECHANIC_PARAMS.S04.tier3FinalSplashDmgRatio, token: q.token,
+      }, mods, this.batchCounters);
+    }
+
+    for (let i = this.echoQueue.length - 1; i >= 0; i--) {
+      const q = this.echoQueue[i];
+      q.delayMs -= dtMs;
+      if (q.delayMs > 0) continue;
+      this.echoQueue.splice(i, 1);
+      dispatchGongfaCast(q.sourceId, q.px, q.py, q.aim, q.dmg, 0, q.token, deps);
+    }
+
+    this.projectiles.update({ dtMs, dt, px, py, playerFullHp, playerMovingMs, enemies, deploy: this.deploy, ground: this.ground, mods, callbacks, batchCounters: this.batchCounters, hitEnemy: deps.hitEnemy, spawnRing });
+    this.deploy.update(dtMs, dt, px, py, enemies, deps.hitEnemy, spawnRing, spawnBolt, callbacks);
+    this.ground.update(dtMs, px, py, pickupRadius, enemies, deps.hitEnemy, spawnRing, callbacks, (sx, sy, tok) => {
+      for (let k = 0; k < SKILL_MECHANIC_PARAMS.S06.tier3SparkCount; k++) {
+        spawnBolt(sx, sy, (Math.PI * 2 * k) / 4, 480, Math.round(tok.spiritPower * SKILL_MECHANIC_PARAMS.S06.tier3SparkDmgRatio), 0, tok.element, tok.colorHex, false);
+      }
     });
+    for (const r of this.rings) {
+      if (!r.active) continue;
+      r.elapsedMs += dtMs;
+      const u = Math.min(1, r.elapsedMs / r.durationMs);
+      r.arc.setScale(0.35 + u * 0.65).setAlpha(Math.max(0, 1 - u));
+      if (u >= 1) { r.active = false; r.arc.setVisible(false); }
+    }
+    this.pixelVfx.update(dtMs);
+  }
 
-    this.persistent.update(dtMs, dt, px, py, pickupRadius, enemies, hitFn, (x, y, r, fc, fa, sc, dur) =>
-      this.spawnRingVfx(x, y, r, fc, fa, sc, dur), callbacks.onHeal, callbacks.onBulletCleared);
+  spawnRingVfx(x: number, y: number, radius: number, fillColor: number, fillAlpha: number, strokeColor: number, durationMs = 220): void {
+    const slot = this.rings.find((r) => !r.active) ?? this.rings[0];
+    slot.active = true; slot.elapsedMs = 0; slot.durationMs = durationMs;
+    slot.arc.setPosition(x, y).setRadius(radius).setFillStyle(fillColor, fillAlpha).setStrokeStyle(2, strokeColor, 0.9).setScale(0.35).setAlpha(1).setVisible(true);
   }
 
   clearAll(): void {
-    this.slashTimerMs = 0;
-    this.slashGraphics.clear();
-    this.projectiles.clearAll();
-    this.persistent.clearAll();
-    this.pixelVfx.clearAll();
-    for (const r of this.vfxRings) { this.scene.tweens?.killTweensOf(r); r.setVisible(false); }
+    this.s04Queue.length = 0; this.echoQueue.length = 0; this.batchCounters.clear();
+    this.projectiles.clearAll(); this.deploy.clearAll(); this.ground.clearAll(); this.pixelVfx.clearAll();
+    for (const r of this.rings) { r.active = false; r.arc.setVisible(false); }
   }
 
-  private execSwordRain(def: ArtifactDef, cast: CycleCastEvent, px: number, py: number, damage: number, token: CastToken, enemies: EnemyManager): void {
-    const center = findNearest(px, py, enemies.active, def.range) ?? { x: px + 90, y: py };
-    const count = 3 + cast.pressure;
-    const scatter = cast.tier >= 4 ? 130 : 72;
-    const hitRadius = def.arcOrRadius * cast.areaMul * (cast.tier >= 4 ? 1.45 : 1);
-    for (let i = 0; i < count; i++) {
-      const ang = (Math.PI * 2 * i) / count;
-      const dist = i === 0 ? 0 : scatter * (0.5 + 0.45 * ((i % 2) + 0.5));
-      this.persistent.spawnSwordDrop(center.x + Math.cos(ang) * dist, center.y + Math.sin(ang) * dist, hitRadius, damage, def.knockback, (def.delayMs ?? 260) + i * 45, cast.tier >= 3, token);
-    }
-  }
-
-  private execQiRing(def: ArtifactDef, cast: CycleCastEvent, px: number, py: number, damage: number, token: CastToken, enemies: EnemyManager): void {
-    const r = def.arcOrRadius * cast.areaMul;
-    if (token.element === 'water') enemies.slowBulletsInRadius(px, py, r * 1.15, 0.5, 1100);
-    this.pixelVfx.play('thunderclap', px, py, { tint: token.colorHex, scale: Math.max(0.75, r / 155) });
-    this.persistent.spawnQiRing(px, py, r, damage, def.knockback, cast.tier >= 3, cast.tier >= 4, token);
-  }
-
-  private execHeavenSmite(def: ArtifactDef, cast: CycleCastEvent, px: number, py: number, damage: number, token: CastToken, mods: XinfaModifiers, enemies: EnemyManager, callbacks: AttackCallbacks, hitFn: (e: EnemyInstance, d: number, fx: number, fy: number, kb: number, t: CastToken) => void): void {
-    const first = enemies.findPriorityTarget(px, py, def.range, 'shooter_first');
-    if (!first) return;
-    const targets: EnemyInstance[] = [first];
-    if (cast.tier >= 3) {
-      const visited = new Set<number>([first.id]);
-      let cur: EnemyInstance | null = first;
-      for (let i = 0; i < (def.bounceCount ?? 2); i++) {
-        const next: EnemyInstance | null = findBounceTarget<EnemyInstance>(cur.x, cur.y, enemies.active, def.bounceRange ?? 210, visited);
-        if (!next) break;
-        visited.add(next.id); targets.push(next); cur = next;
+  private createDeps(mods: XinfaModifiers, enemies: EnemyManager, callbacks: AttackCallbacks, getShield: () => number, setShield: (v: number) => void): DispatchDeps {
+    const spawnProj = (cfg: ProjectileSpawn): void => this.projectiles.spawn(cfg, mods, this.batchCounters);
+    const hitEnemy = (enemy: EnemyInstance, rawDamage: number, fx: number, fy: number, kb: number, token: CastToken, isProj = false): boolean => {
+      if (!enemy.active) return false;
+      const exposedCrit = enemy.status.exposedMs > 0 ? enemy.status.exposedBonusMult : 0;
+      const crit = Math.random() < token.critRate + exposedCrit;
+      let dmg = Math.max(1, Math.round(rawDamage * (crit ? token.critMult : 1)));
+      if (enemy.status.surgeMs > 0) {
+        enemy.status.surgeMs = 0;
+        dmg = Math.round(dmg * 1.15);
       }
-    }
-    const r = def.arcOrRadius * cast.areaMul;
-    for (const t of targets) {
-      this.persistent.drawPolylineBeam([{ x: t.x, y: ARENA.top }, { x: t.x, y: t.y }], token.colorHex, 10, 220);
-      this.spawnRingVfx(t.x, t.y, r, token.colorHex, 0.35, 0xffffff, 220);
-      this.pixelVfx.play('lightning_strike', t.x, t.y, { tint: token.colorHex, scale: Math.max(0.8, r / 72) });
-      if (token.bulletClear && enemies.clearBulletsInRadius(t.x, t.y, r * mods.metalClearMul) > 0) callbacks.onBulletCleared(t.x, t.y);
-      for (const e of enemies.queryCircle(t.x, t.y, r)) hitFn(e, damage, t.x, t.y, def.knockback, token);
-      if (cast.tier >= 4) this.persistent.spawnDamagePool(t.x, t.y, r * 0.9, Math.max(6, Math.round(damage * 0.35)), 1500, 420, token);
-    }
+      if (token.batchId !== null) callbacks.onAnnihilateBatch(token.batchId, enemy.x, enemy.y);
+
+      this.applyTrait(token.element, enemy, fx, fy, kb, token, mods, enemies, callbacks, hitEnemy);
+      if (token.dualTraitElement && token.dualTraitElement !== token.element) {
+        this.applyTrait(token.dualTraitElement, enemy, fx, fy, kb * 0.5, token, mods, enemies, callbacks, hitEnemy);
+      }
+
+      const len = Math.hypot(enemy.x - fx, enemy.y - fy) || 1;
+      callbacks.onHit({ x: enemy.x, y: enemy.y, dirX: (enemy.x - fx) / len, dirY: (enemy.y - fy) / len, damage: dmg, pressure: token.pressure, colorHex: token.colorHex, colorCss: token.colorCss });
+
+      if (enemy.status.lightningRodMs > 0 && enemy.status.lightningRodIcdMs <= 0 && !token.isDerived) {
+        enemy.status.lightningRodIcdMs = SKILL_MECHANIC_PARAMS.S07.strikeIcdMs;
+        this.strikeRod(enemy, Math.round(token.spiritPower * SKILL_MECHANIC_PARAMS.S07.strikeDmgRatio), token, 1, new Set([enemy.id]), enemies, hitEnemy);
+      }
+      return enemies.damage(enemy, dmg, fx, fy, kb, callbacks.onKill, isProj);
+    };
+
+    return {
+      enemies, deploy: this.deploy, ground: this.ground,
+      pixelVfx: (id, x, y, opts) => this.pixelVfx.play(id, x, y, opts),
+      mods, batchCounters: this.batchCounters, getShield, setShield, spawnProj,
+      queueS04Shot: (delayMs, px, py, aim, dmg, token, isFinal) => this.s04Queue.push({ delayMs, px, py, aim, dmg, token, isFinal }),
+      queueEchoAftershock: (delayMs, sourceId, px, py, aim, dmg, token) => this.echoQueue.push({ delayMs, sourceId, px, py, aim, dmg, token }),
+      hitEnemy,
+      spawnRing: (x, y, r, fc, fa, sc, dur) => this.spawnRingVfx(x, y, r, fc, fa, sc, dur),
+      strikeRod: (target, baseDmg, token, chainLeft, visited) => this.strikeRod(target, baseDmg, token, chainLeft, visited, enemies, hitEnemy),
+      nextShareGroupId: () => this.shareGroupSeq++,
+      callbacks,
+    };
   }
 
-  private execSpiritChain(def: ArtifactDef, cast: CycleCastEvent, px: number, py: number, damage: number, token: CastToken, mods: XinfaModifiers, enemies: EnemyManager, hitFn: (e: EnemyInstance, d: number, fx: number, fy: number, kb: number, t: CastToken) => void): void {
-    const first = findNearest(px, py, enemies.active, def.range);
-    if (!first) return;
-    const visited = new Set<number>([first.id]);
-    const picked: EnemyInstance[] = [first];
-    const maxExtra = cast.tier >= 3 ? 4 : 2;
-    let cur = first;
-    for (let i = 0; i < maxExtra; i++) {
-      const next = findBounceTarget<EnemyInstance>(cur.x, cur.y, enemies.active, def.bounceRange ?? 210, visited);
-      if (!next) break;
-      visited.add(next.id); picked.push(next); cur = next;
-    }
-    const cx = picked.reduce((s, e) => s + e.x, 0) / picked.length;
-    const cy = picked.reduce((s, e) => s + e.y, 0) / picked.length;
-    const rootMs = ((cast.tier >= 3 ? 1000 : def.rootMs ?? 600)) * mods.controlDurationMul;
-    const pts = picked.map((e) => ({ x: e.x, y: e.y }));
-    this.persistent.drawPolylineBeam([{ x: px, y: py }, ...pts], token.colorHex, 5, 220);
-    for (const e of picked.slice(0, 3)) this.pixelVfx.play('root_snare', e.x, e.y, { tint: token.colorHex });
-    for (const e of picked) {
-      const pulled = clampToArena(cx + (e.x - cx) * 0.32, cy + (e.y - cy) * 0.32, e.radius, ARENA);
-      e.x = pulled.x; e.y = pulled.y;
-      applyRoot(e.status, rootMs);
-      if (cast.tier >= 4) applyVuln(e.status, 2500 * mods.controlDurationMul);
-      hitFn(e, damage, px, py, 0, token);
-    }
-  }
-
-  private execMysticShield(def: ArtifactDef, cast: CycleCastEvent, px: number, py: number, token: CastToken, mods: XinfaModifiers, enemies: EnemyManager, callbacks: AttackCallbacks): void {
-    const shieldVal = Math.round(((def.shieldAmount ?? 14) + cast.pressure * 4) * (1 + (cast.tier - 1) * 0.45) * mods.guardBonusMul * mods.earthShieldMul);
-    callbacks.onAddShield({ amount: shieldVal, fromMystic: true, slotIndex: cast.slotIndex, deflectBullets: cast.tier >= 3, breakShockwave: cast.tier >= 4 });
-    this.spawnRingVfx(px, py, 58, token.colorHex, 0.28, 0xffffff, 240);
-    this.pixelVfx.play('divine_shield', px, py, { tint: token.colorHex });
-    this.triggerNonAttackTrait(cast.element, px, py, def.range, mods, enemies, callbacks);
-  }
-
-  private execSpiritWhisk(def: ArtifactDef, cast: CycleCastEvent, px: number, py: number, damage: number, token: CastToken, mods: XinfaModifiers, enemies: EnemyManager, callbacks: AttackCallbacks): void {
-    const range = def.range * cast.areaMul;
-    const arcRad = cast.tier >= 3 ? Math.PI : def.arcOrRadius;
-    const bulletTarget = enemies.findNearestBullet(px, py, range * 1.4);
-    const enemyTarget = bulletTarget ?? findNearest(px, py, enemies.active, range * 1.4);
-    const angle = enemyTarget ? Math.atan2(enemyTarget.y - py, enemyTarget.x - px) : 0;
-    this.drawSlashArc(px, py, range, angle, arcRad, token.colorHex);
-    this.pixelVfx.play('double_slash', px + Math.cos(angle) * 44, py + Math.sin(angle) * 44, { tint: token.colorHex, rotation: angle, scale: Math.max(0.9, range / 170) });
-    const reflected: ReflectedBulletSeed[] = [];
-    const cleared = enemies.clearBulletsInSector(px, py, angle, arcRad, range * (token.bulletClear ? mods.metalClearMul : 1), cast.tier >= 4 ? reflected : undefined);
-    if (cleared > 0) callbacks.onBulletCleared(px, py);
-    if (cast.tier >= 4 && reflected.length > 0) this.projectiles.spawnReflectedBullets(reflected, Math.max(12, damage), token);
-    for (const e of enemies.queryCircle(px, py, range)) {
-      if (inSector(px, py, angle, arcRad, range, e.x, e.y, e.radius)) this.hitEnemy(e, damage, px, py, def.knockback, token, mods, enemies, callbacks);
-    }
-  }
-
-  private execReturnOrigin(def: ArtifactDef, cast: CycleCastEvent, px: number, py: number, mods: XinfaModifiers, enemies: EnemyManager, callbacks: AttackCallbacks): void {
-    const overheal = cast.tier >= 4;
-    const immediate = Math.round(((def.healAmount ?? 4) + cast.pressure * 1.5) * (1 + (cast.tier - 1) * 0.3) * mods.healMul);
-    callbacks.onHeal(immediate, overheal);
-    const dewCount = cast.tier >= 3 ? 2 : 1;
-    const dewHeal = Math.round((5 + cast.tier * 2 + cast.pressure) * mods.healMul);
-    for (let i = 0; i < dewCount; i++) {
-      const ang = Math.random() * Math.PI * 2;
-      this.persistent.spawnSpiritDew(px + Math.cos(ang) * 95, py + Math.sin(ang) * 95, dewHeal, overheal);
-    }
-    this.spawnRingVfx(px, py, 50, 0x34d399, 0.28, 0xffffff, 200);
-    this.pixelVfx.play('heal', px, py);
-    this.triggerNonAttackTrait(cast.element, px, py, def.range, mods, enemies, callbacks);
-  }
-
-  private execSoulPalm(def: ArtifactDef, cast: CycleCastEvent, px: number, py: number, damage: number, token: CastToken, mods: XinfaModifiers, enemies: EnemyManager, callbacks: AttackCallbacks): void {
-    const range = def.range * cast.areaMul * (cast.tier >= 3 ? 1.4 : 1);
-    const arc = cast.tier >= 3 ? Math.PI * 1.2 : def.arcOrRadius;
-    const nearest = findNearest(px, py, enemies.active, range * 1.3);
-    const angle = nearest ? Math.atan2(nearest.y - py, nearest.x - px) : 0;
-    this.drawSlashArc(px, py, range, angle, arc, token.colorHex);
-    this.pixelVfx.play('double_slash', px + Math.cos(angle) * 38, py + Math.sin(angle) * 38, { tint: token.colorHex, rotation: angle, scale: Math.max(0.85, range / 135) });
-    let hits = 0;
-    let kills = 0;
-    for (const e of enemies.queryCircle(px, py, range)) {
-      if (!inSector(px, py, angle, arc, range, e.x, e.y, e.radius)) continue;
-      hits++;
-      const aliveBefore = e.active;
-      this.hitEnemy(e, damage, px, py, def.knockback, token, mods, enemies, callbacks);
-      if (aliveBefore && !e.active) kills++;
-    }
-    const healPerHit = Math.round((def.healAmount ?? 1) * mods.healMul);
-    const hitHeal = Math.min(6, hits) * healPerHit + (cast.tier >= 4 ? kills * 2 : 0);
-    if (hitHeal > 0) callbacks.onHeal(hitHeal, false);
-  }
-
-  private execTaijiTurn(def: ArtifactDef, cast: CycleCastEvent, px: number, py: number, damage: number, token: CastToken, mods: XinfaModifiers, enemies: EnemyManager, callbacks: AttackCallbacks): void {
-    const r = def.arcOrRadius;
-    this.spawnRingVfx(px, py, r, token.colorHex, 0.22, 0xffffff, 200);
-    this.pixelVfx.play('rune_circle', px, py, { tint: token.colorHex, scale: 0.9 });
-    for (const e of enemies.queryCircle(px, py, r)) this.hitEnemy(e, damage, px, py, def.knockback, token, mods, enemies, callbacks);
-    if (mods.taijiShield > 0) callbacks.onAddShield({ amount: mods.taijiShield });
-    if (cast.retriggerPrevElement) this.triggerNonAttackTrait(cast.retriggerPrevElement, px, py, 190, mods, enemies, callbacks);
-  }
-
-  private triggerNonAttackTrait(element: Element, px: number, py: number, range: number, mods: XinfaModifiers, enemies: EnemyManager, callbacks: AttackCallbacks): void {
-    if (element === 'water') enemies.slowBulletsInRadius(px, py, range * 1.4, 0.5, 1600);
-    else if (element === 'wood') callbacks.onHeal(Math.max(2, Math.round(3 * mods.healMul)), false);
-    else if (element === 'earth') callbacks.onAddShield({ amount: Math.round(7 * mods.earthShieldMul) });
-  }
-
-  private hitEnemy(enemy: EnemyInstance, damage: number, fromX: number, fromY: number, knockback: number, token: CastToken, mods: XinfaModifiers, enemies: EnemyManager, callbacks: AttackCallbacks): void {
-    const hitX = enemy.x;
-    const hitY = enemy.y;
-    const dx = hitX - fromX;
-    const dy = hitY - fromY;
-    const len = Math.hypot(dx, dy) || 1;
-
-    if (token.bulletClear && enemies.clearBulletsInRadius(hitX, hitY, 52 * mods.metalClearMul) > 0) callbacks.onBulletCleared(hitX, hitY);
-    if (token.element === 'water') {
-      applySlow(enemy.status, 0.65, 1500 * mods.controlDurationMul);
-      enemies.slowBulletsInRadius(hitX, hitY, 85, 0.5, 1200);
-    } else if (token.element === 'wood' && token.woodHealed < token.woodHealCap) {
-      const healStep = Math.max(1, Math.round(mods.healMul));
-      token.woodHealed += healStep;
-      callbacks.onHeal(healStep, false);
-    }
-    if (token.burnOnHit) applyBurn(enemy.status, (5 + token.tier * 3) * mods.burnDamageMul, 3000);
-
-    const finalKb = token.element === 'earth' ? knockback * 1.4 : knockback;
-    enemies.damage(enemy, damage, fromX, fromY, finalKb, callbacks.onKill, mods.waterSlowedBonus);
-
-    callbacks.onHit({ x: hitX, y: hitY, dirX: dx / len, dirY: dy / len, damage, pressure: token.pressure, colorHex: token.colorHex, colorCss: token.colorCss });
-    if (token.armedAnnihilate && !token.consumed) {
-      token.consumed = true;
-      callbacks.onAnnihilate(hitX, hitY, token.element);
+  private applyTrait(
+    el: Element,
+    e: EnemyInstance,
+    fx: number,
+    fy: number,
+    _kb: number,
+    token: CastToken,
+    mods: XinfaModifiers,
+    enemies: EnemyManager,
+    callbacks: AttackCallbacks,
+    hitEnemy: DispatchDeps['hitEnemy'],
+  ): void {
+    if (el === 'metal') {
+      applyArmorBreak(e.status, 1, 4000);
+    } else if (el === 'wood') {
+      if (mods.metalWoodSynergyOn && e.status.armorBreakStacks > 0) {
+        callbacks.onHeal(PASSIVE_MECHANIC_PARAMS.P21.woodSeedHitArmorBreakHeal, true);
+      }
+      if (applySeed(e.status, 4000)) {
+        e.status.seedStacks = 0;
+        if (mods.metalWoodSynergyOn) applyArmorBreak(e.status, PASSIVE_MECHANIC_PARAMS.P21.metalSeedArmorBreakStacks, 4000);
+        const mult = mods.metalWoodSynergyOn && e.status.armorBreakStacks > 0 ? PASSIVE_MECHANIC_PARAMS.P21.metalSeedBurstMult : 1;
+        this.spawnRingVfx(e.x, e.y, 48, ELEMENT_META.wood.hex, 0.25, 0xffffff, 180);
+        enemies.damage(e, Math.round(token.spiritPower * 0.45 * mult), fx, fy, 40, callbacks.onKill, false);
+      }
+    } else if (el === 'water') {
+      applySlow(e.status, 0.72, 1600);
+      applySurge(e.status, 2500);
+    } else if (el === 'fire') {
+      applyBurn(e.status, 1, 3000);
+      if (mods.iceFireShatterOn && e.status.slowMs > 0 && e.status.shatterIcdMs <= 0) {
+        e.status.shatterIcdMs = 1200;
+        const sDmg = Math.round(token.spiritPower * PASSIVE_MECHANIC_PARAMS.P20.shatterDmgRatio);
+        this.spawnRingVfx(e.x, e.y, PASSIVE_MECHANIC_PARAMS.P20.shatterRadiusPx, 0x38bdf8, 0.28, 0xff7a26, 200);
+        for (const near of enemies.queryCircle(e.x, e.y, PASSIVE_MECHANIC_PARAMS.P20.shatterRadiusPx)) {
+          hitEnemy(near, sDmg, e.x, e.y, 90, { ...token, isDerived: true, batchId: null }, false);
+        }
+      }
+    } else if (el === 'earth' && (e.def.knockbackResist ?? 1) === 0 && tickEarthPoise(e.status)) {
+      enemies.damage(e, Math.round(token.spiritPower * 0.8), fx, fy, 0, callbacks.onKill, false);
     }
   }
 
-  private drawSlashArc(px: number, py: number, radius: number, angle: number, arcRad: number, color: number): void {
-    this.slashGraphics.clear().fillStyle(color, 0.28).lineStyle(4, 0xffffff, 0.9).beginPath();
-    this.slashGraphics.moveTo(px, py).arc(px, py, radius, angle - arcRad / 2, angle + arcRad / 2, false).closePath().fillPath().strokePath();
-    this.slashTimerMs = 120;
-  }
-
-  spawnRingVfx(x: number, y: number, radius: number, fillColor: number, fillAlpha: number, strokeColor: number, durationMs: number): void {
-    const ring = this.vfxRings[this.vfxCursor];
-    this.vfxCursor = (this.vfxCursor + 1) % MAX_VFX_RINGS;
-    this.scene.tweens.killTweensOf(ring);
-    ring.setPosition(x, y).setRadius(radius).setFillStyle(fillColor, fillAlpha).setStrokeStyle(3, strokeColor, 0.95).setScale(0.35).setAlpha(1).setVisible(true);
-    this.scene.tweens.add({ targets: ring, scale: 1, alpha: 0, duration: durationMs, onComplete: () => ring.setVisible(false) });
+  private strikeRod(target: EnemyInstance, dmg: number, token: CastToken, chainLeft: number, visited: Set<number>, enemies: EnemyManager, hitEnemy: DispatchDeps['hitEnemy']): void {
+    this.pixelVfx.play('lightning_strike', target.x, target.y, { tint: ELEMENT_META.water.hex, scale: 0.7 });
+    this.spawnRingVfx(target.x, target.y, SKILL_MECHANIC_PARAMS.S07.strikeRadiusPx, 0x3cc8f5, 0.28, 0xffffff, 180);
+    for (const e of enemies.queryCircle(target.x, target.y, SKILL_MECHANIC_PARAMS.S07.strikeRadiusPx)) {
+      hitEnemy(e, dmg, target.x, target.y, 40, { ...token, isDerived: true, batchId: null }, false);
+    }
+    if (chainLeft <= 0) return;
+    const next = findBounceTarget(target.x, target.y, enemies.active, SKILL_MECHANIC_PARAMS.S07.chainJumpRangePx, visited);
+    if (next) {
+      visited.add(next.id);
+      this.ground.drawBeam([{ x: target.x, y: target.y }, { x: next.x, y: next.y }], 0x3cc8f5, 4, 150);
+      this.strikeRod(next, Math.round(dmg * 0.78), token, chainLeft - 1, visited, enemies, hitEnemy);
+    }
   }
 }

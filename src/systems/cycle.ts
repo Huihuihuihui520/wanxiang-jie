@@ -1,8 +1,11 @@
-// 五行生克轮转状态机：功法节拍、太极转、回响诀、缚灵索承接与词条传递（纯函数）
+// v2.0 周天五行轮转状态机：双向指针、硬下限溢出转伤、空槽清压、批次快照防错乱（纯函数）
 
+import { LIMITS } from '../config/limits';
 import { ARTIFACT_BY_ID } from '../data/artifacts';
-import { COUNTERS, CYCLE_PARAMS, GENERATES } from '../data/elements';
+import { COUNTERS, CYCLE_PARAMS, GENERATES, REVERSE_GENERATES } from '../data/elements';
+import { PASSIVE_MECHANIC_PARAMS } from '../data/passiveParams';
 import type { ArtifactTier, Element, ElementRelation, GongfaRole, SlotArtifact } from '../data/types';
+import { EMPTY_XINFA_MODS, type XinfaModifiers } from './xinfa';
 
 export interface LastCastRef {
   readonly defId: string;
@@ -10,20 +13,32 @@ export interface LastCastRef {
   readonly element: Element;
 }
 
+export interface AnnihilationBatch {
+  readonly batchId: number;
+  readonly elemA: Element;
+  readonly elemB: Element;
+  readonly pressureSnapshot: number;
+  activeEntityCount: number;
+  triggered: boolean;
+}
+
 export interface CycleState {
   cursor: number;
+  direction: 1 | -1;
   elapsedMs: number;
   pressure: number;
   lastElement: Element | null;
-  lastDefId: string | null;
+  lastSlotIndex: number | null;
   lastCast: LastCastRef | null;
   pendingNeutralCd: boolean;
-  aoeBonusPending: boolean;
-  nextBulletClear: boolean;
-  nextBurn: boolean;
-  annihilateHasteMs: number;
+  nextSlotCdrRatio: number;
+  whiffBoostPending: boolean;
+  reverseHasteBeats: number;
   revolutions: number;
   grandCycleStacks: number;
+  overflowHasteDmgBonus: number;
+  pendingBatch: AnnihilationBatch | null;
+  nextBatchId: number;
 }
 
 export interface CycleCastEvent {
@@ -36,17 +51,19 @@ export interface CycleCastEvent {
   readonly pressure: number;
   readonly damageMul: number;
   readonly areaMul: number;
-  readonly aoeBonusMul: number;
-  readonly armedAnnihilate: boolean;
-  readonly inheritedBulletClear: boolean;
-  readonly inheritedBurn: boolean;
+  readonly critBonus: number;
+  readonly speedMul: number;
+  readonly whiffHoming: boolean;
+  readonly extraProjFromP02: number;
+  readonly overflowArrowsCount: number;
+  readonly batchId: number | null;
   readonly echoSource: LastCastRef | null;
-  readonly retriggerPrevElement: Element | null;
+  readonly dualTraitElement: Element | null;
 }
 
 export interface CycleRevolutionEvent {
   readonly isGrandCycle: boolean;
-  readonly maxPressure: number;
+  readonly reversedDirection: boolean;
   readonly grandCycleStacks: number;
 }
 
@@ -55,25 +72,20 @@ export interface CycleStepResult {
   readonly revolutions: readonly CycleRevolutionEvent[];
 }
 
-export interface AnnihilationResult {
-  readonly consumedPressure: number;
-  readonly damage: number;
-  readonly radius: number;
-  readonly knockback: number;
-}
-
-const AOE_FORMS = new Set(['sword_rain', 'qi_ring', 'bagua_array', 'soul_palm']);
-
-/** 判断相邻两槽的五行关系（含双向相克判定） */
-export function getElementRelation(prev: Element, next: Element): ElementRelation {
-  if (GENERATES[prev] === next) return 'generate';
+export function getElementRelation(
+  prev: Element,
+  next: Element,
+  reverseGenerate = false,
+): ElementRelation {
+  const genTable = reverseGenerate ? REVERSE_GENERATES : GENERATES;
+  if (genTable[prev] === next) return 'generate';
   if (COUNTERS[prev] === next || COUNTERS[next] === prev) return 'counter';
   return 'neutral';
 }
 
-/** 返回 5 槽环形队列每条边 (i -> (i + 1) % 5) 的生克关系；太极转与前后皆为相生 */
 export function getSlotLinkRelations(
   slots: readonly (SlotArtifact | null)[],
+  reverseGenerate = false,
 ): (ElementRelation | null)[] {
   const links: (ElementRelation | null)[] = [];
   for (let i = 0; i < 5; i++) {
@@ -83,217 +95,261 @@ export function getSlotLinkRelations(
       links.push(null);
       continue;
     }
-    if (a.defId === 'taiji_turn' || b.defId === 'taiji_turn') {
-      links.push('generate');
-      continue;
-    }
-    links.push(getElementRelation(a.element, b.element));
+    links.push(getElementRelation(a.element, b.element, reverseGenerate));
   }
   return links;
 }
 
-/** 判断 5 槽是否首尾相连全部构成相生（含太极转时不计入大周天闭环） */
-export function isGrandCycle(slots: readonly (SlotArtifact | null)[]): boolean {
-  if (slots.some((s) => s === null || s.defId === 'taiji_turn')) return false;
-  const links = getSlotLinkRelations(slots);
+export function isGrandCycle(
+  slots: readonly (SlotArtifact | null)[],
+  reverseGenerate = false,
+): boolean {
+  if (slots.some((s) => s === null || !ARTIFACT_BY_ID[s.defId])) return false;
+  const links = getSlotLinkRelations(slots, reverseGenerate);
   return links.length === 5 && links.every((rel) => rel === 'generate');
 }
 
 export function createCycleState(): CycleState {
   return {
     cursor: 0,
+    direction: 1,
     elapsedMs: 0,
     pressure: 0,
     lastElement: null,
-    lastDefId: null,
+    lastSlotIndex: null,
     lastCast: null,
     pendingNeutralCd: false,
-    aoeBonusPending: false,
-    nextBulletClear: false,
-    nextBurn: false,
-    annihilateHasteMs: 0,
+    nextSlotCdrRatio: 0,
+    whiffBoostPending: false,
+    reverseHasteBeats: 0,
     revolutions: 0,
     grandCycleStacks: 0,
+    overflowHasteDmgBonus: 0,
+    pendingBatch: null,
+    nextBatchId: 1,
   };
 }
 
-/** 波次开始时重置轮转计时、灵压与节拍承接，避免跨波残留 */
 export function resetWaveCycle(state: CycleState): void {
   state.cursor = 0;
+  state.direction = 1;
   state.elapsedMs = 0;
   state.pressure = 0;
   state.lastElement = null;
-  state.lastDefId = null;
+  state.lastSlotIndex = null;
   state.lastCast = null;
   state.pendingNeutralCd = false;
-  state.aoeBonusPending = false;
-  state.nextBulletClear = false;
-  state.nextBurn = false;
-  state.annihilateHasteMs = 0;
+  state.nextSlotCdrRatio = 0;
+  state.whiffBoostPending = false;
+  state.reverseHasteBeats = 0;
   state.revolutions = 0;
   state.grandCycleStacks = 0;
+  state.overflowHasteDmgBonus = 0;
+  state.pendingBatch = null;
 }
 
-export function currentRotationMul(state: CycleState, baseRotationMul: number): number {
-  const haste = Math.min(
-    CYCLE_PARAMS.grandCycleMaxHaste,
-    state.grandCycleStacks * CYCLE_PARAMS.grandCycleHasteStep,
-  );
-  const annihilateBonus = state.annihilateHasteMs > 0 ? 0.25 : 0;
-  return baseRotationMul * (1 + haste + annihilateBonus);
-}
-
-export function currentSlotIntervalMs(
+/** 计算当前格实际间隔与 A07 溢出转伤 */
+export function computeSlotTiming(
   state: CycleState,
   slots: readonly (SlotArtifact | null)[],
-): number {
+  baseRotationMul: number,
+  waveNumber: number,
+  mods: XinfaModifiers,
+): { intervalMs: number; overflowDmgBonus: number } {
   const item = slots[state.cursor];
-  if (!item) return CYCLE_PARAMS.emptySlotIntervalMs;
-  const cdFactor = state.pendingNeutralCd ? 1 - CYCLE_PARAMS.neutralCdReduction : 1;
-  return CYCLE_PARAMS.baseIntervalMs * cdFactor;
+  const isEmpty = !item || !ARTIFACT_BY_ID[item.defId];
+  const equipped = slots.filter((s) => s !== null && ARTIFACT_BY_ID[s.defId]).length;
+
+  let rawBase = isEmpty ? mods.emptySlotIntervalMs : CYCLE_PARAMS.baseIntervalMs;
+  if (!isEmpty) {
+    if (waveNumber >= 3 && equipped < 3) rawBase *= 1 + CYCLE_PARAMS.sparseBuildPenaltyRatio;
+    if (state.pendingNeutralCd) rawBase *= 1 - CYCLE_PARAMS.neutralCdReduction;
+    if (state.nextSlotCdrRatio > 0) rawBase *= Math.max(0.5, 1 - state.nextSlotCdrRatio);
+    if (state.whiffBoostPending) rawBase *= 1 - PASSIVE_MECHANIC_PARAMS.P08.whiffNextCdr;
+  }
+
+  const grandStep = CYCLE_PARAMS.grandCycleHasteStep * mods.grandCycleHasteMult;
+  const grandHaste = Math.min(CYCLE_PARAMS.grandCycleMaxHaste, state.grandCycleStacks * grandStep);
+  const reverseHaste = state.reverseHasteBeats > 0 ? PASSIVE_MECHANIC_PARAMS.P07.hasteBonus : 0;
+  const totalRotMul = Math.max(0.5, baseRotationMul * (1 + grandHaste + reverseHaste));
+  const rawInterval = rawBase / totalRotMul;
+
+  const floorMs = isEmpty ? LIMITS.minEmptySlotIntervalMs : LIMITS.minSlotIntervalMs;
+  if (rawInterval >= floorMs) {
+    return { intervalMs: rawInterval, overflowDmgBonus: 0 };
+  }
+  const overflowPct = (floorMs - rawInterval) / floorMs;
+  return { intervalMs: floorMs, overflowDmgBonus: overflowPct * 0.5 };
 }
 
-/** 推进周天轮转状态机，产出出招与满圈事件 */
 export function stepCycle(
   state: CycleState,
   slots: readonly (SlotArtifact | null)[],
   dtMs: number,
-  baseRotationMul: number,
-  extraPressureBonus = 0,
-  controlAoeExtra = 0,
+  baseRotationMul = 1,
+  waveNumber = 1,
+  mods: XinfaModifiers = EMPTY_XINFA_MODS,
 ): CycleStepResult {
   const casts: CycleCastEvent[] = [];
   const revolutions: CycleRevolutionEvent[] = [];
-  if (dtMs <= 0) return { casts, revolutions };
+  if (slots.every((s) => s === null)) return { casts, revolutions };
 
-  if (state.annihilateHasteMs > 0) {
-    state.annihilateHasteMs = Math.max(0, state.annihilateHasteMs - dtMs);
-  }
-  state.elapsedMs += dtMs * currentRotationMul(state, baseRotationMul);
+  state.elapsedMs += dtMs;
+  let guard = 0;
 
-  let safety = 0;
-  while (safety < 10) {
-    safety++;
-    const needed = currentSlotIntervalMs(state, slots);
-    if (state.elapsedMs < needed) break;
-    state.elapsedMs -= needed;
+  while (guard++ < 8) {
+    const timing = computeSlotTiming(state, slots, baseRotationMul, waveNumber, mods);
+    state.overflowHasteDmgBonus = timing.overflowDmgBonus;
+    if (state.elapsedMs < timing.intervalMs) break;
+    state.elapsedMs -= timing.intervalMs;
 
-    const slotIndex = state.cursor;
-    const item = slots[slotIndex];
-    if (item) {
-      const def = ARTIFACT_BY_ID[item.defId];
-      if (def) {
-        const element = item.element;
-        let relation: ElementRelation = state.lastElement
-          ? getElementRelation(state.lastElement, element)
-          : 'neutral';
-        if (state.lastElement && (def.form === 'taiji_turn' || state.lastDefId === 'taiji_turn')) {
-          relation = 'generate';
-        }
+    const slotIdx = state.cursor;
+    const item = slots[slotIdx];
+    const effectiveReverse = mods.reverseGenerate !== (state.direction < 0);
 
-        if (relation === 'generate') {
-          state.pressure = Math.min(CYCLE_PARAMS.maxPressure, state.pressure + 1);
-        }
-        if (def.form === 'taiji_turn' && item.tier >= 3) {
-          state.pressure = Math.min(CYCLE_PARAMS.maxPressure, state.pressure + 1);
-        }
-
-        state.pendingNeutralCd = state.lastElement !== null && relation === 'neutral';
-
-        const pressure = state.pressure;
-        const perStackDmg = CYCLE_PARAMS.pressureDamageBonus + extraPressureBonus;
-        const damageMul = 1 + pressure * perStackDmg * def.pressureScale;
-        const areaMul = 1 + pressure * CYCLE_PARAMS.pressureAreaBonus * (def.pressureScale > 0 ? 1 : 0);
-
-        let aoeBonusMul = 1;
-        if (state.aoeBonusPending && AOE_FORMS.has(def.form)) {
-          aoeBonusMul = 1.3 + controlAoeExtra;
-          state.aoeBonusPending = false;
-        }
-        if (def.form === 'spirit_chain') {
-          state.aoeBonusPending = true;
-        }
-
-        const inheritedBulletClear = def.isAttack && state.nextBulletClear;
-        const inheritedBurn = def.isAttack && state.nextBurn;
-        if (def.isAttack) {
-          state.nextBulletClear = false;
-          state.nextBurn = false;
-        } else {
-          if (element === 'metal') state.nextBulletClear = true;
-          if (element === 'fire') state.nextBurn = true;
-        }
-
-        const echoSource =
-          def.form === 'echo_chant' && state.lastCast && state.lastCast.defId !== 'echo_chant'
-            ? state.lastCast
-            : null;
-        const retriggerPrevElement =
-          def.form === 'taiji_turn' && item.tier >= 4 ? state.lastElement : null;
-
-        state.lastElement = element;
-        state.lastDefId = item.defId;
-        if (def.form !== 'echo_chant') {
-          state.lastCast = { defId: item.defId, tier: item.tier, element };
-        }
-
-        casts.push({
-          slotIndex,
-          defId: item.defId,
-          tier: item.tier,
-          element,
-          role: def.role,
-          relation,
-          pressure,
-          damageMul,
-          areaMul,
-          aoeBonusMul,
-          armedAnnihilate: relation === 'counter' && pressure > 0,
-          inheritedBulletClear,
-          inheritedBurn,
-          echoSource,
-          retriggerPrevElement,
-        });
-      }
-    } else {
+    if (!item || !ARTIFACT_BY_ID[item.defId]) {
+      state.pressure = 0;
+      state.pendingBatch = null;
       state.pendingNeutralCd = false;
+      state.nextSlotCdrRatio = 0;
+    } else {
+      const def = ARTIFACT_BY_ID[item.defId];
+      const wrappedToZero = state.lastSlotIndex === 4 && slotIdx === 0 && state.direction === 1;
+      let relation: ElementRelation = state.lastElement
+        ? getElementRelation(state.lastElement, item.element, effectiveReverse)
+        : 'neutral';
+      let extraProjP02 = 0;
+      let extraPressureP02 = 0;
+
+      if (mods.wrapForceGenerate && wrappedToZero) {
+        if (relation === 'generate') extraProjP02 = PASSIVE_MECHANIC_PARAMS.P02.naturalGenerateSlot0ExtraProj;
+        else { relation = 'generate'; extraPressureP02 = PASSIVE_MECHANIC_PARAMS.P02.wrapExtraPressure; }
+      }
+
+      let overflowArrowsCount = 0;
+      let batchId: number | null = null;
+      let sameElemCrit = 0;
+      let sameElemSpeed = 1;
+      let castPressure = state.pressure;
+
+      state.pendingNeutralCd = false;
+      if (relation === 'generate') {
+        state.pendingBatch = null;
+        if (state.pressure >= CYCLE_PARAMS.maxPressure && mods.overflowArrowsOn) {
+          overflowArrowsCount = Math.min(PASSIVE_MECHANIC_PARAMS.P03.maxArrowsPerCast, PASSIVE_MECHANIC_PARAMS.P03.arrowsPerOverflow);
+        }
+        state.pressure = Math.min(CYCLE_PARAMS.maxPressure, state.pressure + 1 + extraPressureP02);
+        castPressure = state.pressure;
+      } else if (relation === 'counter' && state.pressure > 0 && state.lastElement) {
+        const snapshot = state.pressure;
+        const batch: AnnihilationBatch = {
+          batchId: state.nextBatchId++,
+          elemA: state.lastElement,
+          elemB: item.element,
+          pressureSnapshot: snapshot,
+          activeEntityCount: 0,
+          triggered: false,
+        };
+        state.pendingBatch = batch;
+        batchId = batch.batchId;
+        state.pressure = mods.retainPressureOnAnnihilate > 0 ? Math.min(mods.retainPressureOnAnnihilate, snapshot) : 0;
+        castPressure = snapshot;
+      } else if (relation === 'neutral' && state.lastElement) {
+        if (mods.sameElemKeepPressure && state.lastElement === item.element) {
+          sameElemCrit = PASSIVE_MECHANIC_PARAMS.P06.sameElementCritRateBonus;
+          sameElemSpeed = 1 + PASSIVE_MECHANIC_PARAMS.P06.sameElementSpeedBonus;
+        } else {
+          state.pendingNeutralCd = true;
+        }
+      }
+
+      const virtualP = slotIdx === 0 ? mods.slot0VirtualPressure : 0;
+      const effectivePressure = castPressure + virtualP;
+      const dmgPerStack = CYCLE_PARAMS.pressureDamageBonus + mods.extraPressureDamage;
+      const areaPerStack = CYCLE_PARAMS.pressureAreaBonus + mods.extraPressureArea;
+      const whiffOn = state.whiffBoostPending;
+      state.whiffBoostPending = false;
+      if (state.reverseHasteBeats > 0) state.reverseHasteBeats -= 1;
+
+      state.nextSlotCdrRatio = item.defId === 'S04' ? effectivePressure * 0.05 : 0;
+
+      const echoSource = item.defId === 'S14' ? state.lastCast : null;
+      const dualTraitElement = item.defId === 'S14' && item.tier >= 4 && echoSource ? echoSource.element : null;
+
+      casts.push({
+        slotIndex: slotIdx,
+        defId: item.defId,
+        tier: item.tier,
+        element: item.element,
+        role: def.role,
+        relation,
+        pressure: effectivePressure,
+        damageMul: (1 + effectivePressure * dmgPerStack) * (1 + timing.overflowDmgBonus),
+        areaMul: 1 + effectivePressure * areaPerStack + mods.emptySlotAreaBonus,
+        critBonus: sameElemCrit,
+        speedMul: sameElemSpeed * (whiffOn ? 1 + PASSIVE_MECHANIC_PARAMS.P08.whiffNextSpeedBonus : 1),
+        whiffHoming: whiffOn,
+        extraProjFromP02: extraProjP02,
+        overflowArrowsCount,
+        batchId,
+        echoSource,
+        dualTraitElement,
+      });
+
+      state.lastElement = item.element;
+      state.lastSlotIndex = slotIdx;
+      if (item.defId !== 'S14') state.lastCast = { defId: item.defId, tier: item.tier, element: item.element };
     }
 
-    state.cursor = (slotIndex + 1) % 5;
-    if (state.cursor === 0) {
+    const prevCursor = state.cursor;
+    state.cursor = (state.cursor + state.direction + 5) % 5;
+    const completedLoop =
+      (state.direction === 1 && prevCursor === 4 && state.cursor === 0) ||
+      (state.direction === -1 && prevCursor === 0 && state.cursor === 4);
+
+    if (completedLoop) {
       state.revolutions += 1;
-      const grand = isGrandCycle(slots);
+      const grand = isGrandCycle(slots, effectiveReverse);
       if (grand) {
-        const maxStacks = Math.floor(
-          (CYCLE_PARAMS.grandCycleMaxHaste + 1e-6) / CYCLE_PARAMS.grandCycleHasteStep,
-        );
-        state.grandCycleStacks = Math.min(maxStacks, state.grandCycleStacks + 1);
+        state.grandCycleStacks += 1;
+        state.pressure = CYCLE_PARAMS.maxPressure;
       }
-      revolutions.push({
-        isGrandCycle: grand,
-        maxPressure: state.pressure,
-        grandCycleStacks: state.grandCycleStacks,
-      });
+      let reversedDirection = false;
+      if (mods.reverseEveryLoop) {
+        state.direction = state.direction === 1 ? -1 : 1;
+        state.reverseHasteBeats = PASSIVE_MECHANIC_PARAMS.P07.hasteBeatsCount;
+        reversedDirection = true;
+      }
+      revolutions.push({ isGrandCycle: grand, reversedDirection, grandCycleStacks: state.grandCycleStacks });
     }
   }
 
   return { casts, revolutions };
 }
 
-/** 相克攻击首段命中时消耗全部灵压并结算湮灭爆参数；若当前无灵压则返回 null */
-export function consumeAnnihilation(
+export function registerBatchEntity(state: CycleState, batchId: number | null | undefined): void {
+  if (!batchId || !state.pendingBatch || state.pendingBatch.batchId !== batchId) return;
+  state.pendingBatch.activeEntityCount += 1;
+}
+
+export function triggerBatchAnnihilation(
   state: CycleState,
-  playerDamageMul: number,
-): AnnihilationResult | null {
-  if (state.pressure <= 0) return null;
-  const consumed = state.pressure;
-  state.pressure = 0;
-  return {
-    consumedPressure: consumed,
-    damage:
-      (CYCLE_PARAMS.annihilateBaseDamage + consumed * CYCLE_PARAMS.annihilatePerStackDamage) *
-      playerDamageMul,
-    radius: CYCLE_PARAMS.annihilateBaseRadius + consumed * CYCLE_PARAMS.annihilatePerStackRadius,
-    knockback: CYCLE_PARAMS.annihilateKnockback,
-  };
+  batchId: number | null | undefined,
+): AnnihilationBatch | null {
+  if (!batchId || !state.pendingBatch || state.pendingBatch.batchId !== batchId) return null;
+  if (state.pendingBatch.triggered) return null;
+  const batch = state.pendingBatch;
+  batch.triggered = true;
+  state.pendingBatch = null;
+  return batch;
+}
+
+/** A04/B03: 实体销毁时递减批次计数；仅当仍是当前未触发批次且归 0 时退还灵压 */
+export function releaseBatchEntity(state: CycleState, batchId: number | null | undefined): void {
+  if (!batchId || !state.pendingBatch || state.pendingBatch.batchId !== batchId) return;
+  state.pendingBatch.activeEntityCount = Math.max(0, state.pendingBatch.activeEntityCount - 1);
+  if (state.pendingBatch.activeEntityCount === 0 && !state.pendingBatch.triggered) {
+    state.pressure = Math.min(CYCLE_PARAMS.maxPressure, Math.max(state.pressure, state.pendingBatch.pressureSnapshot));
+    state.pendingBatch = null;
+  }
 }

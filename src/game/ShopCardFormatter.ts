@@ -35,6 +35,7 @@ export function formatOfferCard(
   if (offer.kind === 'xinfa') {
     const xf = XINFA_BY_ID[offer.defId];
     const rMeta = XINFA_RARITY_META[xf.rarity];
+    const mutexBadge = xf.mutuallyExclusiveIds?.length ? '·互斥' : '';
     return {
       fillHex: 0x241b35,
       strokeHex: rMeta.hex,
@@ -45,13 +46,12 @@ export function formatOfferCard(
       descColor: '#e2e8f0',
       priceText: `${offer.price} 灵珠`,
       priceColor: affordable ? '#fbbf24' : '#f87171',
-      tagText: xf.unique ? '唯一被动·不占槽' : '可叠层·不占槽',
+      tagText: `${xf.maxStacks > 1 ? `可叠×${xf.maxStacks}` : '唯一被动'}·不占槽${mutexBadge}`,
       tagColor: '#c4b5fd',
     };
   }
 
   const def = ARTIFACT_BY_ID[offer.defId];
-  const isTaiji = def.id === 'taiji_turn';
   const el = offer.element ?? 'metal';
   const meta = ELEMENT_META[el];
   const mergeable = canDirectMerge(slots, offer.defId, offer.tier) >= 0;
@@ -67,11 +67,11 @@ export function formatOfferCard(
 
   return {
     fillHex: 0x1e293b,
-    strokeHex: upgradeable ? 0xfbbf24 : isTaiji ? 0xf5d061 : meta.hex,
+    strokeHex: upgradeable ? 0xfbbf24 : meta.hex,
     strokeWidth: upgradeable ? 2.5 : 1.8,
-    titleText: `${isTaiji ? '太' : meta.label}·${def.name} [${TIER_NAMES[offer.tier]}阶]`,
-    titleColor: isTaiji ? '#f8fafc' : meta.css,
-    descText: `${ROLE_LABELS[def.role]}·${isTaiji ? '前后万能相生' : ELEMENT_TRAIT_DESC[el]}｜${def.desc}${tierHint}`,
+    titleText: `${meta.label}·${def.name} [${TIER_NAMES[offer.tier]}阶]`,
+    titleColor: meta.css,
+    descText: `${ROLE_LABELS[def.role]}·${ELEMENT_TRAIT_DESC[el]}｜${def.desc}${tierHint}`,
     descColor: '#e2e8f0',
     priceText: `${offer.price} 灵珠`,
     priceColor: affordable ? '#fbbf24' : '#f87171',

@@ -1,7 +1,9 @@
-// 战斗数值、护盾承伤、限额回血与击退落点计算（纯函数）
+// v2.0 战斗数值、5 组相克湮灭解析、护盾破锁、灵盾化炮均摊与单波治疗软上限（纯函数）
 
 import { TIER_DAMAGE_MUL } from '../data/artifacts';
-import type { ArtifactDef, ArtifactTier } from '../data/types';
+import { COUNTERS, CYCLE_PARAMS } from '../data/elements';
+import { PASSIVE_MECHANIC_PARAMS } from '../data/passiveParams';
+import type { AnnihilationPair, ArtifactDef, ArtifactTier, Element } from '../data/types';
 import { clampToArena, type ArenaBounds } from './arena';
 import type { Vec2 } from './vec';
 
@@ -13,40 +15,68 @@ export interface IncomingDamageResult {
   readonly hpLost: number;
 }
 
-export interface HealResult {
+export interface WaveHealResult {
   readonly hp: number;
-  readonly shield: number;
   readonly healed: number;
-  readonly shieldAdded: number;
+  readonly overflowCredit: number;
+  readonly nextWaveHealAccum: number;
 }
 
-/** 计算单次功法出招的直接伤害 */
+/** 计算单次功法出招的单发/基础伤害 */
 export function calcArtifactDamage(
   def: ArtifactDef,
   tier: ArtifactTier,
+  spiritPower: number,
   pressureDamageMul: number,
   playerDamageMul: number,
 ): number {
-  return Math.round(def.baseDamage * TIER_DAMAGE_MUL[tier] * pressureDamageMul * playerDamageMul);
+  return Math.max(
+    1,
+    Math.round(
+      spiritPower * def.baseDamageRatio * TIER_DAMAGE_MUL[tier] * pressureDamageMul * playerDamageMul,
+    ),
+  );
 }
 
-/** 结算玩家受击：先判定闪避，再扣除铁骨减伤，优先消耗护盾后扣气血 */
+/** 根据两个相克五行解析所属的 5 组湮灭反应 */
+export function resolveAnnihilationPair(a: Element, b: Element): AnnihilationPair {
+  const has = (x: Element, y: Element): boolean => (a === x && b === y) || (a === y && b === x);
+  if (has('water', 'fire')) return 'water_fire';
+  if (has('fire', 'metal')) return 'fire_metal';
+  if (has('metal', 'wood')) return 'metal_wood';
+  if (has('wood', 'earth')) return 'wood_earth';
+  if (has('earth', 'water')) return 'earth_water';
+  // 兜底：若按标准克表映射
+  const target = COUNTERS[a];
+  return resolveAnnihilationPair(a, target);
+}
+
+/** B02: 灵盾化炮单拍消耗护盾并按主投射物数量均摊附加伤害 */
+export function calcShieldCannonBonus(
+  shield: number,
+  projectileCount: number,
+): { nextShield: number; spent: number; perProjFlatDmg: number } {
+  if (shield <= 0) return { nextShield: shield, spent: 0, perProjFlatDmg: 0 };
+  const p = PASSIVE_MECHANIC_PARAMS.P17;
+  const wanted = Math.max(p.minShieldConsume, Math.round(shield * p.shieldConsumeRatio));
+  const spent = Math.min(shield, wanted);
+  const totalFlat = spent * p.flatDmgPerShieldSpent;
+  const count = Math.max(1, projectileCount);
+  return {
+    nextShield: shield - spent,
+    spent,
+    perProjFlatDmg: Math.round(totalFlat / count),
+  };
+}
+
+/** 结算玩家受击（仅敌方击碎护盾触发 shieldBroken=true -> 1500ms 锁盾） */
 export function resolveIncomingDamage(
   hp: number,
   shield: number,
   rawDamage: number,
-  flatArmor: number,
-  extraTaken: number,
-  dodgeRoll: number,
-  dodgeChance: number,
 ): IncomingDamageResult {
-  if (rawDamage <= 0) {
-    return { dodged: false, hp, shield, shieldBroken: false, hpLost: 0 };
-  }
-  if (dodgeChance > 0 && dodgeRoll < dodgeChance) {
-    return { dodged: true, hp, shield, shieldBroken: false, hpLost: 0 };
-  }
-  const adjusted = Math.max(1, rawDamage - flatArmor + extraTaken);
+  if (rawDamage <= 0) return { dodged: false, hp, shield, shieldBroken: false, hpLost: 0 };
+  const adjusted = Math.max(1, Math.round(rawDamage));
   const absorbed = Math.min(shield, adjusted);
   const nextShield = Math.max(0, shield - absorbed);
   const hpLost = Math.max(0, adjusted - absorbed);
@@ -60,31 +90,47 @@ export function resolveIncomingDamage(
   };
 }
 
-/** 结算治疗与满血溢出转护盾（归元诀 4 阶） */
-export function resolveHeal(
+/** 单波直接治疗软上限（60% MaxHP 后衰减 75%；满血溢出按 50% 计入满溢化箭） */
+export function resolveWaveHeal(
   hp: number,
   maxHp: number,
-  shield: number,
-  shieldCap: number,
-  amount: number,
-  overhealToShield: boolean,
-): HealResult {
-  if (amount <= 0) return { hp, shield, healed: 0, shieldAdded: 0 };
+  rawAmount: number,
+  waveHealAccum: number,
+  softCapRatio = 0.6,
+): WaveHealResult {
+  if (rawAmount <= 0) return { hp, healed: 0, overflowCredit: 0, nextWaveHealAccum: waveHealAccum };
+  const cap = maxHp * softCapRatio;
+  const effectiveRaw = waveHealAccum >= cap ? Math.max(1, Math.round(rawAmount * 0.25)) : rawAmount;
   const room = Math.max(0, maxHp - hp);
-  const healed = Math.min(room, amount);
-  const nextHp = hp + healed;
-  const overflow = amount - healed;
-  const shieldAdded =
-    overhealToShield && overflow > 0 ? Math.min(Math.max(0, shieldCap - shield), overflow) : 0;
+  const healed = Math.min(room, effectiveRaw);
+  const overflowRaw = Math.max(0, rawAmount - healed);
+  const overflowCredit = hp >= maxHp || healed < rawAmount ? Math.floor(overflowRaw * 0.5) : 0;
   return {
-    hp: nextHp,
-    shield: shield + shieldAdded,
+    hp: hp + healed,
     healed,
-    shieldAdded,
+    overflowCredit,
+    nextWaveHealAccum: waveHealAccum + healed,
   };
 }
 
-/** 计算命中点向外的击退落点，始终限制在封闭竞技场四壁内 */
+/** 湮灭基础范围与伤害 */
+export function calcAnnihilationBase(
+  pressure: number,
+  spiritPower: number,
+  damageMul: number,
+  bloodSacrificeOn: boolean,
+): { radius: number; damage: number } {
+  const rBase = CYCLE_PARAMS.annihilateBaseRadius + pressure * CYCLE_PARAMS.annihilatePerStackRadius;
+  const dRatio = CYCLE_PARAMS.annihilateBaseSpiritRatio + pressure * CYCLE_PARAMS.annihilatePerStackSpiritRatio;
+  const rMul = bloodSacrificeOn ? 1 + PASSIVE_MECHANIC_PARAMS.P25.annihilationRadiusBonus : 1;
+  const dMul = bloodSacrificeOn ? 1 + PASSIVE_MECHANIC_PARAMS.P25.annihilationDmgBonus : 1;
+  return {
+    radius: Math.round(rBase * rMul),
+    damage: Math.round(spiritPower * dRatio * damageMul * dMul),
+  };
+}
+
+/** 计算命中点向外的击退落点 */
 export function applyKnockback(
   x: number,
   y: number,

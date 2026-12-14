@@ -29,7 +29,7 @@ test('开局择法三选一与自选五行，战斗中静音开关、键鼠与�
   await pickFirstStarter(page, true);
   const start = await readState(page);
   expect(start.wave).toBe(1);
-  expect(start.totalEnemies).toBe(14);
+  expect(start.totalEnemies).toBe(16);
   expect(start.x).toBe(ARENA.centerX);
   expect(start.y).toBe(ARENA.centerY);
   expect(start.slots[0]?.defId).toBe(pre.starterChoices[0]);
@@ -98,7 +98,7 @@ test('波次结束后进入3功法+1心法坊市，可购买、换位、重洗�
 
   await clickLogic(page, 220, 526); // 体魄丹
   await expect.poll(async () => (await readState(page)).pills.physique).toBe(1);
-  expect((await readState(page)).maxHp).toBe(120);
+  expect((await readState(page)).maxHp).toBe(115);
 
   await clickLogic(page, 640, 632); // 开始第 2 波
   await expect.poll(async () => (await readState(page)).phase).toBe('combat');

@@ -41,6 +41,11 @@ export function segmentDistanceSq(ax: number, ay: number, bx: number, by: number
   return distanceSq(ax + dx * t, ay + dy * t, px, py);
 }
 
+/** 点到线段的距离平方（参数顺序：点 p, 端点 a, 端点 b） */
+export function distPointToSegmentSq(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
+  return segmentDistanceSq(ax, ay, bx, by, px, py);
+}
+
 /** 圆形目标是否与“半宽为 halfWidth 的线段”相交 */
 export function onSegment(
   ax: number, ay: number, bx: number, by: number, halfWidth: number, tx: number, ty: number, targetRadius: number,

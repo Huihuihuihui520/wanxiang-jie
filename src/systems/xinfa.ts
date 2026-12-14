@@ -1,129 +1,184 @@
-// 心法奇物修饰器汇总与收益计算（纯函数，不依赖 Phaser）
+// v2.0 全部 32 本心法修饰器汇总与计算（纯函数，不依赖 Phaser）
+
+import { PASSIVE_MECHANIC_PARAMS } from '../data/passiveParams';
 
 export interface XinfaModifiers {
-  readonly metalClearMul: number;
-  readonly metalDamageMul: number;
-  readonly waterSlowedBonus: number;
-  readonly healMul: number;
-  readonly woodHealCapBonus: number;
-  readonly burnDamageMul: number;
-  readonly fireSplashMul: number;
-  readonly earthShieldMul: number;
-  readonly annihilateHasteOn: boolean;
-  readonly grandCycleHeal: number;
-  readonly extraPressureDamage: number;
-  readonly rotationBonus: number;
-  readonly guardBonusMul: number;
-  readonly swordDamageMul: number;
-  readonly controlDurationMul: number;
-  readonly controlAoeExtra: number;
-  readonly echoPowerBonus: number;
-  readonly taijiShield: number;
-  readonly flatArmor: number;
-  readonly dodgeChance: number;
-  readonly generateShield: number;
-  readonly annihilateClearAndHeal: boolean;
+  readonly reverseGenerate: boolean;
+  readonly grandCycleHasteMult: number;
+  readonly wrapForceGenerate: boolean;
+  readonly overflowArrowsOn: boolean;
+  readonly retainPressureOnAnnihilate: number;
+  readonly emptySlotProjBonus: number;
+  readonly emptySlotAreaBonus: number;
+  readonly emptySlotIntervalMs: number;
+  readonly sameElemKeepPressure: boolean;
+  readonly reverseEveryLoop: boolean;
+  readonly whiffBoostOn: boolean;
+  readonly slot0VirtualPressure: number;
+  readonly wallWrapOnce: boolean;
+  readonly wallBounceBonus: number;
+  readonly wallBounceNonBouncing: number;
+  readonly wallCrashStacks: number;
+  readonly clear3ReflectOn: boolean;
+  readonly windCurveOn: boolean;
+  readonly closeRangeDmgMul: number;
+  readonly closeRangeKbMul: number;
+  readonly longRangeStacks: number;
+  readonly shieldCannonOn: boolean;
+  readonly overflowHealArrowsOn: boolean;
+  readonly orbPulseOn: boolean;
+  readonly iceFireShatterOn: boolean;
+  readonly metalWoodSynergyOn: boolean;
+  readonly earthWallLightningOn: boolean;
+  readonly standRotationBonus: number;
+  readonly standSpreadNarrow: number;
+  readonly lowHpRotationBonus: number;
+  readonly hurtClearOn: boolean;
+  readonly bloodSacrificeOn: boolean;
+  readonly shieldZeroed: boolean;
+  readonly lineAimDirOn: boolean;
+  readonly lineDmgMul: number;
+  readonly lineSpeedMul: number;
+  readonly greedyEnemySpeedMul: number;
+  readonly greedyEnemyHpMul: number;
+  readonly greedyOrbMul: number;
   readonly pickupRadiusMul: number;
-  readonly waveInterestRate: number;
-  readonly orbHealEvery: number;
-  readonly maxHpMul: number;
-  readonly globalDamageMul: number;
-  readonly extraDamageTaken: number;
   readonly moveSpeedBonus: number;
+  readonly extraPressureDamage: number;
+  readonly extraPressureArea: number;
+  readonly freeRefreshPerWave: number;
+  readonly rerollDiscount: number;
+  readonly extraPierce: number;
+  readonly pierceNoDecay: boolean;
+  readonly waveConvertedShieldDmgBonus: number;
 }
 
 export const EMPTY_XINFA_MODS: XinfaModifiers = {
-  metalClearMul: 1,
-  metalDamageMul: 1,
-  waterSlowedBonus: 0,
-  healMul: 1,
-  woodHealCapBonus: 0,
-  burnDamageMul: 1,
-  fireSplashMul: 1,
-  earthShieldMul: 1,
-  annihilateHasteOn: false,
-  grandCycleHeal: 0,
-  extraPressureDamage: 0,
-  rotationBonus: 0,
-  guardBonusMul: 1,
-  swordDamageMul: 1,
-  controlDurationMul: 1,
-  controlAoeExtra: 0,
-  echoPowerBonus: 0,
-  taijiShield: 0,
-  flatArmor: 0,
-  dodgeChance: 0,
-  generateShield: 0,
-  annihilateClearAndHeal: false,
+  reverseGenerate: false,
+  grandCycleHasteMult: 1,
+  wrapForceGenerate: false,
+  overflowArrowsOn: false,
+  retainPressureOnAnnihilate: 0,
+  emptySlotProjBonus: 0,
+  emptySlotAreaBonus: 0,
+  emptySlotIntervalMs: 300,
+  sameElemKeepPressure: false,
+  reverseEveryLoop: false,
+  whiffBoostOn: false,
+  slot0VirtualPressure: 0,
+  wallWrapOnce: false,
+  wallBounceBonus: 0,
+  wallBounceNonBouncing: 0,
+  wallCrashStacks: 0,
+  clear3ReflectOn: false,
+  windCurveOn: false,
+  closeRangeDmgMul: 1,
+  closeRangeKbMul: 1,
+  longRangeStacks: 0,
+  shieldCannonOn: false,
+  overflowHealArrowsOn: false,
+  orbPulseOn: false,
+  iceFireShatterOn: false,
+  metalWoodSynergyOn: false,
+  earthWallLightningOn: false,
+  standRotationBonus: 0,
+  standSpreadNarrow: 0,
+  lowHpRotationBonus: 0,
+  hurtClearOn: false,
+  bloodSacrificeOn: false,
+  shieldZeroed: false,
+  lineAimDirOn: false,
+  lineDmgMul: 1,
+  lineSpeedMul: 1,
+  greedyEnemySpeedMul: 1,
+  greedyEnemyHpMul: 1,
+  greedyOrbMul: 1,
   pickupRadiusMul: 1,
-  waveInterestRate: 0,
-  orbHealEvery: 0,
-  maxHpMul: 1,
-  globalDamageMul: 1,
-  extraDamageTaken: 0,
   moveSpeedBonus: 0,
+  extraPressureDamage: 0,
+  extraPressureArea: 0,
+  freeRefreshPerWave: 0,
+  rerollDiscount: 0,
+  extraPierce: 0,
+  pierceNoDecay: false,
+  waveConvertedShieldDmgBonus: 0,
 };
 
-/** 统计当前所持心法总层数 */
 export function countOwnedXinfa(owned: Readonly<Record<string, number>>): number {
   let total = 0;
   for (const count of Object.values(owned)) total += count;
   return total;
 }
 
-/** 汇总所有已购心法效果 */
 export function computeXinfaModifiers(
   owned: Readonly<Record<string, number>>,
   equippedCount: number,
+  emptySlotCount: number,
   hpRatio: number,
+  isStanding = false,
+  isMovingLong = false,
+  orbSpeedBuffActive = false,
+  waveConvertedShield = 0,
 ): XinfaModifiers {
   const n = (id: string): number => owned[id] ?? 0;
-  const lowHp = hpRatio < 0.5;
-  const lonePeak = n('xf_lone_peak') > 0 && equippedCount <= 3;
-  const glass = n('xf_glass_cannon') > 0;
-  const bloodBurn = n('xf_blood_burn') > 0;
-  const overcharge = n('xf_overcharge') > 0 && lowHp;
+  const p = PASSIVE_MECHANIC_PARAMS;
+  const emptyActive = n('P05') > 0 && equippedCount >= p.P05.minEquippedSkills;
+  const countedEmpty = emptyActive ? Math.min(p.P05.maxCountedEmptySlots, emptySlotCount) : 0;
+  const missingSteps = Math.max(0, Math.floor((1 - Math.max(0, Math.min(1, hpRatio))) / p.P24.missingHpStepRatio));
+  const p29 = n('P29');
+  const rawMove = p29 * p.P29.moveSpeedBonusPerStack + (orbSpeedBuffActive ? p29 * p.P29.onOrbSpeedBonusPerStack : 0);
+  const p26 = n('P26') > 0;
+  const p27 = n('P27') > 0;
+  const p28 = n('P28') > 0;
 
   return {
-    metalClearMul: 1 + 0.45 * n('xf_sharp_metal'),
-    metalDamageMul: 1 + 0.12 * n('xf_sharp_metal'),
-    waterSlowedBonus: 0.22 * n('xf_frost_water'),
-    healMul: 1 + 0.35 * n('xf_vital_wood'),
-    woodHealCapBonus: 2 * n('xf_vital_wood'),
-    burnDamageMul: 1 + 0.5 * n('xf_ember_fire'),
-    fireSplashMul: 1 + 0.35 * n('xf_ember_fire'),
-    earthShieldMul: 1 + 0.4 * n('xf_heavy_earth'),
-    annihilateHasteOn: n('xf_cycle_haste') > 0,
-    grandCycleHeal: 3 * n('xf_grand_heal'),
-    extraPressureDamage: 0.06 * n('xf_pressure_surge'),
-    rotationBonus: 0.1 * n('xf_fast_empty') + (glass ? 0.25 : 0),
-    guardBonusMul: 1 + 0.3 * n('xf_guard_mantra'),
-    swordDamageMul: 1 + 0.28 * n('xf_sword_heart'),
-    controlDurationMul: 1 + 0.4 * n('xf_control_master'),
-    controlAoeExtra: 0.15 * n('xf_control_master'),
-    echoPowerBonus: n('xf_tempo_echo') > 0 ? 0.25 : 0,
-    taijiShield: n('xf_tempo_echo') > 0 ? 8 : 0,
-    flatArmor: 2 * n('xf_iron_bone'),
-    dodgeChance: Math.min(0.5, 0.1 * n('xf_clear_mind')),
-    generateShield: 4 * n('xf_turtle_shell'),
-    annihilateClearAndHeal: n('xf_taiji_jade') > 0,
-    pickupRadiusMul: 1 + 0.45 * n('xf_treasure_magnet'),
-    waveInterestRate: n('xf_compound_orb') > 0 ? 0.15 : 0,
-    orbHealEvery: n('xf_orb_vitality') > 0 ? 12 : 0,
-    maxHpMul: bloodBurn ? 0.8 : 1,
-    globalDamageMul:
-      1 +
-      (bloodBurn ? 0.4 : 0) +
-      (lonePeak ? 0.55 : 0) +
-      (glass ? 0.25 : 0) +
-      (overcharge ? 0.45 : 0),
-    extraDamageTaken: glass ? 3 : 0,
-    moveSpeedBonus: overcharge ? 0.15 : 0,
+    reverseGenerate: n('P01') > 0,
+    grandCycleHasteMult: n('P01') > 0 ? p.P01.grandCycleLoopHasteMult : 1,
+    wrapForceGenerate: n('P02') > 0,
+    overflowArrowsOn: n('P03') > 0,
+    retainPressureOnAnnihilate: n('P04') > 0 ? p.P04.retainPressureCap : 0,
+    emptySlotProjBonus: countedEmpty * p.P05.extraProjPerEmptySlot,
+    emptySlotAreaBonus: countedEmpty * p.P05.aoeRadiusBonusPerEmptySlot,
+    emptySlotIntervalMs: emptyActive ? p.P05.emptySlotIntervalMs : 300,
+    sameElemKeepPressure: n('P06') > 0,
+    reverseEveryLoop: n('P07') > 0,
+    whiffBoostOn: n('P08') > 0,
+    slot0VirtualPressure: n('P09') * p.P09.slot0VirtualPressurePerStack,
+    wallWrapOnce: n('P10') > 0,
+    wallBounceBonus: n('P11') > 0 ? p.P11.extraBounceForBouncingSkill : 0,
+    wallBounceNonBouncing: n('P11') > 0 ? p.P11.grantBounceToNonBouncing : 0,
+    wallCrashStacks: n('P12'),
+    clear3ReflectOn: n('P13') > 0,
+    windCurveOn: n('P14') > 0 && isMovingLong,
+    closeRangeDmgMul: 1 + n('P15') * p.P15.dmgBonusPerStack,
+    closeRangeKbMul: 1 + n('P15') * p.P15.knockbackBonusPerStack,
+    longRangeStacks: n('P16'),
+    shieldCannonOn: !p26 && n('P17') > 0,
+    overflowHealArrowsOn: n('P18') > 0,
+    orbPulseOn: n('P19') > 0,
+    iceFireShatterOn: n('P20') > 0,
+    metalWoodSynergyOn: n('P21') > 0,
+    earthWallLightningOn: n('P22') > 0,
+    standRotationBonus: isStanding ? n('P23') * p.P23.hasteBonusPerStack : 0,
+    standSpreadNarrow: isStanding ? Math.min(0.65, n('P23') * p.P23.spreadNarrowRatioPerStack) : 0,
+    lowHpRotationBonus: n('P24') > 0 ? missingSteps * p.P24.hastePerStep : 0,
+    hurtClearOn: n('P24') > 0,
+    bloodSacrificeOn: n('P25') > 0,
+    shieldZeroed: p26,
+    lineAimDirOn: p27,
+    lineDmgMul: p27 ? 1 + p.P27.lineProjDmgBonus : 1,
+    lineSpeedMul: p27 ? 1 + p.P27.lineProjSpeedBonus : 1,
+    greedyEnemySpeedMul: p28 ? p.P28.enemySpeedMult : 1,
+    greedyEnemyHpMul: p28 ? p.P28.enemyHpMult : 1,
+    greedyOrbMul: p28 ? p.P28.orbDropMult : 1,
+    pickupRadiusMul: p28 ? p.P28.pickupRadiusMult : 1,
+    moveSpeedBonus: rawMove,
+    extraPressureDamage: n('P30') * p.P30.pressureDmgBonusPerStack,
+    extraPressureArea: n('P30') * p.P30.pressureAreaBonusPerStack,
+    freeRefreshPerWave: n('P31') * p.P31.freeRerollsPerWavePerStack,
+    rerollDiscount: n('P31') * p.P31.rerollElementDiscountPerStack,
+    extraPierce: n('P32') * p.P32.extraPiercePerStack,
+    pierceNoDecay: n('P32') >= p.P32.noDecayAtStacks,
+    waveConvertedShieldDmgBonus: p26 ? Math.min(p.P26.maxWaveDmgBonus, waveConvertedShield * p.P26.dmgBonusPerShieldConverted) : 0,
   };
-}
-
-/** 计算波末持有灵珠生息收益（单波封顶 25） */
-export function calcWaveInterest(orbs: number, mods: XinfaModifiers): number {
-  if (mods.waveInterestRate <= 0 || orbs <= 0) return 0;
-  return Math.min(25, Math.floor(orbs * mods.waveInterestRate));
 }
