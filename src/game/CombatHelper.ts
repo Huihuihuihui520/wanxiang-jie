@@ -1,6 +1,7 @@
 // 五行湮灭爆附加特效、火系灼烧溅射与玄光罩碎盾震波（独立拆分，保持 GameScene 精简）
 
 import type { Element, PillKind } from '../data/types';
+import { ELEMENT_META } from '../data/elements';
 import { consumeAnnihilation, type CycleState } from '../systems/cycle';
 import { applyFreeze } from '../systems/enemyStatus';
 import type { Rng } from '../systems/rng';
@@ -46,6 +47,7 @@ export function triggerElementAnnihilation(
   if (!res) return false;
   deps.audio.playAnnihilate();
   deps.juice.onAnnihilate(ax, ay, res.radius, res.damage);
+  deps.attacks.pixelVfx.play('mana_burst', ax, ay, { tint: ELEMENT_META[element].hex, scale: Math.max(0.9, res.radius / 140) });
 
   if (mods.annihilateHasteOn) deps.cycle.annihilateHasteMs = 4000;
   if (mods.annihilateClearAndHeal) {
@@ -86,6 +88,7 @@ export function handleBurnDeathSplash(
   const r = 68 * mods.fireSplashMul;
   const dmg = Math.round(14 * damageMul * mods.fireSplashMul);
   deps.attacks.spawnRingVfx(kx, ky, r, 0xef5b5b, 0.26, 0xfef08a, 180);
+  deps.attacks.pixelVfx.play('mana_burst', kx, ky, { tint: 0xef5b5b, scale: 0.65 });
   for (const e of deps.enemies.queryCircle(kx, ky, r)) {
     deps.enemies.damage(e, dmg, kx, ky, 140, deps.onKill, mods.waterSlowedBonus);
   }
@@ -102,6 +105,7 @@ export function handleShieldBreakShockwave(
   const r = 190 * mods.metalClearMul;
   deps.enemies.clearBulletsInRadius(px, py, r);
   deps.attacks.spawnRingVfx(px, py, r, 0xf5d061, 0.35, 0xffffff, 260);
+  deps.attacks.pixelVfx.play('thunderclap', px, py, { tint: 0xf5d061, scale: 1.4 });
   deps.juice.onAnnihilate(px, py, 90, 24);
   const dmg = Math.round(24 * damageMul);
   for (const e of deps.enemies.queryCircle(px, py, r)) {

@@ -9,6 +9,7 @@ import { applySlow } from '../systems/enemyStatus';
 import { distanceSq } from '../systems/vec';
 import type { EnemyManager } from './EnemyManager';
 import { DUMMY_CAST_TOKEN, type CastToken, type HitEnemyFn, type RingVfxFn } from './AttackTypes';
+import type { PlayPixelVfxFn } from './PixelVfxManager';
 
 interface SwordDrop {
   active: boolean;
@@ -101,7 +102,10 @@ export class PersistentAttacks {
   private dewCursor = 0;
   private beamCursor = 0;
 
-  constructor(scene: Phaser.Scene) {
+  private readonly scenePlayVfx?: PlayPixelVfxFn;
+
+  constructor(scene: Phaser.Scene, playVfx?: PlayPixelVfxFn) {
+    this.scenePlayVfx = playVfx;
     for (let i = 0; i < LIMITS.maxDelayedMeteors; i++) {
       const outer = scene.add.circle(0, 0, 68, 0xffffff, 0.08).setStrokeStyle(2, 0xffffff, 0.85).setDepth(DEPTH.domainGround).setVisible(false);
       const fill = scene.add.circle(0, 0, 68, 0xffffff, 0.3).setDepth(DEPTH.domainGround).setVisible(false);
@@ -150,6 +154,7 @@ export class PersistentAttacks {
   }
 
   spawnBagua(px: number, py: number, radius: number, damage: number, knockback: number, durMs: number, tickMs: number, slowFactor: number, clearBullets: boolean, followPlayer: boolean, token: CastToken): void {
+    this.scenePlayVfx?.('rune_circle', px, py, { tint: token.colorHex, scale: Math.max(0.75, radius / 112) });
     this.allocZone('bagua', px, py, radius, damage, knockback, durMs, tickMs, slowFactor, clearBullets, followPlayer, token);
   }
 
@@ -232,6 +237,7 @@ export class PersistentAttacks {
       if (d.delayLeftMs > 0) continue;
       d.active = false; d.outer.setVisible(false); d.fill.setVisible(false);
       spawnRingVfx(d.x, d.y, d.radius, d.token.colorHex, 0.3, 0xffffff, 200);
+      this.scenePlayVfx?.('star_fall', d.x, d.y, { tint: d.token.colorHex, scale: Math.max(0.7, d.radius / 70) });
       if (d.token.bulletClear) enemies.clearBulletsInRadius(d.x, d.y, d.radius);
       for (const e of enemies.queryCircle(d.x, d.y, d.radius)) {
         hitEnemy(e, d.damage, d.x, d.y, d.knockback, d.token);
@@ -320,6 +326,7 @@ export class PersistentAttacks {
       const d2 = distanceSq(d.x, d.y, px, py);
       if (d2 <= 24 * 24) {
         d.active = false; d.visual.setVisible(false);
+        this.scenePlayVfx?.('collect_burst', d.x, d.y, { tint: 0x34d399 });
         onDewPickup(d.heal, d.overhealToShield);
         continue;
       }
