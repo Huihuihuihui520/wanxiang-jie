@@ -30,6 +30,8 @@ export interface ReflectedBulletSeed {
 
 export interface TelegraphHandle {
   inUse: boolean;
+  originX: number;
+  originY: number;
   readonly isCircle: boolean;
   readonly rect: Phaser.GameObjects.Rectangle;
   readonly circle: Phaser.GameObjects.Arc;
@@ -82,7 +84,7 @@ export class EnemyAux {
         .setOrigin(0.5)
         .setDepth(DEPTH.telegraphs + 1)
         .setVisible(false);
-      this.telegraphs.push({ inUse: false, isCircle: false, rect, circle, text });
+      this.telegraphs.push({ inUse: false, originX: 0, originY: 0, isCircle: false, rect, circle, text });
     }
 
     for (let i = 0; i < MAX_SPAWN_MARKERS; i++) {
@@ -246,6 +248,8 @@ export class EnemyAux {
     const t = this.telegraphs.find((item) => !item.inUse);
     if (!t) return null;
     t.inUse = true;
+    t.originX = x;
+    t.originY = y;
     t.rect.setPosition(x + dirX * (length / 2), y + dirY * (length / 2)).setSize(length, width).setRotation(Math.atan2(dirY, dirX)).setVisible(true);
     t.circle.setVisible(false);
     t.text.setPosition(x, y - ownerRadius - 22).setVisible(true);
@@ -256,10 +260,20 @@ export class EnemyAux {
     const t = this.telegraphs.find((item) => !item.inUse);
     if (!t) return null;
     t.inUse = true;
+    t.originX = x;
+    t.originY = y;
     t.rect.setVisible(false);
     t.circle.setPosition(x, y).setRadius(radius).setVisible(true);
     t.text.setPosition(x, y - radius - 16).setVisible(true);
     return t;
+  }
+
+  getActiveTelegraphOrigins(out: { x: number; y: number }[]): { x: number; y: number }[] {
+    out.length = 0;
+    for (const t of this.telegraphs) {
+      if (t.inUse) out.push({ x: t.originX, y: t.originY });
+    }
+    return out;
   }
 
   releaseTelegraph(handle: TelegraphHandle | null): void {

@@ -1,4 +1,4 @@
-// 横屏通关 / 战败结算遮罩（1280×720，显示本局构筑统计并支持重开一局）
+// 竖屏通关 / 战败结算遮罩（540×960，显示本局构筑统计并支持重开一局）
 
 import Phaser from 'phaser';
 import { DEPTH } from '../config/depth';
@@ -21,32 +21,32 @@ export class ResultOverlay {
       .setName('result-overlay');
 
     const backdrop = scene.add
-      .rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x05070c, 0.84)
+      .rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x05070c, 0.86)
       .setInteractive();
 
     const panel = scene.add
-      .rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, 620, 470, 0x111827, 1)
+      .rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, 468, 460, 0x111827, 1)
       .setStrokeStyle(2.5, 0x38bdf8, 1);
 
-    this.titleText = uiText(scene, GAME_WIDTH / 2, 190, '', {
-      fontSize: '36px',
+    this.titleText = uiText(scene, GAME_WIDTH / 2, 310, '', {
+      fontSize: '32px',
       color: '#f8fafc',
       fontStyle: 'bold',
     }).setOrigin(0.5);
 
-    this.bodyText = uiText(scene, GAME_WIDTH / 2, 345, '', {
-      fontSize: '22px',
+    this.bodyText = uiText(scene, GAME_WIDTH / 2, 455, '', {
+      fontSize: '20px',
       color: '#cbd5e1',
       lineSpacing: 14,
       align: 'center',
     }).setOrigin(0.5);
 
     const btnBg = scene.add
-      .rectangle(GAME_WIDTH / 2, 520, 260, 64, 0x0284c7, 1)
+      .rectangle(GAME_WIDTH / 2, 625, 240, 58, 0x0284c7, 1)
       .setStrokeStyle(2, 0x7dd3fc, 1)
       .setInteractive({ useHandCursor: true });
-    const btnLabel = uiText(scene, GAME_WIDTH / 2, 520, '再来一局', {
-      fontSize: '26px',
+    const btnLabel = uiText(scene, GAME_WIDTH / 2, 625, '再来一局', {
+      fontSize: '24px',
       color: '#ffffff',
       fontStyle: 'bold',
     }).setOrigin(0.5);

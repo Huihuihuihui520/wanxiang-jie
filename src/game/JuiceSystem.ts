@@ -2,7 +2,7 @@
 
 import Phaser from 'phaser';
 import { DEPTH } from '../config/depth';
-import { GAME_HEIGHT, GAME_WIDTH } from '../config/display';
+import { CAMERA_CONFIG, GAME_HEIGHT, GAME_WIDTH } from '../config/display';
 import { addTrauma, createTraumaState, decayVelocity, stepTrauma } from '../systems/juice';
 
 interface JuiceParticle {
@@ -46,7 +46,8 @@ export class JuiceSystem {
   private readonly particles: JuiceParticle[] = [];
   private readonly circles: HitCircle[] = [];
   private readonly popups: DamagePopup[] = [];
-  private readonly hurtBorder: Phaser.GameObjects.Rectangle;
+  private readonly hurtBorder: Phaser.GameObjects.Rectangle | null;
+  private readonly onHurtAlpha?: (alpha: number) => void;
   private hitstopMs = 0;
   private shakeCooldownMs = 0;
   private hurtAlpha = 0;
@@ -54,8 +55,9 @@ export class JuiceSystem {
   private circleCursor = 0;
   private popupCursor = 0;
 
-  constructor(scene: Phaser.Scene) {
+  constructor(scene: Phaser.Scene, onHurtAlpha?: (alpha: number) => void) {
     this.scene = scene;
+    this.onHurtAlpha = onHurtAlpha;
 
     for (let i = 0; i < MAX_PARTICLES; i++) {
       const visual = scene.add
@@ -88,12 +90,14 @@ export class JuiceSystem {
       this.popups.push({ active: false, x: 0, y: 0, vy: -70, lifeMs: 0, maxLifeMs: 420, baseScale: 1, text });
     }
 
-    this.hurtBorder = scene.add
-      .rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH - 10, GAME_HEIGHT - 10, 0xef4444, 0)
-      .setStrokeStyle(22, 0xef4444, 1)
-      .setScrollFactor(0)
-      .setDepth(DEPTH.hud - 1)
-      .setAlpha(0);
+    this.hurtBorder = onHurtAlpha
+      ? null
+      : scene.add
+          .rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH - 10, GAME_HEIGHT - 10, 0xef4444, 0)
+          .setStrokeStyle(22, 0xef4444, 1)
+          .setScrollFactor(0)
+          .setDepth(DEPTH.hud - 1)
+          .setAlpha(0);
   }
 
   get inHitstop(): boolean {
@@ -107,11 +111,12 @@ export class JuiceSystem {
     if (this.shakeCooldownMs > 0) this.shakeCooldownMs = Math.max(0, this.shakeCooldownMs - realDtMs);
 
     const offset = stepTrauma(this.trauma, dt);
-    this.scene.cameras?.main?.setScroll(offset.x, offset.y);
+    this.scene.cameras?.main?.setFollowOffset(offset.x, CAMERA_CONFIG.followOffsetY + offset.y);
 
     if (this.hurtAlpha > 0) {
       this.hurtAlpha = Math.max(0, this.hurtAlpha - dt * 3.2);
-      this.hurtBorder.setAlpha(this.hurtAlpha);
+      this.hurtBorder?.setAlpha(this.hurtAlpha);
+      this.onHurtAlpha?.(this.hurtAlpha);
     }
 
     for (const p of this.particles) {
@@ -203,7 +208,8 @@ export class JuiceSystem {
     this.hitstopMs = Math.max(this.hitstopMs, 24);
     addTrauma(this.trauma, 0.38);
     this.hurtAlpha = 0.72;
-    this.hurtBorder.setAlpha(this.hurtAlpha);
+    this.hurtBorder?.setAlpha(this.hurtAlpha);
+    this.onHurtAlpha?.(this.hurtAlpha);
   }
 
   clear(): void {
@@ -211,8 +217,9 @@ export class JuiceSystem {
     this.shakeCooldownMs = 0;
     this.trauma.trauma = 0;
     this.hurtAlpha = 0;
-    this.hurtBorder.setAlpha(0);
-    this.scene.cameras?.main?.setScroll(0, 0);
+    this.hurtBorder?.setAlpha(0);
+    this.onHurtAlpha?.(0);
+    this.scene.cameras?.main?.setFollowOffset(0, CAMERA_CONFIG.followOffsetY);
     for (const p of this.particles) {
       p.active = false;
       p.visual.setVisible(false);

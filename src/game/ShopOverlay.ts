@@ -2,7 +2,6 @@
 
 import Phaser from 'phaser';
 import { DEPTH } from '../config/depth';
-import { GAME_HEIGHT, GAME_WIDTH } from '../config/display';
 import { ARTIFACT_BY_ID } from '../data/artifacts';
 import { ELEMENT_META } from '../data/elements';
 import { PILL_DEFS } from '../data/shop';
@@ -10,7 +9,7 @@ import type { Element, ElementRelation, PillKind } from '../data/types';
 import { getSlotLinkRelations, isGrandCycle } from '../systems/cycle';
 import { artifactSellValue, pillPrice, refreshCost, rerollElementCost, type RunShopContext } from '../systems/shop';
 import { formatOfferCard, formatOfferHoverDetail, formatOwnedXinfaSummary, formatSlotHoverDetail, formatSlotSubtitle } from './ShopCardFormatter';
-import { uiText } from './UiTheme';
+import { createLegacyScaledOverlay, LEGACY_HEIGHT, LEGACY_OFFSET_Y, LEGACY_SCALE, LEGACY_WIDTH, uiText } from './UiTheme';
 import { WuXingDiagram } from './WuXingDiagram';
 
 export interface ShopCallbacks {
@@ -45,6 +44,7 @@ const REL_TEXT: Record<ElementRelation, { label: string; color: string }> = {
 };
 
 export class ShopOverlay {
+  private readonly root: Phaser.GameObjects.Container;
   private readonly container: Phaser.GameObjects.Container;
   private readonly titleText: Phaser.GameObjects.Text;
   private readonly orbsText: Phaser.GameObjects.Text;
@@ -70,16 +70,17 @@ export class ShopOverlay {
   private latestCtx: RunShopContext | null = null;
 
   constructor(private readonly scene: Phaser.Scene, private readonly cb: ShopCallbacks) {
-    this.container = scene.add.container(0, 0).setDepth(DEPTH.overlay).setVisible(false).setName('shop-overlay');
+    const scaled = createLegacyScaledOverlay(scene, DEPTH.overlay, 'shop-overlay', 0.90);
+    this.root = scaled.root;
+    this.container = scaled.content;
 
-    const backdrop = scene.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x05070c, 0.90).setInteractive();
-    const panel = scene.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, 1188, 662, 0x0f172a, 1).setStrokeStyle(2, 0x334155, 1);
+    const panel = scene.add.rectangle(LEGACY_WIDTH / 2, LEGACY_HEIGHT / 2, 1188, 662, 0x0f172a, 1).setStrokeStyle(2, 0x334155, 1);
     this.titleText = uiText(scene, 74, 44, '', { fontSize: '23px', color: '#f8fafc', fontStyle: 'bold' });
-    this.statusText = uiText(scene, GAME_WIDTH / 2, 54, '', { fontSize: '15px', color: '#94a3b8' }).setOrigin(0.5);
-    this.toastText = uiText(scene, GAME_WIDTH / 2, 84, '', { fontSize: '15px', color: '#fde68a', fontStyle: 'bold' }).setOrigin(0.5);
+    this.statusText = uiText(scene, LEGACY_WIDTH / 2, 54, '', { fontSize: '15px', color: '#94a3b8' }).setOrigin(0.5);
+    this.toastText = uiText(scene, LEGACY_WIDTH / 2, 84, '', { fontSize: '15px', color: '#fde68a', fontStyle: 'bold' }).setOrigin(0.5);
     this.orbsText = uiText(scene, 1206, 44, '', { fontSize: '24px', color: '#fbbf24', fontStyle: 'bold' }).setOrigin(1, 0);
 
-    this.container.add([backdrop, panel, this.titleText, this.statusText, this.toastText, this.orbsText]);
+    this.container.add([panel, this.titleText, this.statusText, this.toastText, this.orbsText]);
     this.buildSlots(scene);
 
     this.rerollBg = this.makeBtn(scene, 610, 228, 290, 36, 0x1e293b, 0x4338ca, () => {
@@ -98,8 +99,8 @@ export class ShopOverlay {
 
     this.buildOffers(scene);
 
-    const inspBg = scene.add.rectangle(GAME_WIDTH / 2, 454, 1126, 44, 0x162033, 1).setStrokeStyle(1.5, 0x334155, 1);
-    this.inspectorText = uiText(scene, GAME_WIDTH / 2, 454, '', {
+    const inspBg = scene.add.rectangle(LEGACY_WIDTH / 2, 454, 1126, 44, 0x162033, 1).setStrokeStyle(1.5, 0x334155, 1);
+    this.inspectorText = uiText(scene, LEGACY_WIDTH / 2, 454, '', {
       fontSize: '13.5px', color: '#e2e8f0', align: 'center', fontStyle: 'bold', wordWrap: { width: 1104 },
     }).setOrigin(0.5);
     this.container.add([inspBg, this.inspectorText]);
@@ -114,8 +115,8 @@ export class ShopOverlay {
     const codexText = uiText(scene, 200, 632, '📖 功法/心法/五行图鉴', { fontSize: '15px', color: '#ffffff', fontStyle: 'bold' }).setOrigin(0.5);
     this.container.add([codexBg, codexText]);
 
-    const nextBtnBg = this.makeBtn(scene, GAME_WIDTH / 2, 632, 300, 52, 0x059669, 0x10b981, () => this.cb.onNextWave());
-    this.nextBtnText = uiText(scene, GAME_WIDTH / 2, 632, '', { fontSize: '22px', color: '#ffffff', fontStyle: 'bold' }).setOrigin(0.5);
+    const nextBtnBg = this.makeBtn(scene, LEGACY_WIDTH / 2, 632, 300, 52, 0x059669, 0x10b981, () => this.cb.onNextWave());
+    this.nextBtnText = uiText(scene, LEGACY_WIDTH / 2, 632, '', { fontSize: '22px', color: '#ffffff', fontStyle: 'bold' }).setOrigin(0.5);
     this.container.add([nextBtnBg, this.nextBtnText]);
 
     this.miniWuXing = new WuXingDiagram(scene, { x: 1085, y: 622, radius: 34, showCaption: true, compact: true });
@@ -123,20 +124,19 @@ export class ShopOverlay {
 
     this.dragGhost = uiText(scene, 0, 0, '', { fontSize: '17px', color: '#fef08a', backgroundColor: '#1e293b', padding: { x: 8, y: 4 } }).setOrigin(0.5).setVisible(false);
     this.container.add(this.dragGhost);
-    this.container.setScrollFactor(0, 0, true);
   }
 
   show(ctx: RunShopContext, completedWave: number, rerollDiscount = 0, reverseGenerate = false): void {
     this.selectedSlot = null;
     this.toastText.setText('');
-    this.container.setVisible(true);
+    this.root.setVisible(true);
     this.refresh(ctx, completedWave, undefined, undefined, rerollDiscount, reverseGenerate);
   }
 
   hide(): void {
     this.selectedSlot = null;
     this.dragGhost.setVisible(false);
-    this.container.setVisible(false);
+    this.root.setVisible(false);
   }
 
   refresh(ctx: RunShopContext, completedWave: number, toast?: string, pulseSlotIdx?: number, rerollDiscount?: number, reverseGenerate?: boolean): void {
@@ -255,8 +255,8 @@ export class ShopOverlay {
         const item = this.latestCtx?.slots[i];
         if (item) this.dragGhost.setText(ARTIFACT_BY_ID[item.defId].name).setPosition(x, SLOT_Y).setVisible(true);
       });
-      bg.on('drag', (_p: Phaser.Input.Pointer, dragX: number, dragY: number) => {
-        if (this.dragGhost.visible) this.dragGhost.setPosition(dragX, dragY);
+      bg.on('drag', (p: Phaser.Input.Pointer) => {
+        if (this.dragGhost.visible) this.dragGhost.setPosition(p.x / LEGACY_SCALE, (p.y - LEGACY_OFFSET_Y) / LEGACY_SCALE);
       });
       bg.on('dragend', (pointer: Phaser.Input.Pointer) => {
         this.dragGhost.setVisible(false);
@@ -297,8 +297,8 @@ export class ShopOverlay {
           dragged = true;
           this.dragGhost.setText(ARTIFACT_BY_ID[off.defId]?.name ?? '').setPosition(x, y).setVisible(true);
         });
-        bg.on('drag', (_p: Phaser.Input.Pointer, dragX: number, dragY: number) => {
-          if (this.dragGhost.visible) this.dragGhost.setPosition(dragX, dragY);
+        bg.on('drag', (p: Phaser.Input.Pointer) => {
+          if (this.dragGhost.visible) this.dragGhost.setPosition(p.x / LEGACY_SCALE, (p.y - LEGACY_OFFSET_Y) / LEGACY_SCALE);
         });
         bg.on('dragend', (pointer: Phaser.Input.Pointer) => {
           this.dragGhost.setVisible(false);
@@ -347,8 +347,10 @@ export class ShopOverlay {
   }
 
   private findDropSlot(px: number, py: number): number {
-    if (Math.abs(py - SLOT_Y) > 64) return -1;
-    for (let i = 0; i < SLOT_X.length; i++) if (Math.abs(px - SLOT_X[i]) <= 86) return i;
+    const lx = px / LEGACY_SCALE;
+    const ly = (py - LEGACY_OFFSET_Y) / LEGACY_SCALE;
+    if (Math.abs(ly - SLOT_Y) > 64) return -1;
+    for (let i = 0; i < SLOT_X.length; i++) if (Math.abs(lx - SLOT_X[i]) <= 86) return i;
     return -1;
   }
 }

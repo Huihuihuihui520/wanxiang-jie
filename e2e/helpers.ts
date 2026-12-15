@@ -30,7 +30,9 @@ export function collectErrors(page: Page): string[] {
 export async function openGame(page: Page): Promise<void> {
   await page.goto('/');
   await expect(page.locator('#game canvas')).toBeVisible();
-  await page.waitForFunction(() => window.__GAME__?.scene.isActive('GameScene') === true);
+  await page.waitForFunction(
+    () => window.__GAME__?.scene.isActive('GameScene') === true && window.__GAME__?.scene.isActive('UiScene') === true,
+  );
 }
 
 export function readState(page: Page): Promise<DebugState> {

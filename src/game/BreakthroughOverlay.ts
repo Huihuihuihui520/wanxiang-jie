@@ -1,11 +1,10 @@
 // 第 4/9/14 波通关后「破境赐法（仙品心法三选一）」全屏选择面板
 
 import Phaser from 'phaser';
-import { ARENA } from '../config/arena';
 import { DEPTH } from '../config/depth';
 import { XINFA_CATEGORY_LABELS } from '../data/xinfa';
 import type { XinfaDef } from '../data/types';
-import { uiText } from './UiTheme';
+import { createLegacyScaledOverlay, LEGACY_HEIGHT, LEGACY_WIDTH, uiText } from './UiTheme';
 
 export interface BreakthroughCallbacks {
   readonly onPick: (def: XinfaDef) => void;
@@ -14,6 +13,7 @@ export interface BreakthroughCallbacks {
 const CARD_X = [280, 640, 1000] as const;
 
 export class BreakthroughOverlay {
+  private readonly root: Phaser.GameObjects.Container;
   private readonly container: Phaser.GameObjects.Container;
   private readonly subtitle: Phaser.GameObjects.Text;
   private readonly cards: {
@@ -27,17 +27,19 @@ export class BreakthroughOverlay {
   }[] = [];
 
   constructor(scene: Phaser.Scene, callbacks: BreakthroughCallbacks) {
-    this.container = scene.add.container(0, 0).setDepth(DEPTH.overlay + 5).setVisible(false);
+    const scaled = createLegacyScaledOverlay(scene, DEPTH.overlay + 5, 'breakthrough-overlay', 0.9);
+    this.root = scaled.root;
+    this.container = scaled.content;
 
-    const backdrop = scene.add.rectangle(ARENA.width / 2, ARENA.height / 2, ARENA.width, ARENA.height, 0x050814, 0.88).setInteractive();
-    const title = uiText(scene, ARENA.width / 2, 104, '破境赐法 · 仙品心法三选一', {
+    const panel = scene.add.rectangle(LEGACY_WIDTH / 2, LEGACY_HEIGHT / 2, 1180, 620, 0x050814, 0.96).setStrokeStyle(2, 0xfbbf24, 0.45);
+    const title = uiText(scene, LEGACY_WIDTH / 2, 104, '破境赐法 · 仙品心法三选一', {
       fontSize: '32px', color: '#fde68a', fontStyle: 'bold',
     }).setOrigin(0.5);
-    this.subtitle = uiText(scene, ARENA.width / 2, 150, '境界突破！择一道心法铭刻周天，随后前往坊市整备', {
+    this.subtitle = uiText(scene, LEGACY_WIDTH / 2, 150, '境界突破！择一道心法铭刻周天，随后前往坊市整备', {
       fontSize: '17px', color: '#e2e8f0',
     }).setOrigin(0.5);
 
-    this.container.add([backdrop, title, this.subtitle]);
+    this.container.add([panel, title, this.subtitle]);
 
     for (let i = 0; i < 3; i++) {
       const x = CARD_X[i];
@@ -87,10 +89,10 @@ export class BreakthroughOverlay {
       c.tagText.setText(`仙品 · ${cat}${mutex}`);
       c.descText.setText(def.desc);
     }
-    this.container.setVisible(true);
+    this.root.setVisible(true);
   }
 
   hide(): void {
-    this.container.setVisible(false);
+    this.root.setVisible(false);
   }
 }

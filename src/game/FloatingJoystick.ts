@@ -1,10 +1,12 @@
 import Phaser from 'phaser';
 import { JOYSTICK } from '../config/controls';
+import { DEPTH } from '../config/depth';
 import { isInJoystickZone, joystickVector, knobPosition } from '../systems/joystick';
 import type { Vec2 } from '../systems/vec';
 
-// 浮动摇杆：拇指按在屏幕下方 2/3 任意位置生成，松手消失
+// 浮动摇杆：拇指按在屏幕下半 40% 任意位置生成，松手消失
 export class FloatingJoystick {
+  private readonly scene: Phaser.Scene;
   private readonly base: Phaser.GameObjects.Arc;
   private readonly knob: Phaser.GameObjects.Arc;
   private pointerId: number | null = null;
@@ -16,10 +18,11 @@ export class FloatingJoystick {
     scene: Phaser.Scene,
     private readonly screenHeight: number,
   ) {
-    this.base = scene.add.circle(0, 0, JOYSTICK.radius, 0xffffff, 0.12).setStrokeStyle(3, 0xffffff, 0.35);
-    this.knob = scene.add.circle(0, 0, JOYSTICK.radius * 0.45, 0xffffff, 0.35);
+    this.scene = scene;
+    this.base = scene.add.circle(0, 0, JOYSTICK.radius, 0xffffff, 0.14).setStrokeStyle(3, 0xffffff, 0.4);
+    this.knob = scene.add.circle(0, 0, JOYSTICK.radius * 0.45, 0xffffff, 0.4);
     for (const obj of [this.base, this.knob]) {
-      obj.setScrollFactor(0).setDepth(1000).setVisible(false);
+      obj.setScrollFactor(0).setDepth(DEPTH.joystick).setVisible(false);
     }
     scene.input.addPointer(1);
     scene.input.on('pointerdown', this.onDown, this);
@@ -43,8 +46,17 @@ export class FloatingJoystick {
     if (!enabled) this.release();
   }
 
-  private onDown(pointer: Phaser.Input.Pointer): void {
+  destroy(): void {
+    this.release();
+    this.scene.input.off('pointerdown', this.onDown, this);
+    this.scene.input.off('pointermove', this.onMove, this);
+    this.scene.input.off('pointerup', this.onUp, this);
+    this.scene.input.off('pointerupoutside', this.onUp, this);
+  }
+
+  private onDown(pointer: Phaser.Input.Pointer, currentlyOver: Phaser.GameObjects.GameObject[]): void {
     if (!this.enabled || this.pointerId !== null) return;
+    if (currentlyOver && currentlyOver.length > 0) return;
     if (!isInJoystickZone(pointer.y, this.screenHeight, JOYSTICK.zoneRatio)) return;
     this.pointerId = pointer.id;
     this.origin = { x: pointer.x, y: pointer.y };

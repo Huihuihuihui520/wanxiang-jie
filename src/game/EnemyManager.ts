@@ -159,6 +159,7 @@ export class EnemyManager {
   findDensestBulletAngle(px: number, py: number, range: number, arcRad: number): number | null { return this.aux.findDensestBulletAngle(px, py, range, arcRad); }
   slowBulletsInRadius(cx: number, cy: number, radius: number, factor: number, ms: number): void { this.aux.slowBulletsInRadius(cx, cy, radius, factor, ms); }
   findNearestBullet(px: number, py: number, maxRange: number): { x: number; y: number } | null { return this.aux.findNearestBullet(px, py, maxRange); }
+  getActiveTelegraphOrigins(out: { x: number; y: number }[]): { x: number; y: number }[] { return this.aux.getActiveTelegraphOrigins(out); }
 
   damage(
     enemy: EnemyInstance,

@@ -2,12 +2,11 @@
 
 import Phaser from 'phaser';
 import { DEPTH } from '../config/depth';
-import { GAME_HEIGHT, GAME_WIDTH } from '../config/display';
 import { ARTIFACTS, ROLE_LABELS } from '../data/artifacts';
 import { ANNIHILATION_META, ELEMENT_META, ELEMENT_TRAIT_DESC, ELEMENTS_ORDER } from '../data/elements';
 import { XINFA_CATEGORY_LABELS, XINFA_RARITY_META, XINFAS } from '../data/xinfa';
 import type { AnnihilationPair } from '../data/types';
-import { uiText } from './UiTheme';
+import { createLegacyScaledOverlay, LEGACY_HEIGHT, LEGACY_WIDTH, uiText } from './UiTheme';
 import { WuXingDiagram } from './WuXingDiagram';
 
 type CodexTab = 'gongfa' | 'xinfa' | 'wuxing';
@@ -16,6 +15,7 @@ const GONGFA_PER_PAGE = 6;
 const XINFA_PER_PAGE = 8;
 
 export class CodexModal {
+  private readonly root: Phaser.GameObjects.Container;
   private readonly container: Phaser.GameObjects.Container;
   private readonly tabBtns: { key: CodexTab; bg: Phaser.GameObjects.Rectangle; lbl: Phaser.GameObjects.Text }[] = [];
   private readonly pageLabel: Phaser.GameObjects.Text;
@@ -31,10 +31,11 @@ export class CodexModal {
   private reverseGen = false;
 
   constructor(private readonly scene: Phaser.Scene) {
-    this.container = scene.add.container(0, 0).setDepth(DEPTH.overlay + 25).setVisible(false).setName('codex-modal');
+    const scaled = createLegacyScaledOverlay(scene, DEPTH.overlay + 25, 'codex-modal', 0.94);
+    this.root = scaled.root;
+    this.container = scaled.content;
 
-    const backdrop = scene.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x03050a, 0.92).setInteractive();
-    const panel = scene.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, 1180, 660, 0x0f172a, 1).setStrokeStyle(2.5, 0x475569, 1);
+    const panel = scene.add.rectangle(LEGACY_WIDTH / 2, LEGACY_HEIGHT / 2, 1180, 660, 0x0f172a, 1).setStrokeStyle(2.5, 0x475569, 1);
     const title = uiText(scene, 78, 56, '万象典籍 · 功法 / 心法 / 五行生克图鉴', {
       fontSize: '24px', color: '#fde68a', fontStyle: 'bold',
     }).setOrigin(0, 0.5);
@@ -43,7 +44,7 @@ export class CodexModal {
     const closeTxt = uiText(scene, 1165, 56, '关闭 [X]', { fontSize: '15px', color: '#ffffff', fontStyle: 'bold' }).setOrigin(0.5);
     closeBg.on('pointerdown', () => this.hide());
 
-    this.container.add([backdrop, panel, title, closeBg, closeTxt]);
+    this.container.add([panel, title, closeBg, closeTxt]);
 
     const tabs: { key: CodexTab; label: string; x: number }[] = [
       { key: 'gongfa', label: `功法总览 (${ARTIFACTS.length})`, x: 640 },
@@ -74,19 +75,18 @@ export class CodexModal {
 
     this.pageLabel = uiText(scene, 640, 646, '', { fontSize: '16px', color: '#f8fafc', fontStyle: 'bold' }).setOrigin(0.5);
     this.container.add([this.prevBtn, this.prevTxt, this.nextBtn, this.nextTxt, this.pageLabel]);
-    this.container.setScrollFactor(0, 0, true);
   }
 
   open(initialTab: CodexTab = 'gongfa', reverseGenerate = false): void {
     this.tab = initialTab;
     this.page = 0;
     this.reverseGen = reverseGenerate;
-    this.container.setVisible(true);
+    this.root.setVisible(true);
     this.render();
   }
 
   hide(): void {
-    this.container.setVisible(false);
+    this.root.setVisible(false);
   }
 
   private maxPages(): number {
