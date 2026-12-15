@@ -67,8 +67,8 @@ export class EnemyAux {
   constructor(scene: Phaser.Scene) {
     for (let i = 0; i < LIMITS.maxEnemyBullets; i++) {
       const visual = scene.add
-        .circle(0, 0, 7, 0xd946ef, 0.95)
-        .setStrokeStyle(2, 0xfef08a, 1)
+        .circle(0, 0, 7, 0xff1e56, 1)
+        .setStrokeStyle(2.5, 0xffffff, 1)
         .setDepth(DEPTH.enemyBullets)
         .setVisible(false);
       this.bullets.push({ active: false, x: 0, y: 0, vx: 0, vy: 0, radius: 7, damage: 10, slowMs: 0, slowFactor: 1, visual });
@@ -132,7 +132,7 @@ export class EnemyAux {
     if (!slot) return;
     slot.active = true; slot.x = x; slot.y = y; slot.vx = dirX * speed; slot.vy = dirY * speed;
     slot.radius = radius; slot.damage = damage; slot.slowMs = 0; slot.slowFactor = 1;
-    slot.visual.setPosition(x, y).setRadius(radius).setFillStyle(0xd946ef, 0.95).setVisible(true);
+    slot.visual.setPosition(x, y).setRadius(radius).setFillStyle(0xff1e56, 1).setVisible(true);
   }
 
   clearBulletsInRadius(cx: number, cy: number, radius: number): number {
@@ -225,7 +225,7 @@ export class EnemyAux {
         b.visual.setFillStyle(0x38bdf8, 0.95);
         if (b.slowMs <= 0) b.slowFactor = 1;
       } else {
-        b.visual.setFillStyle(0xd946ef, 0.95);
+        b.visual.setFillStyle(0xff1e56, 1);
       }
       b.x += b.vx * speedMul * dt;
       b.y += b.vy * speedMul * dt;

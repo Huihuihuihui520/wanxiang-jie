@@ -7,6 +7,7 @@ import { PASSIVE_MECHANIC_PARAMS } from '../data/passiveParams';
 import { SKILL_MECHANIC_PARAMS } from '../data/skillParams';
 import { VFX_BY_ID, type VfxId } from '../data/vfxCatalog';
 import { registerBatchEntity } from '../systems/cycle';
+import { acquirePoolSlot } from '../systems/poolEvict';
 import { distanceSq } from '../systems/vec';
 import type { XinfaModifiers } from '../systems/xinfa';
 import { DUMMY_CAST_TOKEN } from './AttackTypes';
@@ -49,20 +50,14 @@ export class ProjectileSystem {
   }
 
   spawn(cfg: ProjectileSpawn, mods: XinfaModifiers, batchCounters?: Map<number, number>): void {
-    let slot = this.pool.find((s) => !s.active);
-    if (!slot) {
-      const derivedIdx = this.activeList.findIndex((s) => s.token.isDerived);
-      const evictIdx = derivedIdx >= 0 ? derivedIdx : 0;
-      slot = this.activeList.splice(evictIdx, 1)[0];
-      if (!slot) return;
-      if (slot.token.batchId !== null && batchCounters) {
-        const left = (batchCounters.get(slot.token.batchId) ?? 1) - 1;
-        if (left <= 0) batchCounters.delete(slot.token.batchId);
-        else batchCounters.set(slot.token.batchId, left);
-      }
-    } else {
-      this.activeList.push(slot);
+    const { slot, evicted } = acquirePoolSlot(this.pool, this.activeList, (s) => s.token.isDerived);
+    if (!slot) return;
+    if (evicted && slot.token.batchId !== null && batchCounters) {
+      const left = (batchCounters.get(slot.token.batchId) ?? 1) - 1;
+      if (left <= 0) batchCounters.delete(slot.token.batchId);
+      else batchCounters.set(slot.token.batchId, left);
     }
+    slot.visual.setScale(1);
 
     const lineBonusDmg = cfg.isLineProj ? mods.lineDmgMul : 1;
     const lineBonusSpd = cfg.isLineProj ? mods.lineSpeedMul : 1;
@@ -114,19 +109,21 @@ export class ProjectileSystem {
     const secondMirrorActive = ctx.deploy.mirrors.filter((m) => m.active).length >= 2;
     const spawnDerived = (cfg: ProjectileSpawn): void => this.spawn(cfg, ctx.mods, ctx.batchCounters);
 
-    for (let i = this.activeList.length - 1; i >= 0; i--) {
-      const p = this.activeList[i];
+    const snapshot = this.activeList.slice();
+    for (let i = snapshot.length - 1; i >= 0; i--) {
+      const p = snapshot[i];
+      if (!p.active) continue;
       p.lifeMs -= ctx.dtMs;
       if (p.lifeMs <= 0) {
         triggerProjExpire(p, ctx, spawnDerived);
-        this.deactivateAt(i, ctx);
+        this.deactivateSlot(p, ctx);
         continue;
       }
 
       if (p.behavior === 'sword') stepSwordProj(p, ctx, p14Moving);
       else if (p.behavior === 'boomerang' && p.swordPhase === 'return') stepBoomerangReturnProj(p, ctx, p14Moving, spawnDerived);
       else stepProjFlight(p, ctx, p14Moving, spawnDerived);
-      if (!p.active) { this.deactivateAt(i, ctx); continue; }
+      if (!p.active) { this.deactivateSlot(p, ctx); continue; }
 
       if (!p.mireBoosted && ctx.ground.checkMireBoost(p.x, p.y)) {
         p.mireBoosted = true; p.vx *= 1.25; p.vy *= 1.25; p.radius *= 1.25; p.baseScale *= 1.25; p.visual.setScale(p.baseScale);
@@ -147,7 +144,7 @@ export class ProjectileSystem {
         const mirror = ctx.deploy.checkMirrorCrossing(p.x, p.y, p.radius);
         if (mirror) {
           refractProjThroughMirror(p, secondMirrorActive ? SKILL_MECHANIC_PARAMS.S08.secondMirrorDmgBonus : 0, spawnDerived);
-          p.absorbed = true; this.deactivateAt(i, ctx); continue;
+          p.absorbed = true; this.deactivateSlot(p, ctx); continue;
         }
       }
       if (p.behavior === 'straight' && ctx.deploy.checkVortexHit(p.x, p.y, p.radius, ctx.enemies, (e, dmg, fx, fy, kb) => ctx.hitEnemy(e, dmg, fx, fy, kb, p.token, false), (bx, by, ang, spd, bdmg, pierce, _el, _col, homing) => {
@@ -157,13 +154,13 @@ export class ProjectileSystem {
           token: { ...p.token, isDerived: true, batchId: null }, mirrorRefracted: true,
         });
       })) {
-        p.absorbed = true; this.deactivateAt(i, ctx); continue;
+        p.absorbed = true; this.deactivateSlot(p, ctx); continue;
       }
 
       p.visual.setPosition(p.x, p.y);
       if (p.spinVisual) p.visual.rotation += 9 * ctx.dt;
       else p.visual.setRotation(Math.atan2(p.vy, p.vx));
-      if (!this.checkEnemyHits(p, ctx, spawnDerived)) this.deactivateAt(i, ctx);
+      if (!this.checkEnemyHits(p, ctx, spawnDerived)) this.deactivateSlot(p, ctx);
     }
   }
 
@@ -238,9 +235,9 @@ export class ProjectileSystem {
     return 'proj_qi_blade';
   }
 
-  private deactivateAt(index: number, ctx: ProjectileUpdateCtx): void {
-    const p = this.activeList[index];
-    this.activeList.splice(index, 1);
+  private deactivateSlot(p: ProjSlot, ctx: ProjectileUpdateCtx): void {
+    const idx = this.activeList.indexOf(p);
+    if (idx >= 0) this.activeList.splice(idx, 1);
     p.active = false;
     p.visual.setScale(1).setVisible(false);
     if (!p.token.isDerived && !p.catchedAnyHit && !p.absorbed) ctx.callbacks.onWhiff();
@@ -253,7 +250,7 @@ export class ProjectileSystem {
   }
 
   clearAll(): void {
-    for (const p of this.activeList) { p.active = false; p.visual.setScale(1).setVisible(false); }
+    for (const p of this.pool) { p.active = false; p.visual.setScale(1).setVisible(false); }
     this.activeList.length = 0;
   }
 }

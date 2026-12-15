@@ -42,12 +42,13 @@ const MAX_POPUPS = 36;
 
 export class JuiceSystem {
   private readonly scene: Phaser.Scene;
-  private readonly trauma = createTraumaState(2.5, 11, 9);
+  private readonly trauma = createTraumaState(4.2, 4.5, 3.5);
   private readonly particles: JuiceParticle[] = [];
   private readonly circles: HitCircle[] = [];
   private readonly popups: DamagePopup[] = [];
   private readonly hurtBorder: Phaser.GameObjects.Rectangle;
   private hitstopMs = 0;
+  private shakeCooldownMs = 0;
   private hurtAlpha = 0;
   private particleCursor = 0;
   private circleCursor = 0;
@@ -103,6 +104,7 @@ export class JuiceSystem {
   update(realDtMs: number): void {
     const dt = realDtMs / 1000;
     if (this.hitstopMs > 0) this.hitstopMs = Math.max(0, this.hitstopMs - realDtMs);
+    if (this.shakeCooldownMs > 0) this.shakeCooldownMs = Math.max(0, this.shakeCooldownMs - realDtMs);
 
     const offset = stepTrauma(this.trauma, dt);
     this.scene.cameras?.main?.setScroll(offset.x, offset.y);
@@ -168,7 +170,6 @@ export class JuiceSystem {
     damage: number,
     pressure: number,
   ): void {
-    addTrauma(this.trauma, 0.06 + pressure * 0.015);
     this.spawnCircle(x, y, 0xffffff, 0.35, 1.0, 95);
     const baseAngle = Math.atan2(dirY, dirX);
     this.spawnSparks(x, y, baseAngle, 1.1, 3 + Math.min(3, pressure), colorHex, 150, 260, 210);
@@ -178,15 +179,20 @@ export class JuiceSystem {
   }
 
   onKill(x: number, y: number, colorHex: number, isElite: boolean): void {
-    addTrauma(this.trauma, isElite ? 0.5 : 0.16);
-    if (isElite) this.hitstopMs = Math.max(this.hitstopMs, 50);
+    if (isElite) {
+      addTrauma(this.trauma, 0.24);
+      this.hitstopMs = Math.max(this.hitstopMs, 32);
+    }
     this.spawnCircle(x, y, isElite ? 0xfef08a : 0xffffff, 0.5, isElite ? 2.4 : 1.45, isElite ? 160 : 120);
     this.spawnSparks(x, y, 0, Math.PI * 2, isElite ? 16 : 7, colorHex, 160, 360, isElite ? 340 : 250);
   }
 
   onAnnihilate(x: number, y: number, radius: number, damage: number): void {
-    this.hitstopMs = Math.max(this.hitstopMs, 65);
-    addTrauma(this.trauma, 0.72);
+    if (this.shakeCooldownMs <= 0) {
+      this.shakeCooldownMs = 300;
+      this.hitstopMs = Math.max(this.hitstopMs, 28);
+      addTrauma(this.trauma, 0.36);
+    }
     this.spawnCircle(x, y, 0xfef08a, 0.8, Math.max(2.6, radius / 22), 200);
     this.spawnCircle(x, y, 0xf97316, 0.5, Math.max(2.0, radius / 28), 260);
     this.spawnSparks(x, y, 0, Math.PI * 2, 18, 0xfbbf24, 200, 440, 340);
@@ -194,14 +200,15 @@ export class JuiceSystem {
   }
 
   onPlayerHurt(): void {
-    this.hitstopMs = Math.max(this.hitstopMs, 38);
-    addTrauma(this.trauma, 0.42);
+    this.hitstopMs = Math.max(this.hitstopMs, 24);
+    addTrauma(this.trauma, 0.38);
     this.hurtAlpha = 0.72;
     this.hurtBorder.setAlpha(this.hurtAlpha);
   }
 
   clear(): void {
     this.hitstopMs = 0;
+    this.shakeCooldownMs = 0;
     this.trauma.trauma = 0;
     this.hurtAlpha = 0;
     this.hurtBorder.setAlpha(0);
