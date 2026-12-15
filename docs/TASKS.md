@@ -12,7 +12,7 @@
   - 独立 `UiScene` 承载顶部 HUD、下半屏 `40%` 动态浮动摇杆（兼容 WASD / 方向键）与屏外纯红 `#FF1E3C`「危」字边缘闪烁预警箭头。
   - 验收：`tsc --noEmit` & `build` & CI 全绿，竖屏单手走位顺滑不挡主角。
 
-- [ ] **Step 2：隔离旧技能 + 5 槽并发五行引擎 + 8 招式 + 限时波次**
+- [x] **Step 2：隔离旧技能 + 5 槽并发五行引擎 + 8 招式 + 限时波次**
   - 原单指针轮转控制器与旧 12 功法移入 `src/_legacy/`。
   - 新建 `src/systems/fiveElementEngine.ts` 与 `src/data/skillsData.ts`，实现 5 槽正五边形并发阵眼、相生喂招、相克湮灭爆、同源加速与 `isDerived: true` 防死循环。
   - 角色周围渲染 5 个悬浮节点与五行连线（相生流动光丝、相克跳动电弧、同源粗光轨）。
@@ -41,3 +41,8 @@
 ### Step 1（分支 `refactor/v3-portrait-mvp`，CI 全绿：[Run #49549531920](https://github.com/Huihuihuihui520/wanxiang-jie/actions/runs/49549531920)）
 - 新增：`GEMINI.md`、`docs/TASKS.md`、`src/scenes/UiScene.ts`、`src/systems/offscreenWarning.ts`、`src/game/OffscreenWarningView.ts`、`tests/unit/offscreenWarning.test.ts`
 - 修改：`src/main.ts`、`src/config/display.ts`、`src/config/arena.ts`、`src/config/controls.ts`、`src/scenes/GameScene.ts`、`src/game/PlayerView.ts`、`src/game/JuiceSystem.ts`、`src/game/FloatingJoystick.ts`、`src/game/EnemyAux.ts`、`src/game/EnemyManager.ts`、`src/game/UiTheme.ts`、`src/game/Hud.ts`、`src/game/StartOverlay.ts`、`src/game/ResultOverlay.ts`、`src/game/ShopOverlay.ts`、`src/game/BreakthroughOverlay.ts`、`src/game/CodexModal.ts`、`tests/unit/joystick.test.ts`、`e2e/helpers.ts`、`e2e/smoke.spec.ts`
+
+### Step 2（分支 `refactor/v3-portrait-mvp`，CI 全绿：[Run #49554664846](https://github.com/Huihuihuihui520/wanxiang-jie/actions/runs/49554664846)）
+- 隔离至 `src/_legacy/`：`cycle.ts`、`artifacts.ts`、`skillParams.ts`、`waves.ts`、`AttackSkillDispatch.ts`、`DeployableSystem.ts`、`GroundAndBeamSystem.ts`、`ProjectileBehaviors.ts`（同步移除 `tests/unit/cycle.test.ts`）
+- 新增：`docs/v3-spec.md`、`src/data/skillsData.ts`、`src/data/wavesData.ts`、`src/systems/fiveElementEngine.ts`、`src/game/PentagonNodesView.ts`、`src/game/SkillExecutor.ts`、`tests/unit/fiveElementEngine.test.ts`
+- 修改：`GEMINI.md`、`tsconfig.json`、`eslint.config.js`、`src/config/limits.ts`、`src/data/types.ts`、`src/data/shop.ts`、`src/systems/wave.ts`、`src/systems/combat.ts`、`src/systems/shop.ts`、`src/game/AttackTypes.ts`、`src/game/AttackManager.ts`、`src/game/ProjectileSystem.ts`、`src/game/PlayerView.ts`、`src/game/CombatHelper.ts`、`src/game/CombatRuntime.ts`、`src/game/EnemyAux.ts`、`src/game/EnemyManager.ts`、`src/game/OrbManager.ts`、`src/game/Hud.ts`、`src/game/StartOverlay.ts`、`src/game/ShopOverlay.ts`、`src/game/ShopCardFormatter.ts`、`src/game/CodexModal.ts`、`src/game/ResultOverlay.ts`、`src/game/RunDebug.ts`、`src/scenes/GameScene.ts`、`tests/unit/waves.test.ts`、`tests/unit/shop.test.ts`、`tests/unit/juice.test.ts`、`e2e/smoke.spec.ts`
