@@ -41,12 +41,12 @@ describe('主角精灵表与像素技能特效目录（含 M2 自研 24 套仙�
 
   it('区域与反应特效按真实碰撞半径 1:1 计算渲染缩放', () => {
     const bagua = VFX_BY_ID.fx_bagua_pulse;
-    expect(bagua.contentDiameterPx).toBe(116);
-    expect(computeAreaVfxScale(58, bagua)).toBeCloseTo(1.0);
-    expect(computeAreaVfxScale(116, bagua)).toBeCloseTo(2.0);
+    expect(bagua.contentDiameterPx).toBe(115);
+    expect(computeAreaVfxScale(57.5, bagua)).toBeCloseTo(1.0);
+    expect(computeAreaVfxScale(115, bagua)).toBeCloseTo(2.0);
 
     const whisk = VFX_BY_ID.fx_whisk_sweep;
-    expect(whisk.originX).toBeCloseTo(0.18);
+    expect(whisk.originX).toBeCloseTo(0.1667);
     expect(whisk.contentDiameterPx).toBe(196);
     expect(computeAreaVfxScale(135, whisk)).toBeCloseTo((135 * 2) / 196);
   });

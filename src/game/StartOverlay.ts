@@ -1,4 +1,4 @@
-// 开局择法遮罩（1280×720）：3 选 1 初始功法 + 自选初始五行（随机 / 金 / 水 / 木 / 火 / 土）
+// 开局择法遮罩（1280×720）：清晰排版 3 选 1 初始功法 + 自选初始五行 + 直观五行生克小罗盘与全典籍入口
 
 import Phaser from 'phaser';
 import { DEPTH } from '../config/depth';
@@ -6,6 +6,8 @@ import { GAME_HEIGHT, GAME_WIDTH } from '../config/display';
 import { ROLE_LABELS } from '../data/artifacts';
 import { ELEMENT_META, ELEMENT_TRAIT_DESC, ELEMENTS_ORDER } from '../data/elements';
 import type { ArtifactDef, Element } from '../data/types';
+import { uiText } from './UiTheme';
+import { formatElementRelationHint, WuXingDiagram } from './WuXingDiagram';
 
 interface ElementBtnView {
   readonly key: Element | null;
@@ -27,6 +29,8 @@ const CARD_X = [290, 640, 990] as const;
 export class StartOverlay {
   private readonly container: Phaser.GameObjects.Container;
   private readonly elemBtns: ElementBtnView[] = [];
+  private readonly elemHintText: Phaser.GameObjects.Text;
+  private readonly wuxingDiagram: WuXingDiagram;
   private readonly cards: StarterCardView[] = [];
   private choices: ArtifactDef[] = [];
   private defaultRandomElement: Element = 'metal';
@@ -35,13 +39,14 @@ export class StartOverlay {
   constructor(
     scene: Phaser.Scene,
     private readonly onPick: (defId: string, element: Element) => void,
+    onOpenCodex?: (tab: 'gongfa' | 'xinfa' | 'wuxing') => void,
   ) {
     this.container = scene.add.container(0, 0).setDepth(DEPTH.overlay).setVisible(false).setName('start-overlay');
 
-    const backdrop = scene.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x05070c, 0.92).setInteractive();
-    const panel = scene.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, 1140, 620, 0x0f172a, 1).setStrokeStyle(2, 0x334155, 1);
-    const title = scene.add.text(GAME_WIDTH / 2, 84, '万象界 · 开局择法', { fontSize: '30px', color: '#f8fafc', fontStyle: 'bold' }).setOrigin(0.5);
-    const sub = scene.add.text(GAME_WIDTH / 2, 124, '择 1 本初始功法踏入首波炼气，并可自选初始五行（点击功法即刻开战）', { fontSize: '15px', color: '#94a3b8' }).setOrigin(0.5);
+    const backdrop = scene.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x05070c, 0.93).setInteractive();
+    const panel = scene.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, 1180, 660, 0x0f172a, 1).setStrokeStyle(2, 0x334155, 1);
+    const title = uiText(scene, GAME_WIDTH / 2, 68, '万象界 · 开局择法', { fontSize: '32px', color: '#f8fafc', fontStyle: 'bold' }).setOrigin(0.5);
+    const sub = uiText(scene, GAME_WIDTH / 2, 108, '选择初始五行与 1 本核心功法开战（金→水→木→火→土→金 相生攒压，隔位相克引爆）', { fontSize: '15px', color: '#cbd5e1' }).setOrigin(0.5);
     this.container.add([backdrop, panel, title, sub]);
 
     const keys: (Element | null)[] = [null, ...ELEMENTS_ORDER];
@@ -49,8 +54,8 @@ export class StartOverlay {
       const k = keys[i];
       const x = ELEM_X[i];
       const text = k ? `${ELEMENT_META[k].label}系` : '随机五行';
-      const bg = scene.add.rectangle(x, 175, 112, 42, 0x1e293b, 1).setStrokeStyle(2, 0x475569, 1).setInteractive({ useHandCursor: true });
-      const label = scene.add.text(x, 175, text, { fontSize: '16px', color: '#cbd5e1', fontStyle: 'bold' }).setOrigin(0.5);
+      const bg = scene.add.rectangle(x, 175, 114, 44, 0x1e293b, 1).setStrokeStyle(2, 0x475569, 1).setInteractive({ useHandCursor: true });
+      const label = uiText(scene, x, 175, text, { fontSize: '17px', color: '#e2e8f0', fontStyle: 'bold' }).setOrigin(0.5);
       bg.on('pointerdown', () => {
         this.selectedElement = k;
         this.render();
@@ -59,14 +64,17 @@ export class StartOverlay {
       this.elemBtns.push({ key: k, bg, label });
     }
 
+    this.elemHintText = uiText(scene, GAME_WIDTH / 2, 222, '', { fontSize: '15px', color: '#fde68a', fontStyle: 'bold' }).setOrigin(0.5);
+    this.container.add(this.elemHintText);
+
     for (let i = 0; i < 3; i++) {
       const x = CARD_X[i];
-      const y = 406;
-      const bg = scene.add.rectangle(x, y, 310, 316, 0x1e293b, 1).setStrokeStyle(2.5, 0x475569, 1).setInteractive({ useHandCursor: true });
-      const titleText = scene.add.text(x, y - 118, '', { fontSize: '21px', fontStyle: 'bold', align: 'center' }).setOrigin(0.5);
-      const trait = scene.add.text(x, y - 78, '', { fontSize: '14px', fontStyle: 'bold', align: 'center' }).setOrigin(0.5);
-      const desc = scene.add.text(x, y + 4, '', { fontSize: '14px', color: '#cbd5e1', align: 'center', lineSpacing: 8, wordWrap: { width: 270 } }).setOrigin(0.5);
-      const cta = scene.add.text(x, y + 124, '【 选择此功法开战 】', { fontSize: '16px', color: '#fef08a', fontStyle: 'bold' }).setOrigin(0.5);
+      const y = 402;
+      const bg = scene.add.rectangle(x, y, 320, 300, 0x1e293b, 1).setStrokeStyle(2.5, 0x475569, 1).setInteractive({ useHandCursor: true });
+      const titleText = uiText(scene, x, y - 114, '', { fontSize: '22px', fontStyle: 'bold', align: 'center' }).setOrigin(0.5);
+      const trait = uiText(scene, x, y - 74, '', { fontSize: '15px', fontStyle: 'bold', align: 'center' }).setOrigin(0.5);
+      const desc = uiText(scene, x, y + 8, '', { fontSize: '15px', color: '#f1f5f9', align: 'center', lineSpacing: 8, wordWrap: { width: 282 } }).setOrigin(0.5);
+      const cta = uiText(scene, x, y + 118, '【 点击选择此功法开战 】', { fontSize: '16px', color: '#fef08a', fontStyle: 'bold' }).setOrigin(0.5);
       bg.on('pointerover', () => bg.setScale(1.03));
       bg.on('pointerout', () => bg.setScale(1));
       bg.on('pointerdown', () => {
@@ -79,6 +87,14 @@ export class StartOverlay {
       this.cards.push({ bg, title: titleText, trait, desc, cta });
     }
 
+    // 底部图鉴按钮与五行生克罗盘
+    const codexBg = scene.add.rectangle(260, 626, 280, 48, 0x1e3a8a, 1).setStrokeStyle(2, 0x60a5fa, 1).setInteractive({ useHandCursor: true });
+    const codexLbl = uiText(scene, 260, 626, '📖 查看 15功法/32心法/五行图鉴', { fontSize: '15px', color: '#ffffff', fontStyle: 'bold' }).setOrigin(0.5);
+    codexBg.on('pointerdown', () => onOpenCodex?.('wuxing'));
+    this.container.add([codexBg, codexLbl]);
+
+    this.wuxingDiagram = new WuXingDiagram(scene, { x: 930, y: 614, radius: 40, showCaption: true, compact: true });
+    this.container.add(this.wuxingDiagram.container);
     this.container.setScrollFactor(0, 0, true);
   }
 
@@ -103,8 +119,11 @@ export class StartOverlay {
       const stroke = btn.key ? ELEMENT_META[btn.key].hex : 0xf5d061;
       const css = btn.key ? ELEMENT_META[btn.key].css : '#fef08a';
       btn.bg.setFillStyle(active ? 0x26354d : 0x172030, 1).setStrokeStyle(active ? 3 : 1.5, active ? stroke : 0x475569, 1);
-      btn.label.setColor(active ? css : '#94a3b8');
+      btn.label.setColor(active ? css : '#cbd5e1');
     }
+
+    this.elemHintText.setText(formatElementRelationHint(previewEl, false));
+    this.wuxingDiagram.update(previewEl, false);
 
     for (let i = 0; i < 3; i++) {
       const card = this.cards[i];

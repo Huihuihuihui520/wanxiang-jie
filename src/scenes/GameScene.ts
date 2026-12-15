@@ -13,6 +13,7 @@ import type { AttackCallbacks, ShieldGrant } from '../game/AttackTypes';
 import { AudioFx } from '../game/AudioFx';
 import { BgmPlayer } from '../game/BgmPlayer';
 import { BreakthroughOverlay } from '../game/BreakthroughOverlay';
+import { CodexModal } from '../game/CodexModal';
 import { createShopCallbacks, handleBurnDeathSplash, handleEnemyCollide, handleRodDeathBlast, handleWallCrash, triggerBatchAnnihilationFx } from '../game/CombatHelper';
 import { createWaveCounters, processClearedBullets, processOrbPickups, processWaveHeal, resetWaveCounters, triggerS12BreakShock, type WaveCombatCounters } from '../game/CombatRuntime';
 import { EnemyManager, type EnemyKillCallback } from '../game/EnemyManager';
@@ -76,6 +77,7 @@ export class GameScene extends Phaser.Scene {
   private startOverlay!: StartOverlay;
   private breakthroughOverlay!: BreakthroughOverlay;
   private shopOverlay!: ShopOverlay;
+  private codexModal!: CodexModal;
   private resultOverlay!: ResultOverlay;
   private joystick!: FloatingJoystick;
   private controls!: PlayerInput;
@@ -113,7 +115,8 @@ export class GameScene extends Phaser.Scene {
     this.enemies = new EnemyManager(this);
     this.attacks = new AttackManager(this);
 
-    this.startOverlay = new StartOverlay(this, (defId, element) => this.pickStarter(defId, element));
+    this.codexModal = new CodexModal(this);
+    this.startOverlay = new StartOverlay(this, (defId, element) => this.pickStarter(defId, element), (tab) => this.codexModal.open(tab, this.currentMods().reverseGenerate));
     this.breakthroughOverlay = new BreakthroughOverlay(this, {
       onPick: (def) => {
         if (this.phase !== 'breakthrough') return;
@@ -129,8 +132,9 @@ export class GameScene extends Phaser.Scene {
       getRerollDiscount: () => this.currentMods().rerollDiscount,
       audio: this.audio,
       onApply: (ctx, toast, pulseSlot) => this.applyShop(ctx, toast, pulseSlot),
-      onRefreshOnly: (ctx, toast, pulseSlot) => this.shopOverlay.refresh(ctx, this.waveIndex + 1, toast, pulseSlot, this.currentMods().rerollDiscount),
+      onRefreshOnly: (ctx, toast, pulseSlot) => this.shopOverlay.refresh(ctx, this.waveIndex + 1, toast, pulseSlot, this.currentMods().rerollDiscount, this.currentMods().reverseGenerate),
       onNextWave: () => this.startNextWave(),
+      onOpenCodex: (tab) => this.codexModal.open(tab, this.currentMods().reverseGenerate),
     }));
     this.resultOverlay = new ResultOverlay(this, () => this.scene.restart());
     this.joystick = new FloatingJoystick(this, GAME_HEIGHT);
@@ -186,7 +190,9 @@ export class GameScene extends Phaser.Scene {
     const hasRodDeath = this.slots.some((s) => s?.defId === 'S07' && s.tier >= 4);
     const onKill: EnemyKillCallback = (kx, ky, orbVal, colorHex, isElite, wasBurning, enemy) => {
       this.kills += 1; this.audio.playKill(isElite); this.juice.onKill(kx, ky, colorHex, isElite);
-      this.orbManager.spawn(kx, ky, Math.max(1, Math.round(orbVal * waveDef.orbMultiplier * mods.greedyOrbMul)));
+      const rawOrb = orbVal * waveDef.orbMultiplier * mods.greedyOrbMul;
+      const dropVal = Math.floor(rawOrb) + (this.rng() < (rawOrb % 1) ? 1 : 0);
+      if (dropVal > 0) this.orbManager.spawn(kx, ky, dropVal);
       if (wasBurning) handleBurnDeathSplash(kx, ky, stats.spiritPower, this.enemies, this.attacks, onKill);
       if (hasRodDeath && enemy.status.lightningRodMs > 0) handleRodDeathBlast(enemy, stats.spiritPower, this.enemies, this.attacks, onKill);
     };
@@ -255,7 +261,7 @@ export class GameScene extends Phaser.Scene {
   debugKillPlayer(): void { if (this.phase === 'combat') { this.hp = 0; this.enterResult(false); } }
   debugGrantOrbs(amount: number): void {
     this.orbs += amount; this.totalOrbsEarned += Math.max(0, amount);
-    if (this.phase === 'shop') this.shopOverlay.refresh(this.shopContext(), this.waveIndex + 1, undefined, undefined, this.currentMods().rerollDiscount);
+    if (this.phase === 'shop') this.shopOverlay.refresh(this.shopContext(), this.waveIndex + 1, undefined, undefined, this.currentMods().rerollDiscount, this.currentMods().reverseGenerate);
     this.syncVisualsAndHud(0, 0, 0);
   }
 
@@ -327,8 +333,9 @@ export class GameScene extends Phaser.Scene {
 
   private enterShopAfterClear(clearedWave: number): void {
     this.phase = 'shop'; this.joystick.setEnabled(false); this.bgm.playMode('shop');
-    openWaveShop(this.shop, this.rng, clearedWave + 1, this.slots, this.ownedXinfa, this.currentMods().freeRefreshPerWave);
-    this.shopOverlay.show(this.shopContext(), clearedWave, this.currentMods().rerollDiscount);
+    const mods = this.currentMods();
+    openWaveShop(this.shop, this.rng, clearedWave + 1, this.slots, this.ownedXinfa, mods.freeRefreshPerWave);
+    this.shopOverlay.show(this.shopContext(), clearedWave, mods.rerollDiscount, mods.reverseGenerate);
     this.syncVisualsAndHud(0, 0, 0);
   }
 
@@ -345,7 +352,7 @@ export class GameScene extends Phaser.Scene {
   private enterResult(victory: boolean): void {
     this.phase = victory ? 'victory' : 'defeat'; this.joystick.setEnabled(false); this.bgm.playMode('shop');
     this.juice.clear(); this.enemies.clearAll(); this.attacks.clearAll(); this.orbManager.clear();
-    this.startOverlay.hide(); this.breakthroughOverlay.hide(); this.shopOverlay.hide();
+    this.startOverlay.hide(); this.breakthroughOverlay.hide(); this.shopOverlay.hide(); this.codexModal.hide();
     this.resultOverlay.show(victory, { wavesCleared: victory ? MVP_WAVES.length : this.waveIndex, kills: this.kills, annihilations: this.annihilations, grandCycles: this.grandCycles, totalOrbsEarned: this.totalOrbsEarned });
     this.syncVisualsAndHud(0, 0, 0);
   }
@@ -359,7 +366,7 @@ export class GameScene extends Phaser.Scene {
     const mods = this.currentMods();
     this.maxHp = computePlayerStats(this.pills, mods).maxHp;
     this.hp = Math.min(this.maxHp, ctx.hp);
-    this.shopOverlay.refresh(this.shopContext(), this.waveIndex + 1, toast, pulseSlot, mods.rerollDiscount);
+    this.shopOverlay.refresh(this.shopContext(), this.waveIndex + 1, toast, pulseSlot, mods.rerollDiscount, mods.reverseGenerate);
     this.syncVisualsAndHud(0, 0, 0);
   }
 

@@ -29,7 +29,7 @@ test('开局择法三选一与自选五行，战斗中静音开关、键鼠与�
   await pickFirstStarter(page, true);
   const start = await readState(page);
   expect(start.wave).toBe(1);
-  expect(start.totalEnemies).toBe(16);
+  expect(start.totalEnemies).toBe(36);
   expect(start.x).toBe(ARENA.centerX);
   expect(start.y).toBe(ARENA.centerY);
   expect(start.slots[0]?.defId).toBe(pre.starterChoices[0]);

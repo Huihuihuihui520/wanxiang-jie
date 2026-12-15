@@ -6,6 +6,7 @@ import { GAME_WIDTH } from '../config/display';
 import { ARTIFACT_BY_ID, TIER_NAMES } from '../data/artifacts';
 import { CYCLE_PARAMS, ELEMENT_META } from '../data/elements';
 import type { SlotArtifact } from '../data/types';
+import { uiText } from './UiTheme';
 
 export interface HudSnapshot {
   readonly wave: number;
@@ -46,8 +47,7 @@ export class Hud {
   constructor(scene: Phaser.Scene, onToggleMute: () => void) {
     scene.add.rectangle(GAME_WIDTH / 2, 39, GAME_WIDTH, 78, 0x0b0d14, 0.96).setScrollFactor(0).setDepth(DEPTH.hud);
 
-    this.waveText = scene.add
-      .text(24, 22, '', { fontSize: '19px', color: '#f1f5f9', fontStyle: 'bold' })
+    this.waveText = uiText(scene, 24, 22, '', { fontSize: '20px', color: '#f8fafc', fontStyle: 'bold' })
       .setOrigin(0, 0.5)
       .setScrollFactor(0)
       .setDepth(DEPTH.hud);
@@ -68,8 +68,7 @@ export class Hud {
       .setOrigin(0, 0.5)
       .setScrollFactor(0)
       .setDepth(DEPTH.hud + 1);
-    this.hpText = scene.add
-      .text(134, 54, '', { fontSize: '13px', color: '#ffffff', fontStyle: 'bold' })
+    this.hpText = uiText(scene, 134, 54, '', { fontSize: '13.5px', color: '#ffffff', fontStyle: 'bold' })
       .setOrigin(0.5)
       .setScrollFactor(0)
       .setDepth(DEPTH.hud + 2);
@@ -77,32 +76,28 @@ export class Hud {
     for (let i = 0; i < 5; i++) {
       const x = SLOT_X[i];
       const bg = scene.add
-        .rectangle(x, 39, 106, 46, 0x161f30, 1)
+        .rectangle(x, 39, 106, 48, 0x161f30, 1)
         .setStrokeStyle(2, 0x334155, 1)
         .setScrollFactor(0)
         .setDepth(DEPTH.hud);
-      const label = scene.add
-        .text(x, 39, `${i + 1}.空`, { fontSize: '13px', color: '#94a3b8', align: 'center' })
+      const label = uiText(scene, x, 39, `${i + 1}.空`, { fontSize: '14px', color: '#94a3b8', fontStyle: 'bold', align: 'center' })
         .setOrigin(0.5)
         .setScrollFactor(0)
         .setDepth(DEPTH.hud);
       this.slotViews.push({ bg, label });
     }
 
-    this.timerText = scene.add
-      .text(965, 22, '', { fontSize: '21px', color: '#38bdf8', fontStyle: 'bold' })
+    this.timerText = uiText(scene, 965, 22, '', { fontSize: '21px', color: '#38bdf8', fontStyle: 'bold' })
       .setOrigin(0.5)
       .setScrollFactor(0)
       .setDepth(DEPTH.hud);
 
-    this.orbsText = scene.add
-      .text(1164, 22, '', { fontSize: '18px', color: '#fbbf24', fontStyle: 'bold' })
+    this.orbsText = uiText(scene, 1164, 22, '', { fontSize: '19px', color: '#fbbf24', fontStyle: 'bold' })
       .setOrigin(1, 0.5)
       .setScrollFactor(0)
       .setDepth(DEPTH.hud);
 
-    this.pressureText = scene.add
-      .text(1164, 54, '', { fontSize: '15px', color: '#e2e8f0', fontStyle: 'bold' })
+    this.pressureText = uiText(scene, 1164, 54, '', { fontSize: '15px', color: '#e2e8f0', fontStyle: 'bold' })
       .setOrigin(1, 0.5)
       .setScrollFactor(0)
       .setDepth(DEPTH.hud);
@@ -113,8 +108,7 @@ export class Hud {
       .setScrollFactor(0)
       .setDepth(DEPTH.hud)
       .setInteractive({ useHandCursor: true });
-    this.muteText = scene.add
-      .text(1224, 39, '声开', { fontSize: '14px', color: '#cbd5e1', fontStyle: 'bold' })
+    this.muteText = uiText(scene, 1224, 39, '声开', { fontSize: '14px', color: '#cbd5e1', fontStyle: 'bold' })
       .setOrigin(0.5)
       .setScrollFactor(0)
       .setDepth(DEPTH.hud);
