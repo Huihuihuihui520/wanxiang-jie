@@ -4,7 +4,7 @@
 
 ## 阶段总览
 
-- [ ] **Step 1：安全备份 + 竖屏大场镜头跟随 + 单手浮动摇杆**
+- [x] **Step 1：安全备份 + 竖屏大场镜头跟随 + 单手浮动摇杆**
   - 前置：创建 `GEMINI.md`、`docs/TASKS.md`，新建备份分支 `refactor/v3-portrait-mvp`。
   - 9:16 竖屏逻辑画布 `540×960`（`Phaser.Scale.FIT` 居中）。
   - 世界边界 `1100×1350` + 清晰像素实体疆界墙，玩家与敌怪不可越界。
@@ -38,4 +38,6 @@
 
 ## 已完成阶段改动记录
 
-_暂无已完成阶段。_
+### Step 1（分支 `refactor/v3-portrait-mvp`，CI 全绿：[Run #49549531920](https://github.com/Huihuihuihui520/wanxiang-jie/actions/runs/49549531920)）
+- 新增：`GEMINI.md`、`docs/TASKS.md`、`src/scenes/UiScene.ts`、`src/systems/offscreenWarning.ts`、`src/game/OffscreenWarningView.ts`、`tests/unit/offscreenWarning.test.ts`
+- 修改：`src/main.ts`、`src/config/display.ts`、`src/config/arena.ts`、`src/config/controls.ts`、`src/scenes/GameScene.ts`、`src/game/PlayerView.ts`、`src/game/JuiceSystem.ts`、`src/game/FloatingJoystick.ts`、`src/game/EnemyAux.ts`、`src/game/EnemyManager.ts`、`src/game/UiTheme.ts`、`src/game/Hud.ts`、`src/game/StartOverlay.ts`、`src/game/ResultOverlay.ts`、`src/game/ShopOverlay.ts`、`src/game/BreakthroughOverlay.ts`、`src/game/CodexModal.ts`、`tests/unit/joystick.test.ts`、`e2e/helpers.ts`、`e2e/smoke.spec.ts`
