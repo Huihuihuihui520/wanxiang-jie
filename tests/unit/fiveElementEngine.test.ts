@@ -105,7 +105,8 @@ describe('v3.0 5槽并发五行本命阵引擎与 W01–W08 招式数据', () =>
 
     // 槽 1 开火但空挥（releaseAnnihilationBatch）：保留载荷不浪费
     const missCast = stepFiveElementEngine(state, formation, 100);
-    const bid1 = missCast.casts[0].batchId;
+    const slot1Miss = missCast.casts.find((c) => c.slotIndex === 1);
+    const bid1 = slot1Miss?.batchId ?? null;
     expect(bid1).not.toBeNull();
     releaseAnnihilationBatch(state, bid1);
     expect(state.slots[1].annihilationLoaded).toBe(true);
@@ -113,7 +114,8 @@ describe('v3.0 5槽并发五行本命阵引擎与 W01–W08 招式数据', () =>
     // 再次装填后槽 1 命中首个敌人 -> 消耗载荷并生成 isDerived=true 湮灭爆
     state.slots[1].remainingCD = 100;
     const hitCast = stepFiveElementEngine(state, formation, 100);
-    const bid2 = hitCast.casts[0].batchId;
+    const slot1Hit = hitCast.casts.find((c) => c.slotIndex === 1);
+    const bid2 = slot1Hit?.batchId ?? null;
     expect(tryConsumeAnnihilation(state, bid2, true)).toBeNull(); // 派生伤严禁触发！
     const consumed = tryConsumeAnnihilation(state, bid2, false);
     expect(consumed).toEqual({ slotIndex: 1, element: 'fire', partnerElement: 'water' });
