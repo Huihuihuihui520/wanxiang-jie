@@ -6,8 +6,12 @@ export const PLAYER_BASE = {
   maxHp: 100,
   /** 基础移动速度（px/s，同步校准纯走位躲避公式） */
   speed: 235,
-  /** 基础灵力（技能与反应基准乘数） */
-  spiritPower: 20,
+  /** 基础力道（近战招式缩放基准） */
+  strength: 10,
+  /** 基础灵力（远程/术法招式与五行湮灭爆基准） */
+  spirit: 10,
+  /** 兼容旧引用 */
+  spiritPower: 10,
   radius: 16,
   pickupRadius: 72,
   contactInvulnMs: 450,

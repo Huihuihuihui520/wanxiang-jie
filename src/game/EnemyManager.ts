@@ -5,7 +5,7 @@ import { ARENA } from '../config/arena';
 import { DEPTH } from '../config/depth';
 import { LIMITS } from '../config/limits';
 import type { EnemyDef, EnemyKind } from '../data/types';
-import { ENEMY_DEFS } from '../data/waves';
+import { ENEMY_DEFS } from '../data/wavesData';
 import { VFX_BY_ID } from '../data/vfxCatalog';
 import { clampToArena } from '../systems/arena';
 import { createEnemyStatus, resetEnemyStatus, stepEnemyStatus, type EnemyStatus } from '../systems/enemyStatus';
@@ -109,7 +109,7 @@ export class EnemyManager {
     const edge = Math.floor(rng() * 4);
     let x = ARENA.centerX;
     let y = ARENA.centerY;
-    if (kind === 'boss_ascension') {
+    if (kind === 'boss_ascension' || kind === 'boss_placeholder') {
       x = ARENA.centerX;
       y = ARENA.top + 90;
       return this.materialize(kind, hpMultiplier * greedyHpMul, x, y);
@@ -339,7 +339,10 @@ export class EnemyManager {
       if (b.summonShooter && this.count < 16) this.materialize('shooter', 8, ARENA.left + 60, ARENA.top + 70);
       return b.beamHitDamage;
     }
-    if (e.kind === 'charger_elite') { stepCharger(e, dtMs, dt, px, py, moveScale, this.aux); return 0; }
+    if (e.kind === 'charger_elite' || e.kind === 'boss_placeholder') {
+      stepCharger(e, dtMs, dt, px, py, moveScale, this.aux);
+      return 0;
+    }
     if (e.kind === 'teleporter_elite') { stepTeleporter(e, dtMs, dt, px, py, moveScale, waveDmgMul, this.aux); return 0; }
 
     const dx = px - e.x; const dy = py - e.y; const dist = Math.hypot(dx, dy);

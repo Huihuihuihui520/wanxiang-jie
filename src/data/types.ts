@@ -1,10 +1,13 @@
-// 核心类型定义（v2.0：15 高联动功法 × 五行双词条 × 5 组相克湮灭 × 32 心法 × 20 波）
+// 核心类型定义（v3.0：5 槽并发五行本命阵 × 8 无属性基础招式 × 20 波限时生存）
 
 /** 五行属性 */
 export type Element = 'metal' | 'water' | 'wood' | 'fire' | 'earth';
 
 /** 相邻槽位关系：相生 / 相克 / 平放 */
 export type ElementRelation = 'generate' | 'counter' | 'neutral';
+
+/** 正五边形外环边类型：相生 / 相克 / 同源 / 无效(空槽) */
+export type PentagonEdgeKind = 'generate' | 'counter' | 'same' | 'none';
 
 /** 5 组双向相克湮灭反应标识 */
 export type AnnihilationPair =
@@ -14,7 +17,23 @@ export type AnnihilationPair =
   | 'wood_earth'
   | 'earth_water';
 
-/** 功法六大定位 */
+/** v3.0 基础招式 ID（W01–W08） */
+export type SkillId = 'W01' | 'W02' | 'W03' | 'W04' | 'W05' | 'W06' | 'W07' | 'W08';
+
+/** 招式类别：近战 / 远程 / 术法 */
+export type SkillCategory = 'melee' | 'ranged' | 'magic';
+
+/** 招式判定形态 */
+export type SkillShape =
+  | 'line_stab'
+  | 'sector_sweep'
+  | 'proj_single'
+  | 'proj_pierce'
+  | 'proj_fan'
+  | 'proj_wave'
+  | 'aoe_lightning';
+
+/** 功法六大定位（保留供旧心法标签兼容） */
 export type GongfaRole = 'aoe' | 'snipe' | 'control' | 'guard' | 'sustain' | 'tempo';
 
 /** 心法四大类别 */
@@ -23,32 +42,14 @@ export type XinfaCategory = 'cycle' | 'physics' | 'reaction' | 'forbidden';
 /** 心法稀有度：1凡 2灵 3仙 */
 export type XinfaRarity = 1 | 2 | 3;
 
-/** 功法出招形态（S01–S15） */
-export type ArtifactForm =
-  | 'S01' | 'S02' | 'S03' | 'S04' | 'S05'
-  | 'S06' | 'S07' | 'S08' | 'S09' | 'S10'
-  | 'S11' | 'S12' | 'S13' | 'S14' | 'S15';
-
-/** 几何判定族 */
-export type GeometryKind =
-  | 'PROJECTILE_LINE'
-  | 'PROJECTILE_HOMING'
-  | 'BEAM_FULLSCREEN'
-  | 'LOB_AOE'
-  | 'SECTOR_SWEEP'
-  | 'CHAIN_LIGHTNING'
-  | 'DEPLOYABLE_FIELD'
-  | 'SELF_ORBIT'
-  | 'ECHO_META';
-
-/** 构筑流派权重标签（用于第 4/9/14 波破境赐法智能保底） */
+/** 构筑流派权重标签 */
 export type BuildTag =
   | 'GRAND_CYCLE' | 'OVERCOMING' | 'EMPTY_SLOT' | 'SAME_ELEM' | 'FIRST_SLOT'
   | 'PROJECTILE' | 'WALL' | 'SHOTGUN' | 'SNIPER' | 'BULLET_CLEAR'
   | 'SHIELD' | 'HEAL' | 'METAL' | 'WOOD' | 'WATER' | 'FIRE' | 'EARTH'
   | 'LIGHTNING' | 'GENERIC';
 
-/** 功法品阶：1凡 2灵 3仙 4神 */
+/** 招式品阶：1凡 2灵 3仙 4神 */
 export type ArtifactTier = 1 | 2 | 3 | 4;
 
 /** 三种基础属性丹 */
@@ -57,7 +58,7 @@ export type PillKind = 'physique' | 'agility' | 'spirit';
 /** 游戏运行阶段 */
 export type GamePhase = 'starter' | 'combat' | 'breakthrough' | 'shop' | 'victory' | 'defeat';
 
-/** 敌人类型（含第 10–20 波分裂怪、瞬移精英与第 20 波双阶段 Boss） */
+/** 敌人类型 */
 export type EnemyKind =
   | 'grunt'
   | 'rusher'
@@ -67,46 +68,48 @@ export type EnemyKind =
   | 'splitter'
   | 'split_mini'
   | 'teleporter_elite'
+  | 'boss_placeholder'
   | 'boss_ascension';
 
-/** 功法配置条目 */
-export interface ArtifactDef {
-  readonly id: ArtifactForm;
+/** v3.0 无属性基础招式定义 */
+export interface SkillDef {
+  readonly id: SkillId;
   readonly name: string;
-  readonly role: GongfaRole;
-  readonly form: ArtifactForm;
-  readonly canBeStarter: boolean;
-  readonly geometry: GeometryKind;
-  readonly baseDamageRatio: number;
-  readonly baseProjectileCount: number;
-  readonly baseSpeedPx: number;
+  readonly category: SkillCategory;
+  readonly shape: SkillShape;
+  readonly baseDamage: number;
+  readonly strScale: number;
+  readonly sprScale: number;
+  readonly hpScale: number;
+  readonly cooldownMs: number;
   readonly range: number;
-  readonly arcOrRadius: number;
+  readonly widthOrRadius: number;
+  readonly arcDeg: number;
+  readonly projectileCount: number;
+  readonly projectileSpeed: number;
   readonly basePierce: number;
-  readonly baseWallBounces: number;
   readonly knockback: number;
-  readonly tags: readonly BuildTag[];
-  readonly vfxId: string;
+  readonly critMult: number;
+  readonly tier4PerkDesc: string;
   readonly desc: string;
-  readonly tier3Desc: string;
-  readonly tier4Desc: string;
+  readonly vfxId: string;
+  readonly tags: readonly BuildTag[];
 }
 
-/** 槽位中装备的功法实例（每本独立随机五行） */
+/** 槽位中装备的招式实例（五行归属所在阵眼） */
 export interface SlotArtifact {
   defId: string;
   tier: ArtifactTier;
   element: Element;
 }
 
-/** 心法配置条目（无槽位上限永久被动） */
+/** 心法配置条目 */
 export interface XinfaDef {
   readonly id: string;
   readonly name: string;
   readonly category: XinfaCategory;
   readonly rarity: XinfaRarity;
   readonly price: number;
-  /** 1 表示局内唯一 */
   readonly maxStacks: number;
   readonly mutuallyExclusiveIds?: readonly string[];
   readonly weightTags: readonly BuildTag[];
@@ -137,7 +140,7 @@ export interface EnemyDef {
   readonly isBoss?: boolean;
   readonly knockbackResist?: number;
   readonly initialAiTimerMs?: number;
-  /** 危险杀招预警时长（ms，必须 ≥ 650 且纯走位可躲） */
+  /** 危险杀招预警时长（ms，必须 >= 650 且纯走位可躲） */
   readonly telegraphMs?: number;
   readonly chargeWidth?: number;
   readonly chargeTriggerRange?: number;
@@ -153,24 +156,29 @@ export interface EnemyDef {
   readonly teleportCooldownMs?: number;
 }
 
-/** 单波刷怪编组 */
-export interface WaveSpawnGroup {
+/** 单波加权敌怪池条目 */
+export interface WaveEnemyWeight {
   readonly kind: EnemyKind;
-  readonly intervalMs: number;
-  readonly count: number;
-  readonly total: number;
-  readonly startDelayMs?: number;
+  readonly weight: number;
 }
 
-/** 单波配置 */
+/** v3.0 限时生存波次配置 */
 export interface WaveDef {
   readonly wave: number;
   readonly realmName: string;
+  readonly durationSec: number;
+  readonly isBossWave?: boolean;
   readonly hpMultiplier: number;
   readonly damageMultiplier: number;
   readonly orbMultiplier: number;
+  readonly spawnIntervalMs: number;
+  readonly maxConcurrent: number;
+  readonly batchMin: number;
+  readonly batchMax: number;
   readonly tierWeights: readonly [number, number, number, number];
-  readonly groups: readonly WaveSpawnGroup[];
+  readonly enemyPool: readonly WaveEnemyWeight[];
+  readonly eliteKind?: EnemyKind;
+  readonly eliteIntervalMs?: number;
 }
 
 /** 单局统计摘要 */

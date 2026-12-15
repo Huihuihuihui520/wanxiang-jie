@@ -1,30 +1,50 @@
-// v2.0 统一投射物池（上限 180，FIFO 优先回收衍生弹幕）：支持折射/泥潭/水清缓/金清弹/P15近身/P16远击
+// v3.0 己方投射物对象池（上限 160，超限 FIFO 优先回收 isDerived=true 弹道）
 
 import Phaser from 'phaser';
+import { ARENA } from '../config/arena';
 import { DEPTH } from '../config/depth';
 import { LIMITS } from '../config/limits';
-import { PASSIVE_MECHANIC_PARAMS } from '../data/passiveParams';
-import { SKILL_MECHANIC_PARAMS } from '../data/skillParams';
 import { VFX_BY_ID, type VfxId } from '../data/vfxCatalog';
-import { registerBatchEntity } from '../systems/cycle';
+import { onSegment } from '../systems/geometry';
 import { acquirePoolSlot } from '../systems/poolEvict';
 import { distanceSq } from '../systems/vec';
-import type { XinfaModifiers } from '../systems/xinfa';
-import { DUMMY_CAST_TOKEN } from './AttackTypes';
+import { DERIVED_TOKEN_BASE, type AttackCallbacks, type CastToken, type HitEnemyFn } from './AttackTypes';
+import type { EnemyInstance, EnemyManager } from './EnemyManager';
 import { applySpriteVfx } from './PixelVfxManager';
-import {
-  refractProjThroughMirror,
-  steerProjToward,
-  stepBoomerangReturnProj,
-  stepProjFlight,
-  stepSwordProj,
-  triggerProjExpire,
-  type ProjectileSpawn,
-  type ProjectileUpdateCtx,
-  type ProjSlot,
-} from './ProjectileBehaviors';
 
-export type { ProjBehavior, ProjectileSpawn, ProjectileUpdateCtx } from './ProjectileBehaviors';
+export interface ProjectileSpawn {
+  readonly x: number;
+  readonly y: number;
+  readonly vx: number;
+  readonly vy: number;
+  readonly radius: number;
+  readonly lineHalfWidth?: number;
+  readonly damage: number;
+  readonly knockback: number;
+  readonly lifeMs: number;
+  readonly pierceLeft: number;
+  readonly homingTurnRad?: number;
+  readonly vfxId?: VfxId;
+  readonly token: CastToken;
+}
+
+interface ProjSlot {
+  active: boolean;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  radius: number;
+  lineHalfWidth: number;
+  damage: number;
+  knockback: number;
+  lifeMs: number;
+  pierceLeft: number;
+  homingTurnRad: number;
+  token: CastToken;
+  readonly hitIds: Set<number>;
+  readonly visual: Phaser.GameObjects.Sprite;
+}
 
 export class ProjectileSystem {
   private readonly pool: ProjSlot[] = [];
@@ -32,231 +52,214 @@ export class ProjectileSystem {
 
   constructor(scene: Phaser.Scene) {
     for (let i = 0; i < LIMITS.maxProjectiles; i++) {
-      const visual = scene.add.sprite(0, 0, VFX_BY_ID.proj_qi_blade.key, 0).setDepth(DEPTH.playerVfx).setVisible(false);
+      const visual = scene.add
+        .sprite(0, 0, VFX_BY_ID.proj_needle.key, 0)
+        .setDepth(DEPTH.playerVfx)
+        .setVisible(false);
       this.pool.push({
-        active: false, x: 0, y: 0, originX: 0, originY: 0, vx: 0, vy: 0,
-        radius: 6, damage: 10, knockback: 80, lifeMs: 1000, pierceLeft: 0,
-        behavior: 'straight', token: DUMMY_CAST_TOKEN, homingTurnRad: 0,
-        bouncesLeft: 0, wrapLeft: 0, bounceDmgGain: 0, bounceSpeedGain: 0,
-        enemyBouncesLeft: 0, swordPhase: 'out', swordDist: 0, swordMaxDist: 160,
-        swordTimerMs: 0, swordOrbitAngle: 0, swordOrbitMs: 0, swordDropScar: false,
-        scarTimerMs: 0, healPerCatch: 0, catchedAnyHit: false, fullHpReboundsLeft: 0,
-        splitOnHit: 0, burstOnExpire: 0, splashOnExpireRadius: 0, splashOnExpireRatio: 0,
-        isLineProj: false, mirrorRefracted: false, mireBoosted: false,
-        chillStepDist: 0, hitsDone: 0, absorbed: false, baseScale: 1, spinVisual: false,
-        hitIds: new Set(), visual,
+        active: false,
+        x: 0,
+        y: 0,
+        vx: 0,
+        vy: 0,
+        radius: 5,
+        lineHalfWidth: 0,
+        damage: 10,
+        knockback: 50,
+        lifeMs: 1000,
+        pierceLeft: 0,
+        homingTurnRad: 0,
+        token: DERIVED_TOKEN_BASE,
+        hitIds: new Set(),
+        visual,
       });
     }
   }
 
-  spawn(cfg: ProjectileSpawn, mods: XinfaModifiers, batchCounters?: Map<number, number>): void {
+  get activeCount(): number {
+    return this.activeList.length;
+  }
+
+  spawn(cfg: ProjectileSpawn, batchCounters?: Map<number, number>): void {
     const { slot, evicted } = acquirePoolSlot(this.pool, this.activeList, (s) => s.token.isDerived);
     if (!slot) return;
     if (evicted && slot.token.batchId !== null && batchCounters) {
-      const left = (batchCounters.get(slot.token.batchId) ?? 1) - 1;
-      if (left <= 0) batchCounters.delete(slot.token.batchId);
-      else batchCounters.set(slot.token.batchId, left);
+      this.decrementBatchCounter(slot.token.batchId, batchCounters);
     }
-    slot.visual.setScale(1);
-
-    const lineBonusDmg = cfg.isLineProj ? mods.lineDmgMul : 1;
-    const lineBonusSpd = cfg.isLineProj ? mods.lineSpeedMul : 1;
-    const wrapFlag = cfg.wrapLeft ?? (mods.wallWrapOnce && cfg.behavior === 'straight' ? PASSIVE_MECHANIC_PARAMS.P10.maxWrapsPerProj : 0);
-    const bounceGrant = (cfg.bouncesLeft ?? 0) > 0
-      ? (cfg.bouncesLeft ?? 0) + mods.wallBounceBonus
-      : (cfg.behavior === 'straight' ? mods.wallBounceNonBouncing : 0);
 
     slot.active = true;
-    slot.x = cfg.x; slot.y = cfg.y; slot.originX = cfg.x; slot.originY = cfg.y;
-    slot.vx = cfg.vx * lineBonusSpd; slot.vy = cfg.vy * lineBonusSpd;
+    slot.x = cfg.x;
+    slot.y = cfg.y;
+    slot.vx = cfg.vx;
+    slot.vy = cfg.vy;
     slot.radius = cfg.radius;
-    slot.damage = Math.max(1, Math.round(cfg.damage * lineBonusDmg));
-    slot.knockback = cfg.knockback; slot.lifeMs = cfg.lifeMs;
-    slot.pierceLeft = cfg.pierceLeft + mods.extraPierce;
-    slot.behavior = cfg.behavior; slot.token = cfg.token;
+    slot.lineHalfWidth = cfg.lineHalfWidth ?? 0;
+    slot.damage = Math.max(1, Math.round(cfg.damage));
+    slot.knockback = cfg.knockback;
+    slot.lifeMs = Math.min(LIMITS.maxProjectileLifetimeMs, cfg.lifeMs);
+    slot.pierceLeft = cfg.pierceLeft;
     slot.homingTurnRad = cfg.homingTurnRad ?? 0;
-    slot.bouncesLeft = Math.min(LIMITS.maxWallTriggersPerProjectile, bounceGrant);
-    slot.wrapLeft = wrapFlag; slot.bounceDmgGain = cfg.bounceDmgGain ?? 0; slot.bounceSpeedGain = cfg.bounceSpeedGain ?? 0;
-    slot.enemyBouncesLeft = cfg.enemyBouncesLeft ?? 0;
-    slot.swordPhase = 'out'; slot.swordDist = 0; slot.swordMaxDist = cfg.swordMaxDist ?? 160;
-    slot.swordTimerMs = 0; slot.swordOrbitAngle = Math.atan2(slot.vy, slot.vx);
-    slot.swordOrbitMs = cfg.swordOrbitMs ?? 0; slot.swordDropScar = cfg.swordDropScar ?? false; slot.scarTimerMs = 0;
-    slot.healPerCatch = cfg.healPerCatch ?? 0; slot.catchedAnyHit = false;
-    slot.fullHpReboundsLeft = cfg.fullHpReboundsLeft ?? SKILL_MECHANIC_PARAMS.S13.maxFullHpRebound;
-    slot.splitOnHit = cfg.splitOnHit ?? 0; slot.burstOnExpire = cfg.burstOnExpire ?? 0;
-    slot.splashOnExpireRadius = cfg.splashOnExpireRadius ?? 0; slot.splashOnExpireRatio = cfg.splashOnExpireRatio ?? 0;
-    slot.isLineProj = cfg.isLineProj ?? false; slot.mirrorRefracted = cfg.mirrorRefracted ?? false;
-    slot.mireBoosted = false; slot.chillStepDist = 0; slot.hitsDone = 0; slot.absorbed = false;
+    slot.token = cfg.token;
     slot.hitIds.clear();
 
-    const vfxId = this.pickProjVfxId(cfg);
-    slot.spinVisual = cfg.behavior === 'shieldThrow';
-    slot.baseScale =
-      vfxId === 'proj_flying_sword' ? 1.15
-        : vfxId === 'proj_needle' ? 0.95
-          : vfxId === 'proj_boomerang' ? 1.05
-            : vfxId === 'proj_orb' ? Math.max(0.85, cfg.radius / 10) : Math.max(0.9, cfg.radius / 7.5);
+    const vfxId = cfg.vfxId ?? this.pickVfxId(cfg.token);
+    const scale = this.pickScale(vfxId, cfg.radius, cfg.lineHalfWidth ?? 0);
     applySpriteVfx(slot.visual, vfxId, cfg.token.colorHex);
-    slot.visual.setScale(slot.baseScale).setPosition(slot.x, slot.y).setRotation(Math.atan2(slot.vy, slot.vx)).setVisible(true);
+    slot.visual
+      .setScale(scale)
+      .setPosition(slot.x, slot.y)
+      .setRotation(Math.atan2(slot.vy, slot.vx))
+      .setVisible(true);
 
     if (cfg.token.batchId !== null && batchCounters) {
       batchCounters.set(cfg.token.batchId, (batchCounters.get(cfg.token.batchId) ?? 0) + 1);
     }
   }
 
-  update(ctx: ProjectileUpdateCtx): void {
-    const p14Moving = ctx.mods.windCurveOn && ctx.playerMovingMs >= PASSIVE_MECHANIC_PARAMS.P14.moveThresholdMs;
-    const secondMirrorActive = ctx.deploy.mirrors.filter((m) => m.active).length >= 2;
-    const spawnDerived = (cfg: ProjectileSpawn): void => this.spawn(cfg, ctx.mods, ctx.batchCounters);
-
+  update(
+    dtMs: number,
+    enemies: EnemyManager,
+    hitEnemy: HitEnemyFn,
+    callbacks: AttackCallbacks,
+    batchCounters: Map<number, number>,
+  ): void {
+    const dt = dtMs / 1000;
     const snapshot = this.activeList.slice();
+
     for (let i = snapshot.length - 1; i >= 0; i--) {
       const p = snapshot[i];
       if (!p.active) continue;
-      p.lifeMs -= ctx.dtMs;
+
+      p.lifeMs -= dtMs;
       if (p.lifeMs <= 0) {
-        triggerProjExpire(p, ctx, spawnDerived);
-        this.deactivateSlot(p, ctx);
+        this.deactivateSlot(p, callbacks, batchCounters);
         continue;
       }
 
-      if (p.behavior === 'sword') stepSwordProj(p, ctx, p14Moving);
-      else if (p.behavior === 'boomerang' && p.swordPhase === 'return') stepBoomerangReturnProj(p, ctx, p14Moving, spawnDerived);
-      else stepProjFlight(p, ctx, p14Moving, spawnDerived);
-      if (!p.active) { this.deactivateSlot(p, ctx); continue; }
-
-      if (!p.mireBoosted && ctx.ground.checkMireBoost(p.x, p.y)) {
-        p.mireBoosted = true; p.vx *= 1.25; p.vy *= 1.25; p.radius *= 1.25; p.baseScale *= 1.25; p.visual.setScale(p.baseScale);
+      if (p.homingTurnRad > 0) {
+        const target = enemies.findPriorityTarget(p.x, p.y, 420, 'lowest_hp');
+        if (target) this.steerToward(p, target.x, target.y, p.homingTurnRad * dt);
       }
 
-      if ((p.token.element === 'metal' || p.token.dualTraitElement === 'metal') && p.token.clearBudget.left > 0) {
-        if (ctx.enemies.consumeFirstBulletInRadius(p.x, p.y, p.radius + 8)) {
-          p.token.clearBudget.left -= 1;
-          ctx.callbacks.onBulletCleared(p.x, p.y, 1);
-        }
-      }
-      if (p.token.element === 'water' || p.token.dualTraitElement === 'water') {
-        p.chillStepDist += Math.hypot(p.vx, p.vy) * ctx.dt;
-        if (p.chillStepDist >= 24) { p.chillStepDist = 0; ctx.enemies.slowBulletsInRadius(p.x, p.y, 32, 0.45, 700); }
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+
+      if (
+        p.x < ARENA.left + p.radius ||
+        p.x > ARENA.right - p.radius ||
+        p.y < ARENA.top + p.radius ||
+        p.y > ARENA.bottom - p.radius
+      ) {
+        this.deactivateSlot(p, callbacks, batchCounters);
+        continue;
       }
 
-      if (p.behavior === 'straight' && !p.mirrorRefracted) {
-        const mirror = ctx.deploy.checkMirrorCrossing(p.x, p.y, p.radius);
-        if (mirror) {
-          refractProjThroughMirror(p, secondMirrorActive ? SKILL_MECHANIC_PARAMS.S08.secondMirrorDmgBonus : 0, spawnDerived);
-          p.absorbed = true; this.deactivateSlot(p, ctx); continue;
-        }
+      p.visual.setPosition(p.x, p.y).setRotation(Math.atan2(p.vy, p.vx));
+      if (!this.checkEnemyHits(p, enemies, hitEnemy)) {
+        this.deactivateSlot(p, callbacks, batchCounters);
       }
-      if (p.behavior === 'straight' && ctx.deploy.checkVortexHit(p.x, p.y, p.radius, ctx.enemies, (e, dmg, fx, fy, kb) => ctx.hitEnemy(e, dmg, fx, fy, kb, p.token, false), (bx, by, ang, spd, bdmg, pierce, _el, _col, homing) => {
-        spawnDerived({
-          x: bx, y: by, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, radius: 7, damage: bdmg, knockback: 90,
-          lifeMs: 900, pierceLeft: pierce, behavior: 'straight', homingTurnRad: homing ? 3.2 : 0,
-          token: { ...p.token, isDerived: true, batchId: null }, mirrorRefracted: true,
-        });
-      })) {
-        p.absorbed = true; this.deactivateSlot(p, ctx); continue;
-      }
-
-      p.visual.setPosition(p.x, p.y);
-      if (p.spinVisual) p.visual.rotation += 9 * ctx.dt;
-      else p.visual.setRotation(Math.atan2(p.vy, p.vx));
-      if (!this.checkEnemyHits(p, ctx, spawnDerived)) this.deactivateSlot(p, ctx);
-    }
-  }
-
-  private checkEnemyHits(p: ProjSlot, ctx: ProjectileUpdateCtx, spawnDerived: (cfg: ProjectileSpawn) => void): boolean {
-    for (const e of ctx.enemies.queryCircle(p.x, p.y, p.radius)) {
-      if (p.hitIds.has(e.id)) continue;
-      p.hitIds.add(e.id);
-      p.hitsDone += 1;
-      p.catchedAnyHit = true;
-
-      let dmg = p.damage; let kb = p.knockback;
-      if (ctx.mods.closeRangeDmgMul > 1 && distanceSq(ctx.px, ctx.py, e.x, e.y) <= PASSIVE_MECHANIC_PARAMS.P15.closeRangePx ** 2) {
-        dmg = Math.round(dmg * ctx.mods.closeRangeDmgMul); kb *= ctx.mods.closeRangeKbMul;
-      }
-      if (ctx.mods.longRangeStacks > 0) {
-        const steps = Math.floor(Math.hypot(e.x - p.originX, e.y - p.originY) / PASSIVE_MECHANIC_PARAMS.P16.distanceStepPx);
-        const gain = Math.min(PASSIVE_MECHANIC_PARAMS.P16.maxDmgGainPerStack, steps * PASSIVE_MECHANIC_PARAMS.P16.dmgGainPerStepPerStack) * ctx.mods.longRangeStacks;
-        dmg = Math.round(dmg * (1 + gain));
-      }
-      if (p.hitsDone > 1 && !ctx.mods.pierceNoDecay) {
-        dmg = Math.max(1, Math.round(dmg * Math.max(0.4, 1 - PASSIVE_MECHANIC_PARAMS.P32.pierceDecayPerHit * (p.hitsDone - 1))));
-      }
-      const killed = ctx.hitEnemy(e, dmg, p.x, p.y, kb, p.token, true);
-      if (killed && p.token.defId === 'S04' && p.token.tier >= 4 && !p.token.isDerived) {
-        const spd = Math.hypot(p.vx, p.vy) || 640;
-        for (let k = 0; k < SKILL_MECHANIC_PARAMS.S04.tier4KillBonusShots; k++) {
-          const a = Math.atan2(p.vy, p.vx) + (k === 0 ? -0.32 : 0.32);
-          spawnDerived({
-            x: p.x, y: p.y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd, radius: 6,
-            damage: Math.round(p.damage * 0.8), knockback: 50, lifeMs: 800, pierceLeft: 0,
-            behavior: 'straight', homingTurnRad: SKILL_MECHANIC_PARAMS.S04.homingTurnRateRadPerSec,
-            token: { ...p.token, isDerived: true, batchId: null },
-          });
-        }
-      }
-      if (p.behavior === 'shieldThrow') {
-        ctx.callbacks.onAddShield({ amount: SKILL_MECHANIC_PARAMS.S12.tier4HitShieldReturn });
-        if (p.enemyBouncesLeft > 0) {
-          p.enemyBouncesLeft -= 1;
-          const next = ctx.enemies.active.find((cand) => cand.active && !p.hitIds.has(cand.id) && distanceSq(p.x, p.y, cand.x, cand.y) <= 280 * 280);
-          if (next) { steerProjToward(p, next.x, next.y, 100); continue; }
-        }
-        return false;
-      }
-      if (p.splitOnHit > 0 && !p.token.isDerived) {
-        const count = p.splitOnHit; p.splitOnHit = 0;
-        for (let k = 0; k < count; k++) {
-          const a = Math.atan2(p.vy, p.vx) + (k === 0 ? -0.45 : 0.45);
-          spawnDerived({
-            x: p.x, y: p.y, vx: Math.cos(a) * 560, vy: Math.sin(a) * 560, radius: 5,
-            damage: Math.round(dmg * SKILL_MECHANIC_PARAMS.S02.tier4SplitDmgRatio),
-            knockback: 40, lifeMs: 320, pierceLeft: 0, behavior: 'straight',
-            token: { ...p.token, isDerived: true, batchId: null },
-          });
-        }
-      }
-      if (p.behavior === 'sword') continue;
-      if (p.behavior === 'boomerang') { if (p.swordPhase === 'out') { p.swordPhase = 'return'; p.hitIds.clear(); } continue; }
-      if (p.pierceLeft > 0) { p.pierceLeft -= 1; continue; }
-      triggerProjExpire(p, ctx, spawnDerived);
-      return false;
-    }
-    return true;
-  }
-
-  private pickProjVfxId(cfg: ProjectileSpawn): VfxId {
-    if (cfg.behavior === 'sword') return 'proj_flying_sword';
-    if (cfg.behavior === 'boomerang') return 'proj_boomerang';
-    if (cfg.behavior === 'shieldThrow') return 'proj_shield_plate';
-    if (cfg.token.defId === 'S03') return 'proj_orb';
-    if (!cfg.token.isDerived && (cfg.token.defId === 'S02' || cfg.token.defId === 'S04')) return 'proj_needle';
-    return 'proj_qi_blade';
-  }
-
-  private deactivateSlot(p: ProjSlot, ctx: ProjectileUpdateCtx): void {
-    const idx = this.activeList.indexOf(p);
-    if (idx >= 0) this.activeList.splice(idx, 1);
-    p.active = false;
-    p.visual.setScale(1).setVisible(false);
-    if (!p.token.isDerived && !p.catchedAnyHit && !p.absorbed) ctx.callbacks.onWhiff();
-    if (p.token.batchId !== null) {
-      const left = (ctx.batchCounters.get(p.token.batchId) ?? 1) - 1;
-      if (left <= 0) ctx.batchCounters.delete(p.token.batchId);
-      else ctx.batchCounters.set(p.token.batchId, left);
-      ctx.callbacks.onReleaseBatchEntity(p.token.batchId);
     }
   }
 
   clearAll(): void {
-    for (const p of this.pool) { p.active = false; p.visual.setScale(1).setVisible(false); }
+    for (const p of this.pool) {
+      p.active = false;
+      p.hitIds.clear();
+      p.visual.setScale(1).setVisible(false);
+    }
     this.activeList.length = 0;
+  }
+
+  private checkEnemyHits(p: ProjSlot, enemies: EnemyManager, hitEnemy: HitEnemyFn): boolean {
+    if (p.lineHalfWidth > 0) {
+      const spd = Math.hypot(p.vx, p.vy) || 1;
+      const nx = -p.vy / spd;
+      const ny = p.vx / spd;
+      const ax = p.x - nx * p.lineHalfWidth;
+      const ay = p.y - ny * p.lineHalfWidth;
+      const bx = p.x + nx * p.lineHalfWidth;
+      const by = p.y + ny * p.lineHalfWidth;
+
+      const hits: EnemyInstance[] = [];
+      for (const e of enemies.queryCircle(p.x, p.y, p.lineHalfWidth + p.radius)) {
+        if (p.hitIds.has(e.id)) continue;
+        if (onSegment(ax, ay, bx, by, p.radius, e.x, e.y, e.radius)) hits.push(e);
+      }
+      for (const e of hits) {
+        p.hitIds.add(e.id);
+        hitEnemy(e, p.damage, p.x, p.y, p.knockback, p.token, true);
+        if (p.pierceLeft <= 0) return false;
+        p.pierceLeft -= 1;
+      }
+      return true;
+    }
+
+    for (const e of enemies.queryCircle(p.x, p.y, p.radius)) {
+      if (p.hitIds.has(e.id)) continue;
+      p.hitIds.add(e.id);
+      hitEnemy(e, p.damage, p.x, p.y, p.knockback, p.token, true);
+      if (p.pierceLeft <= 0) return false;
+      p.pierceLeft -= 1;
+    }
+    return true;
+  }
+
+  private steerToward(p: ProjSlot, tx: number, ty: number, maxRad: number): void {
+    const cur = Math.atan2(p.vy, p.vx);
+    const dst = Math.atan2(ty - p.y, tx - p.x);
+    let diff = dst - cur;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    const next = cur + Phaser.Math.Clamp(diff, -maxRad, maxRad);
+    const spd = Math.hypot(p.vx, p.vy);
+    p.vx = Math.cos(next) * spd;
+    p.vy = Math.sin(next) * spd;
+  }
+
+  private pickVfxId(token: CastToken): VfxId {
+    if (token.skillId === 'W05') return 'proj_flying_sword';
+    if (token.skillId === 'W07') return 'proj_qi_blade';
+    return 'proj_needle';
+  }
+
+  private pickScale(vfxId: VfxId, radius: number, lineHalfWidth: number): number {
+    if (vfxId === 'proj_qi_blade' && lineHalfWidth > 0) {
+      return Math.max(1.0, (lineHalfWidth * 2) / 30);
+    }
+    if (vfxId === 'proj_flying_sword') return 1.1;
+    if (vfxId === 'proj_needle') return Math.max(0.8, radius / 5);
+    return Math.max(0.85, radius / 7);
+  }
+
+  private decrementBatchCounter(batchId: number, batchCounters: Map<number, number>): void {
+    const left = (batchCounters.get(batchId) ?? 1) - 1;
+    if (left <= 0) batchCounters.delete(batchId);
+    else batchCounters.set(batchId, left);
+  }
+
+  private deactivateSlot(
+    p: ProjSlot,
+    callbacks: AttackCallbacks,
+    batchCounters: Map<number, number>,
+  ): void {
+    const idx = this.activeList.indexOf(p);
+    if (idx >= 0) this.activeList.splice(idx, 1);
+    p.active = false;
+    p.hitIds.clear();
+    p.visual.setScale(1).setVisible(false);
+
+    if (p.token.batchId !== null) {
+      const left = (batchCounters.get(p.token.batchId) ?? 1) - 1;
+      if (left <= 0) {
+        batchCounters.delete(p.token.batchId);
+        callbacks.onReleaseBatch(p.token.batchId);
+      } else {
+        batchCounters.set(p.token.batchId, left);
+      }
+    }
   }
 }
 
-export function trackBatchSpawn(batchCounters: Map<number, number>, batchId: number | null, stateRef?: Parameters<typeof registerBatchEntity>[0]): void {
-  if (batchId === null) return;
-  batchCounters.set(batchId, (batchCounters.get(batchId) ?? 0) + 1);
-  if (stateRef) registerBatchEntity(stateRef, batchId);
+export function isBatchActiveInProj(batchCounters: ReadonlyMap<number, number>, batchId: number): boolean {
+  return (batchCounters.get(batchId) ?? 0) > 0 && distanceSq(0, 0, 1, 0) > 0;
 }

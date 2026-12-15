@@ -1,17 +1,16 @@
-// 功法 / 心法 / 五行生克大典全屏图鉴弹窗（大字高对比排版，解决界面字体偏小与生克难辨问题）
+// 招式 / 心法 / 五行本命阵全屏图鉴弹窗（v3.0 8 基础招式 + 5 槽并发规则）
 
 import Phaser from 'phaser';
 import { DEPTH } from '../config/depth';
-import { ARTIFACTS, ROLE_LABELS } from '../data/artifacts';
-import { ANNIHILATION_META, ELEMENT_META, ELEMENT_TRAIT_DESC, ELEMENTS_ORDER } from '../data/elements';
+import { ELEMENT_META, ELEMENT_TRAIT_DESC, ELEMENTS_ORDER } from '../data/elements';
+import { SKILL_CATEGORY_LABELS, SKILLS } from '../data/skillsData';
 import { XINFA_CATEGORY_LABELS, XINFA_RARITY_META, XINFAS } from '../data/xinfa';
-import type { AnnihilationPair } from '../data/types';
 import { createLegacyScaledOverlay, LEGACY_HEIGHT, LEGACY_WIDTH, uiText } from './UiTheme';
 import { WuXingDiagram } from './WuXingDiagram';
 
 type CodexTab = 'gongfa' | 'xinfa' | 'wuxing';
 
-const GONGFA_PER_PAGE = 6;
+const SKILLS_PER_PAGE = 8;
 const XINFA_PER_PAGE = 8;
 
 export class CodexModal {
@@ -36,7 +35,7 @@ export class CodexModal {
     this.container = scaled.content;
 
     const panel = scene.add.rectangle(LEGACY_WIDTH / 2, LEGACY_HEIGHT / 2, 1180, 660, 0x0f172a, 1).setStrokeStyle(2.5, 0x475569, 1);
-    const title = uiText(scene, 78, 56, '万象典籍 · 功法 / 心法 / 五行生克图鉴', {
+    const title = uiText(scene, 78, 56, '万象典籍 · 招式 / 心法 / 五行本命阵', {
       fontSize: '24px', color: '#fde68a', fontStyle: 'bold',
     }).setOrigin(0, 0.5);
 
@@ -47,9 +46,9 @@ export class CodexModal {
     this.container.add([panel, title, closeBg, closeTxt]);
 
     const tabs: { key: CodexTab; label: string; x: number }[] = [
-      { key: 'gongfa', label: `功法总览 (${ARTIFACTS.length})`, x: 640 },
+      { key: 'gongfa', label: `基础招式 (${SKILLS.length})`, x: 640 },
       { key: 'xinfa', label: `心法图鉴 (${XINFAS.length})`, x: 810 },
-      { key: 'wuxing', label: '五行生克图解', x: 980 },
+      { key: 'wuxing', label: '五行本命阵', x: 980 },
     ];
     for (const t of tabs) {
       const bg = scene.add.rectangle(t.x, 56, 156, 38, 0x1e293b, 1).setStrokeStyle(2, 0x475569, 1).setInteractive({ useHandCursor: true });
@@ -90,7 +89,7 @@ export class CodexModal {
   }
 
   private maxPages(): number {
-    if (this.tab === 'gongfa') return Math.ceil(ARTIFACTS.length / GONGFA_PER_PAGE);
+    if (this.tab === 'gongfa') return Math.ceil(SKILLS.length / SKILLS_PER_PAGE);
     if (this.tab === 'xinfa') return Math.ceil(XINFAS.length / XINFA_PER_PAGE);
     return 1;
   }
@@ -98,22 +97,18 @@ export class CodexModal {
   private buildWuxingGroup(): void {
     this.wuxingGroup.add(this.wuxingDiagram.container);
     const guide = uiText(this.scene, 480, 118, [
-      '【一 · 五行周天核心规则】（指针按 1→2→3→4→5 槽位轮转出招）',
-      '• 相生（绿圈）：金→水→木→火→土→金，每相生 1 次 +1 层灵压（上限 5 层，增伤/扩范围），大周天 5 连生满压且每圈加速！',
-      '• 相克（橙星）：金克木、木克土、土克水、水克火、火克金（双向皆克）；积攒灵压后相克命中即引爆五行湮灭爆！',
-      '• 平放 / 空槽：同五行默认小降冷却（可被双生心法改写）；空槽清零灵压并快速过渡。',
+      '【一 · 5 槽并发「五行本命阵」核心规则】',
+      '• 正五边形 5 槽独立冷却、独立索敌开火；仅外环 5 条相邻边参与生克同源判定（两槽均有招式时激活）。',
+      '• 相生喂招（金→水→木→火→土→金）：A 每次主攻击削减 B 当前剩余冷却 15%，并给 B +1 层灵压（上限 5 层，每层 +15% 伤与 +6% 范围）。',
+      '• 相克湮灭爆（金↔木、木↔土、土↔水、水↔火、火↔金）：A 攻击为 B 装填 1 层载荷；B 命中首个敌人时引爆 95px 五行湮灭爆（20 + 1.35×灵力，可 1.5× 暴击，空挥保留）。',
+      '• 同源加速：相邻两槽同五行时，两端阵眼各获 +12% 攻速（两边均同源则 +24%）。',
       '',
-      '【二 · 各五行单招固有词条】（含 15 种功法各自吃到的属性特效）',
+      '【二 · 五行显示色板】',
       ...ELEMENTS_ORDER.map((el) => `  ${ELEMENT_META[el].label}行：${ELEMENT_TRAIT_DESC[el]}`),
-      '',
-      '【三 · 五组双向相克湮灭反应】',
-      ...(['water_fire', 'fire_metal', 'metal_wood', 'wood_earth', 'earth_water'] as AnnihilationPair[]).map(
-        (pair) => `  ✦ ${ANNIHILATION_META[pair].name}：${ANNIHILATION_META[pair].desc}`,
-      ),
     ], {
       fontSize: '15px',
       color: '#e2e8f0',
-      lineSpacing: 9,
+      lineSpacing: 10,
       wordWrap: { width: 710 },
     });
     this.wuxingGroup.add(guide);
@@ -140,24 +135,23 @@ export class CodexModal {
     }
 
     this.pageLabel.setText(`第 ${this.page + 1} / ${this.maxPages()} 页`);
-    if (this.tab === 'gongfa') this.renderGongfaPage();
+    if (this.tab === 'gongfa') this.renderSkillPage();
     else this.renderXinfaPage();
   }
 
-  private renderGongfaPage(): void {
-    const slice = ARTIFACTS.slice(this.page * GONGFA_PER_PAGE, (this.page + 1) * GONGFA_PER_PAGE);
+  private renderSkillPage(): void {
+    const slice = SKILLS.slice(this.page * SKILLS_PER_PAGE, (this.page + 1) * SKILLS_PER_PAGE);
     slice.forEach((def, idx) => {
       const col = idx % 2;
       const row = Math.floor(idx / 2);
       const x = 355 + col * 570;
-      const y = 178 + row * 165;
-      const starterTag = def.canBeStarter ? ' [开局可选]' : '';
-      const box = this.scene.add.rectangle(x, y, 540, 148, 0x172133, 1).setStrokeStyle(2, def.canBeStarter ? 0xfbbf24 : 0x475569, 1);
-      const head = uiText(this.scene, x - 250, y - 56, `${def.name}  (${ROLE_LABELS[def.role]})${starterTag}`, {
-        fontSize: '18px', color: def.canBeStarter ? '#fde68a' : '#7dd3fc', fontStyle: 'bold',
+      const y = 156 + row * 124;
+      const box = this.scene.add.rectangle(x, y, 540, 110, 0x172133, 1).setStrokeStyle(2, 0xfbbf24, 1);
+      const head = uiText(this.scene, x - 250, y - 40, `[${def.id}] ${def.name} (${SKILL_CATEGORY_LABELS[def.category]} · CD ${(def.cooldownMs / 1000).toFixed(2)}s)`, {
+        fontSize: '17px', color: '#fde68a', fontStyle: 'bold',
       });
-      const body = uiText(this.scene, x - 250, y - 24, `${def.desc}\n${def.tier3Desc}\n${def.tier4Desc}`, {
-        fontSize: '14px', color: '#e2e8f0', lineSpacing: 7, wordWrap: { width: 500 },
+      const body = uiText(this.scene, x - 250, y - 8, `${def.desc}\n${def.tier4PerkDesc}`, {
+        fontSize: '13.5px', color: '#e2e8f0', lineSpacing: 5, wordWrap: { width: 500 },
       });
       this.cardsGroup.add([box, head, body]);
     });

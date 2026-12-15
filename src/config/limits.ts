@@ -4,7 +4,7 @@ export const LIMITS = {
   /** 同屏敌人上限 */
   maxEnemies: 200,
   /** 己方投射物对象池上限（超限 FIFO 优先回收 isDerived=true） */
-  maxProjectiles: 180,
+  maxProjectiles: 160,
   /** 敌方弹幕上限 */
   maxEnemyBullets: 120,
   /** 单发弹道全局撞壁反弹硬上限（含 P11 借壁回旋） */

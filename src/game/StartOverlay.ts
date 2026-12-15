@@ -1,11 +1,11 @@
-// 竖屏开局择法遮罩（540×960）：3 选 1 初始功法 + 自选初始五行 + 五行生克罗盘与全典籍入口
+// 竖屏开局择法遮罩（540×960）：从 W01–W08 随机 3 选 1 初始招式 + 自选 0 号阵眼五行 + 五行生克罗盘
 
 import Phaser from 'phaser';
 import { DEPTH } from '../config/depth';
 import { GAME_HEIGHT, GAME_WIDTH } from '../config/display';
-import { ROLE_LABELS } from '../data/artifacts';
 import { ELEMENT_META, ELEMENT_TRAIT_DESC, ELEMENTS_ORDER } from '../data/elements';
-import type { ArtifactDef, Element } from '../data/types';
+import { SKILL_CATEGORY_LABELS } from '../data/skillsData';
+import type { Element, SkillDef } from '../data/types';
 import { uiText } from './UiTheme';
 import { formatElementRelationHint, WuXingDiagram } from './WuXingDiagram';
 
@@ -32,7 +32,7 @@ export class StartOverlay {
   private readonly elemHintText: Phaser.GameObjects.Text;
   private readonly wuxingDiagram: WuXingDiagram;
   private readonly cards: StarterCardView[] = [];
-  private choices: ArtifactDef[] = [];
+  private choices: SkillDef[] = [];
   private defaultRandomElement: Element = 'metal';
   private selectedElement: Element | null = null;
 
@@ -45,8 +45,8 @@ export class StartOverlay {
 
     const backdrop = scene.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x05070c, 0.94).setInteractive();
     const panel = scene.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, 512, 920, 0x0f172a, 1).setStrokeStyle(2, 0x334155, 1);
-    const title = uiText(scene, GAME_WIDTH / 2, 48, '万象界 · 开局择法', { fontSize: '26px', color: '#f8fafc', fontStyle: 'bold' }).setOrigin(0.5);
-    const sub = uiText(scene, GAME_WIDTH / 2, 84, '选择初始五行与 1 本核心功法开战（金→水→木→火→土→金 相生攒压，隔位相克引爆）', {
+    const title = uiText(scene, GAME_WIDTH / 2, 48, '万象界 · 开局择招', { fontSize: '26px', color: '#f8fafc', fontStyle: 'bold' }).setOrigin(0.5);
+    const sub = uiText(scene, GAME_WIDTH / 2, 84, '选择 0 号阵眼五行与 1 个初始招式开战（5 槽正五边形并发：相生喂招、相克爆、同源加速）', {
       fontSize: '12.5px',
       color: '#cbd5e1',
       align: 'center',
@@ -99,7 +99,7 @@ export class StartOverlay {
     }
 
     const codexBg = scene.add.rectangle(154, 858, 240, 46, 0x1e3a8a, 1).setStrokeStyle(2, 0x60a5fa, 1).setInteractive({ useHandCursor: true });
-    const codexLbl = uiText(scene, 154, 858, '📖 功法 / 心法 / 五行图鉴', { fontSize: '14px', color: '#ffffff', fontStyle: 'bold' }).setOrigin(0.5);
+    const codexLbl = uiText(scene, 154, 858, '📖 招式 / 心法 / 五行图鉴', { fontSize: '14px', color: '#ffffff', fontStyle: 'bold' }).setOrigin(0.5);
     codexBg.on('pointerdown', () => onOpenCodex?.('wuxing'));
     this.container.add([codexBg, codexLbl]);
 
@@ -108,7 +108,7 @@ export class StartOverlay {
     this.container.setScrollFactor(0, 0, true);
   }
 
-  show(choices: ArtifactDef[], randomElement: Element): void {
+  show(choices: SkillDef[], randomElement: Element): void {
     this.choices = choices;
     this.defaultRandomElement = randomElement;
     this.selectedElement = null;
@@ -141,8 +141,8 @@ export class StartOverlay {
       if (!def) continue;
       card.bg.setStrokeStyle(2.5, meta.hex, 1);
       card.title.setText(`${meta.label} · ${def.name}`).setColor(meta.css);
-      card.trait.setText(`定位：${ROLE_LABELS[def.role]} ｜ ${ELEMENT_TRAIT_DESC[previewEl]}`).setColor('#e2e8f0');
-      card.desc.setText(`${def.desc}\n${def.tier3Desc} ｜ ${def.tier4Desc}`);
+      card.trait.setText(`类别：${SKILL_CATEGORY_LABELS[def.category]} ｜ 冷却 ${(def.cooldownMs / 1000).toFixed(2)}s ｜ ${ELEMENT_TRAIT_DESC[previewEl]}`).setColor('#e2e8f0');
+      card.desc.setText(`${def.desc}\n${def.tier4PerkDesc}`);
     }
   }
 }

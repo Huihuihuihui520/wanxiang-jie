@@ -1,7 +1,7 @@
-// 坊市卡片文案与悬停详表格式化（大字简洁主卡 + 悬停显示完整 3/4 阶质变与五行生克详情）
+// 坊市卡片文案与悬停详表格式化（适配 v3.0 招式 W01–W08 与 5 槽并发阵眼）
 
-import { ARTIFACT_BY_ID, ROLE_LABELS, TIER_NAMES } from '../data/artifacts';
-import { ELEMENT_META, ELEMENT_TRAIT_DESC } from '../data/elements';
+import { ELEMENT_META } from '../data/elements';
+import { SKILL_BY_ID, SKILL_CATEGORY_LABELS, SKILL_TIER_NAMES } from '../data/skillsData';
 import type { SlotArtifact } from '../data/types';
 import { XINFA_BY_ID, XINFA_CATEGORY_LABELS, XINFA_RARITY_META } from '../data/xinfa';
 import { canDirectMerge, canUpgradeHigherTier, type ShopOffer } from '../systems/shop';
@@ -23,8 +23,8 @@ export interface FormattedOfferCard {
 }
 
 export function formatSlotSubtitle(item: SlotArtifact): string {
-  const def = ARTIFACT_BY_ID[item.defId];
-  return `${TIER_NAMES[item.tier]}阶 · ${ROLE_LABELS[def.role]}`;
+  const def = SKILL_BY_ID[item.defId];
+  return `${SKILL_TIER_NAMES[item.tier]}阶 · ${def ? SKILL_CATEGORY_LABELS[def.category] : '招式'}`;
 }
 
 export function formatOfferCard(
@@ -47,12 +47,12 @@ export function formatOfferCard(
       descColor: '#f1f5f9',
       priceText: `${offer.price} 灵珠`,
       priceColor: affordable ? '#fbbf24' : '#f87171',
-      tagText: `${xf.maxStacks > 1 ? `可叠×${xf.maxStacks}` : '唯一'}·不占槽${mutexBadge}`,
+      tagText: `${xf.maxStacks > 1 ? `可叠×${xf.maxStacks}` : '唯一'}·不占阵眼${mutexBadge}`,
       tagColor: '#c4b5fd',
     };
   }
 
-  const def = ARTIFACT_BY_ID[offer.defId];
+  const def = SKILL_BY_ID[offer.defId];
   const el = offer.element ?? 'metal';
   const meta = ELEMENT_META[el];
   const mergeable = canDirectMerge(slots, offer.defId, offer.tier) >= 0;
@@ -62,16 +62,16 @@ export function formatOfferCard(
   const tagText = mergeable
     ? '✦ 可2合1升阶!'
     : higherUpgrade
-      ? `✦ 直升${TIER_NAMES[offer.tier]}阶!`
-      : `${ELEMENT_TRAIT_DESC[el]}`;
+      ? `✦ 直升${SKILL_TIER_NAMES[offer.tier]}阶!`
+      : `${SKILL_CATEGORY_LABELS[def.category]} · 冷却 ${(def.cooldownMs / 1000).toFixed(2)}s`;
 
   return {
     fillHex: 0x1e293b,
     strokeHex: upgradeable ? 0xfbbf24 : meta.hex,
     strokeWidth: upgradeable ? 2.5 : 1.8,
-    titleText: `${meta.label}·${def.name} [${TIER_NAMES[offer.tier]}阶]`,
+    titleText: `${meta.label}·${def.name} [${SKILL_TIER_NAMES[offer.tier]}阶]`,
     titleColor: meta.css,
-    descText: `${ROLE_LABELS[def.role]} ｜ ${def.desc}`,
+    descText: `${def.desc}`,
     descColor: '#f1f5f9',
     priceText: `${offer.price} 灵珠`,
     priceColor: affordable ? '#fbbf24' : '#f87171',
@@ -85,19 +85,19 @@ export function formatOfferHoverDetail(offer: ShopOffer, reverseGen = false): st
     const xf = XINFA_BY_ID[offer.defId];
     return `【${xf.name}】(${XINFA_RARITY_META[xf.rarity].label}·${XINFA_CATEGORY_LABELS[xf.category]})：${xf.desc}`;
   }
-  const def = ARTIFACT_BY_ID[offer.defId];
+  const def = SKILL_BY_ID[offer.defId];
   const el = offer.element ?? 'metal';
-  return `【${ELEMENT_META[el].label}·${def.name}】${formatElementRelationHint(el, reverseGen)} ｜ ${def.tier3Desc}；${def.tier4Desc}`;
+  return `【${ELEMENT_META[el].label}·${def.name}】${formatElementRelationHint(el, reverseGen)} ｜ ${def.tier4PerkDesc}`;
 }
 
 export function formatSlotHoverDetail(item: SlotArtifact, reverseGen = false): string {
-  const def = ARTIFACT_BY_ID[item.defId];
-  return `【${ELEMENT_META[item.element].label}·${def.name}(${TIER_NAMES[item.tier]}阶)】${formatElementRelationHint(item.element, reverseGen)} ｜ ${def.desc} ｜ ${def.tier3Desc}`;
+  const def = SKILL_BY_ID[item.defId];
+  return `【${ELEMENT_META[item.element].label}·${def.name}(${SKILL_TIER_NAMES[item.tier]}阶)】${formatElementRelationHint(item.element, reverseGen)} ｜ ${def.desc}`;
 }
 
 export function formatOwnedXinfaSummary(owned: Readonly<Record<string, number>>): string {
   const total = countOwnedXinfa(owned);
-  if (total === 0) return '已修心法：暂无（购买第4格永久生效，悬停任意功法/槽位可查看详尽词条与五行生克）';
+  if (total === 0) return '已修心法：暂无（购买第4格永久生效，悬停任意招式/阵眼可查看详尽词条与五行生克）';
   const entries: string[] = [];
   for (const [id, count] of Object.entries(owned)) {
     if (count <= 0) continue;
@@ -107,5 +107,5 @@ export function formatOwnedXinfaSummary(owned: Readonly<Record<string, number>>)
   }
   const shown = entries.slice(0, 5).join(' · ');
   const tail = entries.length > 5 ? ` 等${entries.length}种` : '';
-  return `已修心法(${total})：${shown}${tail}  （悬停卡片可查 3/4 阶质变与生克）`;
+  return `已修心法(${total})：${shown}${tail}  （悬停卡片可查 4 阶福利与阵眼生克）`;
 }

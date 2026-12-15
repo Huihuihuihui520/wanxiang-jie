@@ -1,9 +1,9 @@
-// v2.0 战斗数值、5 组相克湮灭解析、护盾破锁、灵盾化炮均摊与单波治疗软上限（纯函数）
+// v3.0 战斗数值计算（招式伤害、护盾破锁、受击与治疗软上限，纯函数）
 
-import { TIER_DAMAGE_MUL } from '../data/artifacts';
-import { COUNTERS, CYCLE_PARAMS } from '../data/elements';
+import { COUNTERS } from '../data/elements';
 import { PASSIVE_MECHANIC_PARAMS } from '../data/passiveParams';
-import type { AnnihilationPair, ArtifactDef, ArtifactTier, Element } from '../data/types';
+import { SKILL_TIER_BASE_MUL, SKILL_TIER_SCALE_MUL } from '../data/skillsData';
+import type { AnnihilationPair, ArtifactTier, Element, SkillDef } from '../data/types';
 import { clampToArena, type ArenaBounds } from './arena';
 import type { Vec2 } from './vec';
 
@@ -22,20 +22,21 @@ export interface WaveHealResult {
   readonly nextWaveHealAccum: number;
 }
 
-/** 计算单次功法出招的单发/基础伤害 */
-export function calcArtifactDamage(
-  def: ArtifactDef,
+/** 计算 v3.0 无属性招式单次命中基础伤害（含品阶、力道/灵力/气血缩放与相生灵压增伤） */
+export function calcSkillHitDamage(
+  skill: SkillDef,
   tier: ArtifactTier,
-  spiritPower: number,
+  strength: number,
+  spirit: number,
+  maxHp: number,
   pressureDamageMul: number,
-  playerDamageMul: number,
+  globalDamageMul = 1,
 ): number {
-  return Math.max(
-    1,
-    Math.round(
-      spiritPower * def.baseDamageRatio * TIER_DAMAGE_MUL[tier] * pressureDamageMul * playerDamageMul,
-    ),
-  );
+  const basePart = skill.baseDamage * SKILL_TIER_BASE_MUL[tier];
+  const scalePart =
+    (strength * skill.strScale + spirit * skill.sprScale + maxHp * skill.hpScale) *
+    SKILL_TIER_SCALE_MUL[tier];
+  return Math.max(1, Math.round((basePart + scalePart) * pressureDamageMul * globalDamageMul));
 }
 
 /** 根据两个相克五行解析所属的 5 组湮灭反应 */
@@ -46,9 +47,7 @@ export function resolveAnnihilationPair(a: Element, b: Element): AnnihilationPai
   if (has('metal', 'wood')) return 'metal_wood';
   if (has('wood', 'earth')) return 'wood_earth';
   if (has('earth', 'water')) return 'earth_water';
-  // 兜底：若按标准克表映射
-  const target = COUNTERS[a];
-  return resolveAnnihilationPair(a, target);
+  return resolveAnnihilationPair(a, COUNTERS[a]);
 }
 
 /** B02: 灵盾化炮单拍消耗护盾并按主投射物数量均摊附加伤害 */
@@ -110,23 +109,6 @@ export function resolveWaveHeal(
     healed,
     overflowCredit,
     nextWaveHealAccum: waveHealAccum + healed,
-  };
-}
-
-/** 湮灭基础范围与伤害 */
-export function calcAnnihilationBase(
-  pressure: number,
-  spiritPower: number,
-  damageMul: number,
-  bloodSacrificeOn: boolean,
-): { radius: number; damage: number } {
-  const rBase = CYCLE_PARAMS.annihilateBaseRadius + pressure * CYCLE_PARAMS.annihilatePerStackRadius;
-  const dRatio = CYCLE_PARAMS.annihilateBaseSpiritRatio + pressure * CYCLE_PARAMS.annihilatePerStackSpiritRatio;
-  const rMul = bloodSacrificeOn ? 1 + PASSIVE_MECHANIC_PARAMS.P25.annihilationRadiusBonus : 1;
-  const dMul = bloodSacrificeOn ? 1 + PASSIVE_MECHANIC_PARAMS.P25.annihilationDmgBonus : 1;
-  return {
-    radius: Math.round(rBase * rMul),
-    damage: Math.round(spiritPower * dRatio * damageMul * dMul),
   };
 }
 

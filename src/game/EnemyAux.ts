@@ -59,7 +59,7 @@ interface SpawnMarkerSlot {
 }
 
 const MAX_SPAWN_MARKERS = 30;
-const SPAWN_MARKER_MS = 450;
+const SPAWN_MARKER_MS = 600;
 
 export class EnemyAux {
   private readonly bullets: EnemyBullet[] = [];

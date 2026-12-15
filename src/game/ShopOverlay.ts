@@ -1,12 +1,12 @@
-// 横屏波间坊市界面（1280×720）：清晰大字排版、悬停详表、可视化五行生克罗盘与全典籍入口（严格保留 E2E 点击坐标）
+// 波间坊市界面（Step 2 接入 v3.0 招式与 5 槽并发边提示，保留点击坐标兼容 E2E）
 
 import Phaser from 'phaser';
 import { DEPTH } from '../config/depth';
-import { ARTIFACT_BY_ID } from '../data/artifacts';
 import { ELEMENT_META } from '../data/elements';
 import { PILL_DEFS } from '../data/shop';
-import type { Element, ElementRelation, PillKind } from '../data/types';
-import { getSlotLinkRelations, isGrandCycle } from '../systems/cycle';
+import { SKILL_BY_ID } from '../data/skillsData';
+import type { Element, PentagonEdgeKind, PillKind } from '../data/types';
+import { analyzePentagonEdges, toFormationConfigs } from '../systems/fiveElementEngine';
 import { artifactSellValue, pillPrice, refreshCost, rerollElementCost, type RunShopContext } from '../systems/shop';
 import { formatOfferCard, formatOfferHoverDetail, formatOwnedXinfaSummary, formatSlotHoverDetail, formatSlotSubtitle } from './ShopCardFormatter';
 import { createLegacyScaledOverlay, LEGACY_HEIGHT, LEGACY_OFFSET_Y, LEGACY_SCALE, LEGACY_WIDTH, uiText } from './UiTheme';
@@ -37,10 +37,11 @@ const SLOT_X = [210, 425, 640, 855, 1070] as const;
 const SLOT_Y = 162;
 const OFFER_X = [215, 498, 781, 1064] as const;
 const OFFER_Y = 350;
-const REL_TEXT: Record<ElementRelation, { label: string; color: string }> = {
+const EDGE_TEXT: Record<PentagonEdgeKind, { label: string; color: string }> = {
   generate: { label: '生+', color: '#34d399' },
   counter: { label: '克!', color: '#fb923c' },
-  neutral: { label: '平', color: '#94a3b8' },
+  same: { label: '同+12%', color: '#38bdf8' },
+  none: { label: '—', color: '#475569' },
 };
 
 export class ShopOverlay {
@@ -112,7 +113,7 @@ export class ShopOverlay {
     this.container.add([refreshBg, this.refreshText]);
 
     const codexBg = this.makeBtn(scene, 200, 632, 238, 48, 0x1e3a8a, 0x2563eb, () => this.cb.onOpenCodex?.('gongfa'));
-    const codexText = uiText(scene, 200, 632, '📖 功法/心法/五行图鉴', { fontSize: '15px', color: '#ffffff', fontStyle: 'bold' }).setOrigin(0.5);
+    const codexText = uiText(scene, 200, 632, '📖 招式/心法/五行图鉴', { fontSize: '15px', color: '#ffffff', fontStyle: 'bold' }).setOrigin(0.5);
     this.container.add([codexBg, codexText]);
 
     const nextBtnBg = this.makeBtn(scene, LEGACY_WIDTH / 2, 632, 300, 52, 0x059669, 0x10b981, () => this.cb.onNextWave());
@@ -148,26 +149,27 @@ export class ShopOverlay {
 
     this.titleText.setText(`坊市整备 · 第 ${completedWave} 波结束`);
     this.orbsText.setText(`灵珠 ${ctx.orbs}`);
-    const grand = isGrandCycle(ctx.slots, this.reverseGen);
     this.statusText
-      .setText(grand ? '★ 大周天闭环已成：满 5 层灵压常驻且每圈加速！' : '金→水→木→火→土→金(相生+灵压) ｜ 金克木·木克土·土克水·水克火·火克金(引爆湮灭)')
-      .setColor(grand ? '#f5d061' : '#cbd5e1');
+      .setText('5槽并发正五边形：相生喂招(减15%CD+灵压) ｜ 相克装填湮灭爆 ｜ 同源+12%攻速')
+      .setColor('#cbd5e1');
 
-    const links = getSlotLinkRelations(ctx.slots, this.reverseGen);
+    const formation = toFormationConfigs(ctx.slots, ['metal', 'water', 'wood', 'fire', 'earth']);
+    const edges = analyzePentagonEdges(formation);
     for (let i = 0; i < 5; i++) {
       const card = this.slotCards[i]; const item = ctx.slots[i]; const selected = this.selectedSlot === i;
-      if (!item) {
+      if (!item || !SKILL_BY_ID[item.defId]) {
         card.bg.setFillStyle(0x161e2e, 1).setStrokeStyle(selected ? 3 : 1.5, selected ? 0xfef08a : 0x334155, 1);
-        card.title.setText(`${i + 1}. 空槽`).setColor('#64748b');
+        card.title.setText(`${i + 1}. 空阵眼`).setColor('#64748b');
         card.sub.setText('等待装入').setColor('#475569');
       } else {
-        const def = ARTIFACT_BY_ID[item.defId]; const meta = ELEMENT_META[item.element];
+        const def = SKILL_BY_ID[item.defId]; const meta = ELEMENT_META[item.element];
         card.bg.setFillStyle(0x1e293b, 1).setStrokeStyle(selected ? 3.5 : 2, selected ? 0xfef08a : meta.hex, 1);
         card.title.setText(`${meta.label}·${def.name}`).setColor(meta.css);
         card.sub.setText(formatSlotSubtitle(item)).setColor('#f1f5f9');
       }
-      const rel = links[i]; const prefix = i === 4 ? '5→1 ' : '';
-      this.linkTexts[i].setText(rel ? `${prefix}${REL_TEXT[rel].label}` : prefix ? '5→1 —' : '—').setColor(rel ? REL_TEXT[rel].color : '#475569');
+      const edge = edges[i]; const prefix = i === 4 ? '5↔1 ' : '';
+      const info = edge.active ? EDGE_TEXT[edge.kind] : EDGE_TEXT.none;
+      this.linkTexts[i].setText(`${prefix}${info.label}`).setColor(info.color);
     }
 
     if (pulseSlotIdx !== undefined && pulseSlotIdx >= 0 && pulseSlotIdx < 5) {
@@ -181,12 +183,12 @@ export class ShopOverlay {
       this.rerollBg.setData('baseFill', 0x312e81).setFillStyle(0x312e81, 1);
       this.rerollText.setText(`重洗${this.selectedSlot + 1}号五行 (${rElCost} 灵珠)`).setColor(ctx.orbs >= rElCost ? '#fde68a' : '#f87171');
       this.sellBg.setData('baseFill', 0x7f1d1d).setFillStyle(0x7f1d1d, 1);
-      this.sellText.setText(`散去 ${this.selectedSlot + 1} 号槽 (+${artifactSellValue(selItem.defId, selItem.tier)} 灵珠)`).setColor('#fecaca');
+      this.sellText.setText(`散去 ${this.selectedSlot + 1} 号阵眼 (+${artifactSellValue(selItem.defId, selItem.tier)} 灵珠)`).setColor('#fecaca');
     } else {
       this.rerollBg.setData('baseFill', 0x1e293b).setFillStyle(0x1e293b, 1);
-      this.rerollText.setText(`点选功法可重洗五行 (${rElCost}珠)`).setColor('#94a3b8');
+      this.rerollText.setText(`点选阵眼可重洗五行 (${rElCost}珠)`).setColor('#94a3b8');
       this.sellBg.setData('baseFill', 0x1e293b).setFillStyle(0x1e293b, 1);
-      this.sellText.setText('拖拽或点选两槽调序，可拖拽功法覆盖').setColor('#94a3b8');
+      this.sellText.setText('拖拽或点选两槽调序，可拖拽招式覆盖').setColor('#94a3b8');
     }
 
     for (let i = 0; i < 4; i++) {
@@ -253,7 +255,7 @@ export class ShopOverlay {
       bg.on('pointerdown', () => this.onSlotClick(i));
       bg.on('dragstart', () => {
         const item = this.latestCtx?.slots[i];
-        if (item) this.dragGhost.setText(ARTIFACT_BY_ID[item.defId].name).setPosition(x, SLOT_Y).setVisible(true);
+        if (item) this.dragGhost.setText(SKILL_BY_ID[item.defId]?.name ?? '').setPosition(x, SLOT_Y).setVisible(true);
       });
       bg.on('drag', (p: Phaser.Input.Pointer) => {
         if (this.dragGhost.visible) this.dragGhost.setPosition(p.x / LEGACY_SCALE, (p.y - LEGACY_OFFSET_Y) / LEGACY_SCALE);
@@ -266,7 +268,7 @@ export class ShopOverlay {
 
       const linkX = i < 4 ? (SLOT_X[i] + SLOT_X[i + 1]) / 2 : 240;
       const linkY = i < 4 ? SLOT_Y : 228;
-      const linkText = uiText(scene, linkX, linkY, '', { fontSize: '16px', fontStyle: 'bold' }).setOrigin(0.5);
+      const linkText = uiText(scene, linkX, linkY, '', { fontSize: '14px', fontStyle: 'bold' }).setOrigin(0.5);
       this.container.add(linkText);
       this.linkTexts.push(linkText);
     }
@@ -295,7 +297,7 @@ export class ShopOverlay {
           const off = this.latestCtx?.shop.offers[i];
           if (!off || off.sold || off.kind !== 'gongfa') return;
           dragged = true;
-          this.dragGhost.setText(ARTIFACT_BY_ID[off.defId]?.name ?? '').setPosition(x, y).setVisible(true);
+          this.dragGhost.setText(SKILL_BY_ID[off.defId]?.name ?? '').setPosition(x, y).setVisible(true);
         });
         bg.on('drag', (p: Phaser.Input.Pointer) => {
           if (this.dragGhost.visible) this.dragGhost.setPosition(p.x / LEGACY_SCALE, (p.y - LEGACY_OFFSET_Y) / LEGACY_SCALE);

@@ -1,33 +1,24 @@
-// v2.0 进攻轴功法、五行词条与批次快照共享运行时类型
+// v3.0 招式出手令牌、命中反馈与回调接口（严守 isDerived 防死循环）
 
-import type { ArtifactTier, Element, GongfaRole } from '../data/types';
+import type { ArtifactTier, Element, SkillId } from '../data/types';
 import type { EnemyInstance, EnemyKillCallback } from './EnemyManager';
-
-export interface CastClearBudget {
-  left: number;
-}
 
 export interface CastToken {
   readonly slotIndex: number;
-  readonly defId: string;
+  readonly skillId: SkillId;
   readonly tier: ArtifactTier;
   readonly element: Element;
-  readonly dualTraitElement: Element | null;
-  readonly role: GongfaRole;
   readonly pressure: number;
-  readonly speedMul: number;
   readonly areaMul: number;
   readonly batchId: number | null;
-  readonly spiritPower: number;
-  readonly playerDamageMul: number;
+  readonly spirit: number;
+  readonly strength: number;
+  readonly maxHp: number;
   readonly critRate: number;
   readonly critMult: number;
   readonly colorHex: number;
   readonly colorCss: string;
   readonly isDerived: boolean;
-  readonly shieldCannonBonusDmg: number;
-  readonly shieldCannonExtraPierce: number;
-  readonly clearBudget: CastClearBudget;
 }
 
 export interface HitTelemetry {
@@ -41,21 +32,11 @@ export interface HitTelemetry {
   readonly colorCss: string;
 }
 
-export interface ShieldGrant {
-  readonly amount: number;
-  readonly fromMystic?: boolean;
-}
-
 export interface AttackCallbacks {
   readonly onHit: (hit: HitTelemetry) => void;
   readonly onKill: EnemyKillCallback;
-  readonly onAnnihilateBatch: (batchId: number, x: number, y: number) => void;
-  readonly onReleaseBatchEntity: (batchId: number) => void;
-  readonly onHeal: (amount: number, creditOverflow?: boolean) => void;
-  readonly onAddShield: (grant: ShieldGrant) => void;
-  readonly onBulletCleared: (x: number, y: number, count: number) => void;
-  readonly onWhiff: () => void;
-  readonly onApplySpeedBuff: (ratio: number, durationMs: number) => void;
+  readonly onTryAnnihilate: (batchId: number, hitX: number, hitY: number) => void;
+  readonly onReleaseBatch: (batchId: number) => void;
 }
 
 export type HitEnemyFn = (
@@ -68,25 +49,20 @@ export type HitEnemyFn = (
   isProjectileHit?: boolean,
 ) => boolean;
 
-export const DUMMY_CAST_TOKEN: CastToken = {
+export const DERIVED_TOKEN_BASE: CastToken = {
   slotIndex: 0,
-  defId: 'S01',
+  skillId: 'W04',
   tier: 1,
   element: 'metal',
-  dualTraitElement: null,
-  role: 'aoe',
   pressure: 0,
-  speedMul: 1,
   areaMul: 1,
   batchId: null,
-  spiritPower: 20,
-  playerDamageMul: 1,
+  spirit: 10,
+  strength: 10,
+  maxHp: 100,
   critRate: 0.05,
-  critMult: 1.65,
+  critMult: 1.5,
   colorHex: 0xf6c84c,
   colorCss: '#f6c84c',
   isDerived: true,
-  shieldCannonBonusDmg: 0,
-  shieldCannonExtraPierce: 0,
-  clearBudget: { left: 0 },
 };

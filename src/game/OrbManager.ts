@@ -105,6 +105,20 @@ export class OrbManager {
     return gained;
   }
 
+  get activeCount(): number {
+    let n = 0;
+    for (const orb of this.pool) if (orb.active) n++;
+    return n;
+  }
+
+  magnetizeAll(speed = 1100): void {
+    for (const orb of this.pool) {
+      if (!orb.active) continue;
+      orb.magnetized = true;
+      orb.pullSpeed = Math.max(orb.pullSpeed, speed);
+    }
+  }
+
   collectAllOnWaveEnd(): number {
     let total = 0;
     for (const orb of this.pool) {

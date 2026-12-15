@@ -1,72 +1,111 @@
-// 固定刷怪总数波次调度器：刷满本波总数且清场全部敌怪才过波（纯函数）
+// v3.0 20 波限时生存调度器：1–19 波倒计时清屏；20 波击杀 Boss（纯函数）
 
-import type { EnemyKind, WaveDef } from '../data/types';
+import type { EnemyKind, WaveDef, WaveEnemyWeight } from '../data/types';
+import type { Rng } from './rng';
 
 export interface WaveState {
   readonly waveNumber: number;
-  readonly totalEnemies: number;
-  spawnedTotal: number;
+  readonly durationMs: number;
   elapsedMs: number;
-  groupTimers: number[];
-  groupSpawned: number[];
+  spawnTimerMs: number;
+  eliteTimerMs: number;
+  bossSpawned: boolean;
+  bossKilled: boolean;
+  spawnedTotal: number;
 }
 
 export function createWaveState(waveDef: WaveDef): WaveState {
-  const totalEnemies = waveDef.groups.reduce((sum, g) => sum + g.total, 0);
   return {
     waveNumber: waveDef.wave,
-    totalEnemies,
-    spawnedTotal: 0,
+    durationMs: waveDef.durationSec * 1000,
     elapsedMs: 0,
-    groupTimers: waveDef.groups.map((g) => g.intervalMs * 0.7),
-    groupSpawned: waveDef.groups.map(() => 0),
+    spawnTimerMs: waveDef.isBossWave ? 0 : Math.max(0, waveDef.spawnIntervalMs - 400),
+    eliteTimerMs: 0,
+    bossSpawned: false,
+    bossKilled: false,
+    spawnedTotal: 0,
   };
 }
 
-/** 是否已将本波固定配额的敌怪全部刷出 */
-export function isAllSpawned(state: WaveState): boolean {
-  return state.spawnedTotal >= state.totalEnemies;
+export function remainingWaveMs(state: WaveState): number {
+  return Math.max(0, state.durationMs - state.elapsedMs);
 }
 
-/** 固定配额全部刷出且场上存活敌怪数为 0 时结束本波 */
-export function isWaveFinished(state: WaveState, activeEnemyCount = 0): boolean {
-  return state.spawnedTotal >= state.totalEnemies && activeEnemyCount <= 0;
+export function isWaveTimedOut(state: WaveState): boolean {
+  return state.elapsedMs >= state.durationMs;
 }
 
-/** 当前波次剩余待击杀数量（未刷出 + 场上存活） */
-export function remainingWaveEnemies(state: WaveState, activeEnemyCount: number): number {
-  return Math.max(0, state.totalEnemies - state.spawnedTotal) + Math.max(0, activeEnemyCount);
+export function markBossKilled(state: WaveState): void {
+  state.bossKilled = true;
 }
 
-/** 推进当前波次并输出本帧应生成的敌人类型列表 */
+export function isWaveFinished(
+  state: WaveState,
+  waveDef: WaveDef,
+): { finished: boolean; victory: boolean } {
+  if (waveDef.isBossWave) {
+    if (state.bossKilled) return { finished: true, victory: true };
+    if (isWaveTimedOut(state)) return { finished: true, victory: false };
+    return { finished: false, victory: false };
+  }
+  if (isWaveTimedOut(state)) return { finished: true, victory: true };
+  return { finished: false, victory: false };
+}
+
+function pickWeightedKind(pool: readonly WaveEnemyWeight[], rng: Rng): EnemyKind {
+  let total = 0;
+  for (const item of pool) total += item.weight;
+  if (total <= 0) return 'grunt';
+  let roll = rng() * total;
+  for (const item of pool) {
+    roll -= item.weight;
+    if (roll <= 0) return item.kind;
+  }
+  return pool[pool.length - 1].kind;
+}
+
+/** 推进限时波次并输出本帧应生成的敌人列表 */
 export function stepWaveSpawns(
   state: WaveState,
   waveDef: WaveDef,
   dtMs: number,
   currentEnemyCount: number,
   maxEnemies: number,
+  rng: Rng,
 ): EnemyKind[] {
   const spawns: EnemyKind[] = [];
-  if (dtMs <= 0 || isAllSpawned(state)) return spawns;
+  if (dtMs <= 0 || isWaveTimedOut(state)) return spawns;
+  if (waveDef.isBossWave && state.bossKilled) return spawns;
 
-  state.elapsedMs += dtMs;
-  let room = Math.max(0, maxEnemies - currentEnemyCount);
+  state.elapsedMs = Math.min(state.durationMs, state.elapsedMs + dtMs);
+  const cap = Math.min(waveDef.maxConcurrent, maxEnemies);
+  let room = Math.max(0, cap - currentEnemyCount);
 
-  for (let i = 0; i < waveDef.groups.length; i++) {
-    const group = waveDef.groups[i];
-    if (group.startDelayMs && state.elapsedMs < group.startDelayMs) continue;
-    if (state.groupSpawned[i] >= group.total) continue;
+  if (waveDef.isBossWave && !state.bossSpawned && room > 0) {
+    state.bossSpawned = true;
+    state.spawnedTotal += 1;
+    spawns.push('boss_placeholder');
+    room -= 1;
+  }
 
-    state.groupTimers[i] += dtMs;
-    if (state.groupTimers[i] < group.intervalMs) continue;
-    state.groupTimers[i] -= group.intervalMs;
-
-    for (let c = 0; c < group.count; c++) {
-      if (room <= 0 || state.groupSpawned[i] >= group.total) break;
-      spawns.push(group.kind);
-      state.groupSpawned[i] += 1;
+  state.spawnTimerMs += dtMs;
+  if (state.spawnTimerMs >= waveDef.spawnIntervalMs) {
+    state.spawnTimerMs -= waveDef.spawnIntervalMs;
+    const span = Math.max(0, waveDef.batchMax - waveDef.batchMin);
+    const batchCount = waveDef.batchMin + (span > 0 ? Math.floor(rng() * (span + 1)) : 0);
+    for (let i = 0; i < batchCount && room > 0; i++) {
+      spawns.push(pickWeightedKind(waveDef.enemyPool, rng));
       state.spawnedTotal += 1;
       room -= 1;
+    }
+  }
+
+  if (waveDef.eliteKind && waveDef.eliteIntervalMs) {
+    state.eliteTimerMs += dtMs;
+    if (state.eliteTimerMs >= waveDef.eliteIntervalMs && room > 0) {
+      state.eliteTimerMs -= waveDef.eliteIntervalMs;
+      spawns.push(waveDef.eliteKind);
+      state.spawnedTotal += 1;
     }
   }
 

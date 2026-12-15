@@ -1,28 +1,29 @@
-// 竖屏顶部极简战斗 HUD（540×98）：波次、余敌、静音、气血/护盾、灵珠/灵压与 5 槽状态条
+// 竖屏顶部极简战斗 HUD（540×98）：波次、限时倒计时、静音、气血/护盾、灵珠/灵压与 5 阵眼并发状态条
 
 import Phaser from 'phaser';
 import { DEPTH } from '../config/depth';
 import { GAME_WIDTH } from '../config/display';
-import { ARTIFACT_BY_ID, TIER_NAMES } from '../data/artifacts';
-import { CYCLE_PARAMS, ELEMENT_META } from '../data/elements';
+import { ELEMENT_META } from '../data/elements';
+import { SKILL_BY_ID, SKILL_TIER_NAMES } from '../data/skillsData';
 import type { SlotArtifact } from '../data/types';
+import type { PentagonEdgeInfo, SlotRuntimeState } from '../systems/fiveElementEngine';
 import { uiText } from './UiTheme';
 
 export interface HudSnapshot {
   readonly wave: number;
   readonly totalWaves: number;
   readonly realmName: string;
-  readonly remainingEnemies: number;
-  readonly totalEnemies: number;
+  readonly remainingWaveMs: number;
+  readonly isBossWave: boolean;
   readonly hp: number;
   readonly maxHp: number;
   readonly shield: number;
   readonly orbs: number;
   readonly xinfaCount: number;
-  readonly pressure: number;
-  readonly grandCycle: boolean;
-  readonly cursor: number;
+  readonly maxPressure: number;
   readonly slots: readonly (SlotArtifact | null)[];
+  readonly slotRuntimes: readonly SlotRuntimeState[];
+  readonly edges: readonly PentagonEdgeInfo[];
 }
 
 interface MiniSlotView {
@@ -111,7 +112,7 @@ export class Hud {
         .setStrokeStyle(1.5, 0x334155, 1)
         .setScrollFactor(0)
         .setDepth(DEPTH.hud);
-      const label = uiText(scene, x, 80, `${i + 1}.空`, { fontSize: '11.5px', color: '#94a3b8', fontStyle: 'bold', align: 'center' })
+      const label = uiText(scene, x, 80, `${i + 1}.空`, { fontSize: '11px', color: '#94a3b8', fontStyle: 'bold', align: 'center' })
         .setOrigin(0.5)
         .setScrollFactor(0)
         .setDepth(DEPTH.hud);
@@ -125,7 +126,10 @@ export class Hud {
 
   update(snap: HudSnapshot): void {
     this.waveText.setText(`第 ${snap.wave}/${snap.totalWaves} 波 · ${snap.realmName}`);
-    this.timerText.setText(`余敌 ${snap.remainingEnemies}/${snap.totalEnemies}`);
+    const sec = Math.max(0, Math.ceil(snap.remainingWaveMs / 1000));
+    this.timerText
+      .setText(snap.isBossWave ? `劫限 ${sec}s · 斩首` : `剩余 ${sec}s`)
+      .setColor(sec <= 5 ? '#f87171' : snap.isBossWave ? '#fbbf24' : '#38bdf8');
     this.orbsText.setText(`灵珠 ${snap.orbs} · 心法 ${snap.xinfaCount}`);
 
     const ratio = snap.maxHp > 0 ? Math.max(0, Math.min(1, snap.hp / snap.maxHp)) : 0;
@@ -136,24 +140,34 @@ export class Hud {
     const shieldLabel = snap.shield > 0 ? ` (+${Math.ceil(snap.shield)}盾)` : '';
     this.hpText.setText(`气血 ${Math.max(0, Math.ceil(snap.hp))}/${Math.ceil(snap.maxHp)}${shieldLabel}`);
 
-    const badge = snap.grandCycle ? ' · 大周天!' : '';
-    this.pressureText.setText(`灵压 ${snap.pressure}/${CYCLE_PARAMS.maxPressure}${badge}`);
-    this.pressureText.setColor(snap.grandCycle ? '#f5d061' : snap.pressure > 0 ? '#38bdf8' : '#94a3b8');
+    let genCount = 0;
+    let cntCount = 0;
+    let sameCount = 0;
+    for (const e of snap.edges) {
+      if (!e.active) continue;
+      if (e.kind === 'generate') genCount += 1;
+      else if (e.kind === 'counter') cntCount += 1;
+      else if (e.kind === 'same') sameCount += 1;
+    }
+    this.pressureText.setText(`阵边 生${genCount} · 克${cntCount} · 同${sameCount}`);
+    this.pressureText.setColor(cntCount > 0 || genCount > 0 ? '#38bdf8' : '#94a3b8');
 
     for (let i = 0; i < 5; i++) {
       const view = this.slotViews[i];
       const item = snap.slots[i];
-      const active = snap.cursor === i;
-      if (!item) {
-        view.bg.setFillStyle(0x121826, 1).setStrokeStyle(active ? 2 : 1.5, active ? 0xf8fafc : 0x334155, 1);
+      const rt = snap.slotRuntimes[i];
+      if (!item || !SKILL_BY_ID[item.defId]) {
+        view.bg.setFillStyle(0x121826, 1).setStrokeStyle(1.5, 0x334155, 1);
         view.label.setText(`${i + 1}.空`).setColor('#64748b');
         continue;
       }
-      const def = ARTIFACT_BY_ID[item.defId];
+      const def = SKILL_BY_ID[item.defId];
       const meta = ELEMENT_META[item.element];
-      view.bg.setFillStyle(0x1b2436, 1).setStrokeStyle(active ? 2.5 : 1.5, active ? 0xffffff : meta.hex, 1);
+      const pTag = rt && rt.pressure > 0 ? `+${rt.pressure}` : '';
+      const loadTag = rt?.annihilationLoaded ? '⚡' : '';
+      view.bg.setFillStyle(0x1b2436, 1).setStrokeStyle(rt?.annihilationLoaded ? 2.5 : 1.5, rt?.annihilationLoaded ? 0xff7a26 : meta.hex, 1);
       const shortName = def.name.slice(0, 2);
-      view.label.setText(`${meta.label}·${shortName}[${TIER_NAMES[item.tier]}]`).setColor(meta.css);
+      view.label.setText(`${meta.label}·${shortName}[${SKILL_TIER_NAMES[item.tier]}]${pTag}${loadTag}`).setColor(meta.css);
     }
   }
 }

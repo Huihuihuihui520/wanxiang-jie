@@ -32,10 +32,14 @@ test('竖屏大场镜头跟随与下半屏 40% 浮动摇杆、键盘、静音开
   const pre = await readState(page);
   expect(pre.phase).toBe('starter');
   expect(pre.starterChoices).toHaveLength(3);
+  for (const id of pre.starterChoices) expect(id).toMatch(/^W0[1-8]$/);
 
   await pickFirstStarter(page, true);
   const start = await readState(page);
   expect(start.wave).toBe(1);
+  expect(start.remainingWaveMs).toBeLessThanOrEqual(25_000);
+  expect(start.slotElements).toEqual(['metal', 'water', 'wood', 'fire', 'earth']);
+  expect(start.edges).toHaveLength(5);
   expect(start.x).toBe(ARENA.centerX);
   expect(start.y).toBe(ARENA.centerY);
   expect(start.slots[0]?.defId).toBe(pre.starterChoices[0]);
@@ -87,6 +91,8 @@ test('竖屏大场镜头跟随与下半屏 40% 浮动摇杆、键盘、静音开
   await page.mouse.up();
 
   await page.screenshot({ path: 'test-results/smoke.png' });
+  const afterMove = await readState(page);
+  expect(afterMove.remainingWaveMs).toBeLessThan(start.remainingWaveMs);
   expect(errors).toEqual([]);
 });
 
