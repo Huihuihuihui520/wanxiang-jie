@@ -1,5 +1,5 @@
 // Adapted from pixelfx arcane/arcane-orb.js (MIT) for crisp top-down spinning jade spirit orb.
-import { fit, cycle, sparkle, TAU, WHITE } from "../../core/index.js";
+import { fit, sparkle, TAU, WHITE } from "../../core/index.js";
 import { glowCircle } from "./_lib.js";
 
 export const meta = {

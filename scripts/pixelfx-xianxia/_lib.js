@@ -1,5 +1,5 @@
 // Shared top-down helpers for 《万象界》 Xianxia pixelfx effects (MIT License)
-import { clamp, TAU, WHITE } from "../../core/index.js";
+import { TAU, WHITE } from "../../core/index.js";
 
 export const TRIGRAMS = [
   [1, 1, 1], // 乾

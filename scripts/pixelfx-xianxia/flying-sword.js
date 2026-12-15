@@ -1,4 +1,4 @@
-import { fit, cycle, sparkle, ease, TAU, WHITE } from "../../core/index.js";
+import { fit, cycle, sparkle, TAU, WHITE } from "../../core/index.js";
 
 export const meta = {
   name: "Xianxia Flying Sword",

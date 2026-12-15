@@ -1,4 +1,4 @@
-import { fit, cycle, clamp, sparkle, TAU, WHITE } from "../../core/index.js";
+import { fit, cycle, sparkle, TAU, WHITE } from "../../core/index.js";
 
 export const meta = {
   name: "Qi Crescent Blade",

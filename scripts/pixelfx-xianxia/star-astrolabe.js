@@ -1,4 +1,4 @@
-import { fit, cycle, sparkle, TAU, WHITE } from "../../core/index.js";
+import { fit, sparkle, TAU, WHITE } from "../../core/index.js";
 import { drawOctagon, glowCircle } from "./_lib.js";
 
 export const meta = {

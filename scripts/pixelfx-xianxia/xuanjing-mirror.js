@@ -1,4 +1,4 @@
-import { fit, cycle, sparkle, TAU, WHITE } from "../../core/index.js";
+import { fit, cycle, sparkle, WHITE } from "../../core/index.js";
 
 export const meta = {
   name: "Xuanjing Mirror",
