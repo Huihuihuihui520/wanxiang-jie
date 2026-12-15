@@ -176,7 +176,7 @@ export class CodexModal {
       const head = uiText(this.scene, x - 250, y - 40, `[${xf.id}] ${xf.name} · ${rMeta.label} · ${XINFA_CATEGORY_LABELS[xf.category]} (${xf.maxStacks > 1 ? `可叠×${xf.maxStacks}` : '唯一'}${mutex})`, {
         fontSize: '16px', color: rMeta.css, fontStyle: 'bold',
       });
-      const body = uiText(scene, x - 250, y - 8, xf.desc, {
+      const body = uiText(this.scene, x - 250, y - 8, xf.desc, {
         fontSize: '14.5px', color: '#f1f5f9', lineSpacing: 5, wordWrap: { width: 500 },
       });
       this.cardsGroup.add([box, head, body]);
