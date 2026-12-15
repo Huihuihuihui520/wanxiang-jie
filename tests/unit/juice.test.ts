@@ -71,8 +71,8 @@ describe('手感弹簧、创伤震屏与阻尼击退', () => {
       totalSpawns += stepWaveSpawns(simState, wave1, 100, 0, 200).length;
     }
     expect(totalSpawns).toBe(simState.totalEnemies);
-    const maxWave1Orbs = totalSpawns * ENEMY_DEFS.grunt.orbDrop + SHOP_PARAMS.startingOrbs;
-    const realisticOrbs = Math.floor(totalSpawns * 0.6) * ENEMY_DEFS.grunt.orbDrop + SHOP_PARAMS.startingOrbs;
+    const maxWave1Orbs = Math.round(totalSpawns * ENEMY_DEFS.grunt.orbDrop * wave1.orbMultiplier) + SHOP_PARAMS.startingOrbs;
+    const realisticOrbs = Math.floor(totalSpawns * 0.6 * ENEMY_DEFS.grunt.orbDrop * wave1.orbMultiplier) + SHOP_PARAMS.startingOrbs;
 
     expect(maxWave1Orbs).toBeLessThan(SKILL_TIER_PRICE[1] * 3);
     expect(realisticOrbs).toBeGreaterThanOrEqual(SKILL_TIER_PRICE[1]);

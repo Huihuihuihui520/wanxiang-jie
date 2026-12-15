@@ -201,6 +201,7 @@ export interface ShopCallbackDeps {
   readonly onApply: (ctx: RunShopContext, toast?: string, pulseSlotIdx?: number) => void;
   readonly onRefreshOnly: (ctx: RunShopContext, toast?: string, pulseSlotIdx?: number) => void;
   readonly onNextWave: () => void;
+  readonly onOpenCodex?: (tab: 'gongfa' | 'xinfa' | 'wuxing') => void;
 }
 
 export function createShopCallbacks(deps: ShopCallbackDeps): ShopCallbacks {
@@ -260,5 +261,6 @@ export function createShopCallbacks(deps: ShopCallbackDeps): ShopCallbacks {
       deps.onApply(ctx, ok ? `已服用 ${kind === 'physique' ? '固本丹' : kind === 'agility' ? '轻身丹' : '聚灵丹'}` : '灵珠不足');
     },
     onNextWave: deps.onNextWave,
+    onOpenCodex: deps.onOpenCodex,
   };
 }

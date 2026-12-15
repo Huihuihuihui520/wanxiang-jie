@@ -5,6 +5,7 @@ import { ARENA } from '../config/arena';
 import { DEPTH } from '../config/depth';
 import { XINFA_CATEGORY_LABELS } from '../data/xinfa';
 import type { XinfaDef } from '../data/types';
+import { uiText } from './UiTheme';
 
 export interface BreakthroughCallbacks {
   readonly onPick: (def: XinfaDef) => void;
@@ -29,11 +30,11 @@ export class BreakthroughOverlay {
     this.container = scene.add.container(0, 0).setDepth(DEPTH.overlay + 5).setVisible(false);
 
     const backdrop = scene.add.rectangle(ARENA.width / 2, ARENA.height / 2, ARENA.width, ARENA.height, 0x050814, 0.88).setInteractive();
-    const title = scene.add.text(ARENA.width / 2, 104, '破境赐法 · 仙品心法三选一', {
+    const title = uiText(scene, ARENA.width / 2, 104, '破境赐法 · 仙品心法三选一', {
       fontSize: '32px', color: '#fde68a', fontStyle: 'bold',
     }).setOrigin(0.5);
-    this.subtitle = scene.add.text(ARENA.width / 2, 150, '境界突破！择一道心法铭刻周天，随后前往坊市整备', {
-      fontSize: '16px', color: '#cbd5e1',
+    this.subtitle = uiText(scene, ARENA.width / 2, 150, '境界突破！择一道心法铭刻周天，随后前往坊市整备', {
+      fontSize: '17px', color: '#e2e8f0',
     }).setOrigin(0.5);
 
     this.container.add([backdrop, title, this.subtitle]);
@@ -42,16 +43,16 @@ export class BreakthroughOverlay {
       const x = CARD_X[i];
       const y = 370;
       const bg = scene.add.rectangle(x, y, 310, 320, 0x1e1b4b, 0.96).setStrokeStyle(2.5, 0xfbbf24, 0.9);
-      const nameText = scene.add.text(x, y - 122, '', { fontSize: '24px', color: '#fef08a', fontStyle: 'bold' }).setOrigin(0.5);
-      const tagText = scene.add.text(x, y - 84, '', { fontSize: '13px', color: '#a5b4fc' }).setOrigin(0.5);
-      const descText = scene.add.text(x, y - 8, '', {
-        fontSize: '16px', color: '#f8fafc', align: 'center', wordWrap: { width: 270, useAdvancedWrap: true }, lineSpacing: 6,
+      const nameText = uiText(scene, x, y - 122, '', { fontSize: '24px', color: '#fef08a', fontStyle: 'bold' }).setOrigin(0.5);
+      const tagText = uiText(scene, x, y - 84, '', { fontSize: '14px', color: '#a5b4fc', fontStyle: 'bold' }).setOrigin(0.5);
+      const descText = uiText(scene, x, y - 8, '', {
+        fontSize: '17px', color: '#f8fafc', align: 'center', wordWrap: { width: 274, useAdvancedWrap: true }, lineSpacing: 7,
       }).setOrigin(0.5);
 
       const pickBtn = scene.add.rectangle(x, y + 114, 210, 46, 0xd97706, 1)
         .setStrokeStyle(2, 0xfde68a, 1)
         .setInteractive({ useHandCursor: true });
-      const pickText = scene.add.text(x, y + 114, '择此仙法', { fontSize: '18px', color: '#ffffff', fontStyle: 'bold' }).setOrigin(0.5);
+      const pickText = uiText(scene, x, y + 114, '择此仙法', { fontSize: '18px', color: '#ffffff', fontStyle: 'bold' }).setOrigin(0.5);
 
       const card = { bg, nameText, tagText, descText, pickBtn, pickText, def: null as XinfaDef | null };
       pickBtn.on('pointerdown', () => {

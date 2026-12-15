@@ -5,6 +5,7 @@ import { DEPTH } from '../config/depth';
 import { GAME_HEIGHT, GAME_WIDTH } from '../config/display';
 import type { RunStatsSummary } from '../data/types';
 import { MVP_WAVES } from '../data/waves';
+import { uiText } from './UiTheme';
 
 export class ResultOverlay {
   private readonly container: Phaser.GameObjects.Container;
@@ -27,34 +28,28 @@ export class ResultOverlay {
       .rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, 620, 470, 0x111827, 1)
       .setStrokeStyle(2.5, 0x38bdf8, 1);
 
-    this.titleText = scene.add
-      .text(GAME_WIDTH / 2, 190, '', {
-        fontSize: '36px',
-        color: '#f8fafc',
-        fontStyle: 'bold',
-      })
-      .setOrigin(0.5);
+    this.titleText = uiText(scene, GAME_WIDTH / 2, 190, '', {
+      fontSize: '36px',
+      color: '#f8fafc',
+      fontStyle: 'bold',
+    }).setOrigin(0.5);
 
-    this.bodyText = scene.add
-      .text(GAME_WIDTH / 2, 345, '', {
-        fontSize: '22px',
-        color: '#cbd5e1',
-        lineSpacing: 14,
-        align: 'center',
-      })
-      .setOrigin(0.5);
+    this.bodyText = uiText(scene, GAME_WIDTH / 2, 345, '', {
+      fontSize: '22px',
+      color: '#cbd5e1',
+      lineSpacing: 14,
+      align: 'center',
+    }).setOrigin(0.5);
 
     const btnBg = scene.add
       .rectangle(GAME_WIDTH / 2, 520, 260, 64, 0x0284c7, 1)
       .setStrokeStyle(2, 0x7dd3fc, 1)
       .setInteractive({ useHandCursor: true });
-    const btnLabel = scene.add
-      .text(GAME_WIDTH / 2, 520, '再来一局', {
-        fontSize: '26px',
-        color: '#ffffff',
-        fontStyle: 'bold',
-      })
-      .setOrigin(0.5);
+    const btnLabel = uiText(scene, GAME_WIDTH / 2, 520, '再来一局', {
+      fontSize: '26px',
+      color: '#ffffff',
+      fontStyle: 'bold',
+    }).setOrigin(0.5);
 
     btnBg.on('pointerover', () => btnBg.setFillStyle(0x0ea5e9, 1));
     btnBg.on('pointerout', () => btnBg.setFillStyle(0x0284c7, 1));

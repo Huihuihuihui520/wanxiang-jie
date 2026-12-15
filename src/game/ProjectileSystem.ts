@@ -95,8 +95,12 @@ export class ProjectileSystem {
     slot.hitIds.clear();
 
     const vfxId = this.pickProjVfxId(cfg);
-    slot.spinVisual = cfg.behavior === 'boomerang' || cfg.behavior === 'shieldThrow' || cfg.token.defId === 'S03';
-    slot.baseScale = vfxId === 'proj_flying_sword' ? 1.15 : vfxId === 'proj_orb' ? Math.max(0.85, cfg.radius / 10) : Math.max(0.9, cfg.radius / 7.5);
+    slot.spinVisual = cfg.behavior === 'shieldThrow';
+    slot.baseScale =
+      vfxId === 'proj_flying_sword' ? 1.15
+        : vfxId === 'proj_needle' ? 0.95
+          : vfxId === 'proj_boomerang' ? 1.05
+            : vfxId === 'proj_orb' ? Math.max(0.85, cfg.radius / 10) : Math.max(0.9, cfg.radius / 7.5);
     applySpriteVfx(slot.visual, vfxId, cfg.token.colorHex);
     slot.visual.setScale(slot.baseScale).setPosition(slot.x, slot.y).setRotation(Math.atan2(slot.vy, slot.vx)).setVisible(true);
 

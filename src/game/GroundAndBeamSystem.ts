@@ -247,8 +247,10 @@ export class GroundAndBeamSystem {
       l.elapsedMs += dtMs;
       const u = Math.min(1, l.elapsedMs / l.durationMs);
       const arcLift = Math.sin(u * Math.PI) * 75;
-      l.body.setPosition(l.sx + (l.tx - l.sx) * u, l.sy + (l.ty - l.sy) * u - arcLift).setScale(0.95 + Math.sin(u * Math.PI) * 0.45);
-      l.body.rotation += 8 * (dtMs / 1000);
+      const curX = l.sx + (l.tx - l.sx) * u;
+      const curY = l.sy + (l.ty - l.sy) * u - arcLift;
+      const velY = (l.ty - l.sy) - Math.cos(u * Math.PI) * Math.PI * 75;
+      l.body.setPosition(curX, curY).setRotation(Math.atan2(velY, l.tx - l.sx)).setScale(1.0 + Math.sin(u * Math.PI) * 0.4);
       if (u < 1) continue;
 
       l.active = false; l.body.setVisible(false); l.aimOutline.setVisible(false);

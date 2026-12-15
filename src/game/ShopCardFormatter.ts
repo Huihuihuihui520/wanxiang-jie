@@ -1,4 +1,4 @@
-// 坊市卡片文案格式化辅助（分离价格与标签避免重叠，突出心法与高阶直接升级）
+// 坊市卡片文案与悬停详表格式化（大字简洁主卡 + 悬停显示完整 3/4 阶质变与五行生克详情）
 
 import { ARTIFACT_BY_ID, ROLE_LABELS, TIER_NAMES } from '../data/artifacts';
 import { ELEMENT_META, ELEMENT_TRAIT_DESC } from '../data/elements';
@@ -6,6 +6,7 @@ import type { SlotArtifact } from '../data/types';
 import { XINFA_BY_ID, XINFA_CATEGORY_LABELS, XINFA_RARITY_META } from '../data/xinfa';
 import { canDirectMerge, canUpgradeHigherTier, type ShopOffer } from '../systems/shop';
 import { countOwnedXinfa } from '../systems/xinfa';
+import { formatElementRelationHint } from './WuXingDiagram';
 
 export interface FormattedOfferCard {
   readonly fillHex: number;
@@ -42,11 +43,11 @@ export function formatOfferCard(
       strokeWidth: 2,
       titleText: `[心法] ${xf.name}`,
       titleColor: rMeta.css,
-      descText: `${rMeta.label}·${XINFA_CATEGORY_LABELS[xf.category]}｜${xf.desc}`,
-      descColor: '#e2e8f0',
+      descText: `${rMeta.label}·${XINFA_CATEGORY_LABELS[xf.category]}\n${xf.desc}`,
+      descColor: '#f1f5f9',
       priceText: `${offer.price} 灵珠`,
       priceColor: affordable ? '#fbbf24' : '#f87171',
-      tagText: `${xf.maxStacks > 1 ? `可叠×${xf.maxStacks}` : '唯一被动'}·不占槽${mutexBadge}`,
+      tagText: `${xf.maxStacks > 1 ? `可叠×${xf.maxStacks}` : '唯一'}·不占槽${mutexBadge}`,
       tagColor: '#c4b5fd',
     };
   }
@@ -57,13 +58,12 @@ export function formatOfferCard(
   const mergeable = canDirectMerge(slots, offer.defId, offer.tier) >= 0;
   const higherUpgrade = !mergeable && canUpgradeHigherTier(slots, offer.defId, offer.tier) >= 0;
   const upgradeable = mergeable || higherUpgrade;
-  const tierHint = offer.tier >= 4 ? ` ${def.tier4Desc}` : offer.tier >= 3 ? ` ${def.tier3Desc}` : '';
 
   const tagText = mergeable
-    ? '可2合1升阶!'
+    ? '✦ 可2合1升阶!'
     : higherUpgrade
-      ? `可直接升至${TIER_NAMES[offer.tier]}阶!`
-      : `3阶：${def.tier3Desc.replace('3阶：', '')}`;
+      ? `✦ 直升${TIER_NAMES[offer.tier]}阶!`
+      : `${ELEMENT_TRAIT_DESC[el]}`;
 
   return {
     fillHex: 0x1e293b,
@@ -71,18 +71,33 @@ export function formatOfferCard(
     strokeWidth: upgradeable ? 2.5 : 1.8,
     titleText: `${meta.label}·${def.name} [${TIER_NAMES[offer.tier]}阶]`,
     titleColor: meta.css,
-    descText: `${ROLE_LABELS[def.role]}·${ELEMENT_TRAIT_DESC[el]}｜${def.desc}${tierHint}`,
-    descColor: '#e2e8f0',
+    descText: `${ROLE_LABELS[def.role]} ｜ ${def.desc}`,
+    descColor: '#f1f5f9',
     priceText: `${offer.price} 灵珠`,
     priceColor: affordable ? '#fbbf24' : '#f87171',
     tagText,
-    tagColor: upgradeable ? '#fbbf24' : '#94a3b8',
+    tagColor: upgradeable ? '#fbbf24' : '#93c5fd',
   };
+}
+
+export function formatOfferHoverDetail(offer: ShopOffer, reverseGen = false): string {
+  if (offer.kind === 'xinfa') {
+    const xf = XINFA_BY_ID[offer.defId];
+    return `【${xf.name}】(${XINFA_RARITY_META[xf.rarity].label}·${XINFA_CATEGORY_LABELS[xf.category]})：${xf.desc}`;
+  }
+  const def = ARTIFACT_BY_ID[offer.defId];
+  const el = offer.element ?? 'metal';
+  return `【${ELEMENT_META[el].label}·${def.name}】${formatElementRelationHint(el, reverseGen)} ｜ ${def.tier3Desc}；${def.tier4Desc}`;
+}
+
+export function formatSlotHoverDetail(item: SlotArtifact, reverseGen = false): string {
+  const def = ARTIFACT_BY_ID[item.defId];
+  return `【${ELEMENT_META[item.element].label}·${def.name}(${TIER_NAMES[item.tier]}阶)】${formatElementRelationHint(item.element, reverseGen)} ｜ ${def.desc} ｜ ${def.tier3Desc}`;
 }
 
 export function formatOwnedXinfaSummary(owned: Readonly<Record<string, number>>): string {
   const total = countOwnedXinfa(owned);
-  if (total === 0) return '已修心法：暂无（第4格心法购买后永久生效、无槽位上限）';
+  if (total === 0) return '已修心法：暂无（购买第4格永久生效，悬停任意功法/槽位可查看详尽词条与五行生克）';
   const entries: string[] = [];
   for (const [id, count] of Object.entries(owned)) {
     if (count <= 0) continue;
@@ -90,7 +105,7 @@ export function formatOwnedXinfaSummary(owned: Readonly<Record<string, number>>)
     if (!def) continue;
     entries.push(count > 1 ? `${def.name}×${count}` : def.name);
   }
-  const shown = entries.slice(0, 6).join(' · ');
-  const tail = entries.length > 6 ? ` 等${entries.length}种` : '';
-  return `已修心法(${total})：${shown}${tail}`;
+  const shown = entries.slice(0, 5).join(' · ');
+  const tail = entries.length > 5 ? ` 等${entries.length}种` : '';
+  return `已修心法(${total})：${shown}${tail}  （悬停卡片可查 3/4 阶质变与生克）`;
 }
