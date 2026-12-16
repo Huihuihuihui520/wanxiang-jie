@@ -19,7 +19,7 @@
   - 实现 8 个无属性基础招式（`W01`–`W08`）与「五行湮灭爆」。
   - 20 波限时生存倒计时（1–19 波倒计时清屏；20 波 Boss 战先用高血量精英占位）及纯逻辑单元测试。
 
-- [ ] **Step 3：8 维淬脉属性 + 24 个正负丹药心法数据层**
+- [x] **Step 3：8 维淬脉属性 + 24 个正负丹药心法数据层**
   - 旧 24 本白板心法移入 `src/_legacy/`。
   - 落地 8 维主属性（气血、护体、身法、力道、灵力、攻速、会心、噬灵）、线性 EHP 护体公式、每秒上限 10 血噬灵吸血节流器。
   - 新建 `src/data/itemsData.ts`，录入 20 个正负丹药/秘籍（`I01`–`I20`）与 4 本极简规则心法（`R01`–`R04`），接通战斗结算链路并严守 `isDerived: true`。
@@ -46,3 +46,8 @@
 - 隔离至 `src/_legacy/`：`cycle.ts`、`artifacts.ts`、`skillParams.ts`、`waves.ts`、`AttackSkillDispatch.ts`、`DeployableSystem.ts`、`GroundAndBeamSystem.ts`、`ProjectileBehaviors.ts`（同步移除 `tests/unit/cycle.test.ts`）
 - 新增：`docs/v3-spec.md`、`src/data/skillsData.ts`、`src/data/wavesData.ts`、`src/systems/fiveElementEngine.ts`、`src/game/PentagonNodesView.ts`、`src/game/SkillExecutor.ts`、`tests/unit/fiveElementEngine.test.ts`
 - 修改：`GEMINI.md`、`tsconfig.json`、`eslint.config.js`、`src/config/limits.ts`、`src/data/types.ts`、`src/data/shop.ts`、`src/systems/wave.ts`、`src/systems/combat.ts`、`src/systems/shop.ts`、`src/game/AttackTypes.ts`、`src/game/AttackManager.ts`、`src/game/ProjectileSystem.ts`、`src/game/PlayerView.ts`、`src/game/CombatHelper.ts`、`src/game/CombatRuntime.ts`、`src/game/EnemyAux.ts`、`src/game/EnemyManager.ts`、`src/game/OrbManager.ts`、`src/game/Hud.ts`、`src/game/StartOverlay.ts`、`src/game/ShopOverlay.ts`、`src/game/ShopCardFormatter.ts`、`src/game/CodexModal.ts`、`src/game/ResultOverlay.ts`、`src/game/RunDebug.ts`、`src/scenes/GameScene.ts`、`tests/unit/waves.test.ts`、`tests/unit/shop.test.ts`、`tests/unit/juice.test.ts`、`e2e/smoke.spec.ts`
+
+### Step 3（分支 `refactor/v3-portrait-mvp`，CI 全绿：[Run #49794660328](https://github.com/Huihuihuihui520/wanxiang-jie/actions/runs/49794660328)）
+- 隔离至 `src/_legacy/`：`xinfa.ts`（原 `src/data/xinfa.ts`）、`passiveParams.ts`、`xinfaSystem.ts`（原 `src/systems/xinfa.ts`）（同步移除 `tests/unit/xinfa.test.ts`）
+- 新增：`src/data/itemsData.ts`、`tests/unit/statsAndItems.test.ts`
+- 修改：`src/config/limits.ts`、`src/data/types.ts`、`src/data/shop.ts`、`src/systems/stats.ts`、`src/systems/combat.ts`、`src/systems/shop.ts`、`src/game/AttackTypes.ts`、`src/game/AttackManager.ts`、`src/game/CombatRuntime.ts`、`src/game/CombatHelper.ts`、`src/game/RunDebug.ts`、`src/game/ShopCardFormatter.ts`、`src/game/BreakthroughOverlay.ts`、`src/game/CodexModal.ts`、`src/scenes/UiScene.ts`、`src/scenes/GameScene.ts`、`tests/unit/shop.test.ts`、`e2e/smoke.spec.ts`
