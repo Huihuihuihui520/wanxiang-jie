@@ -158,7 +158,7 @@ function planOfferKinds(existing: readonly ShopOffer[], rng: Rng, waveNumber: nu
   } else {
     const skillProb = waveNumber <= 5 ? 0.5 : 0.45;
     for (const idx of unlocked) kinds[idx] = rng() < skillProb ? 'gongfa' : 'xinfa';
-    if (waveNumber <= 5 && unlocked.length > 0 && kinds.every((k) => k !== 'gongfa')) kinds[unlocked[0]] = 'gongfa';
+    if (waveNumber <= 5 && unlocked.length > 0 && !kinds.includes('gongfa')) kinds[unlocked[0]] = 'gongfa';
   }
   return kinds as ShopOfferKind[];
 }
