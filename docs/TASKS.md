@@ -24,7 +24,7 @@
   - 落地 8 维主属性（气血、护体、身法、力道、灵力、攻速、会心、噬灵）、线性 EHP 护体公式、每秒上限 10 血噬灵吸血节流器。
   - 新建 `src/data/itemsData.ts`，录入 20 个正负丹药/秘籍（`I01`–`I20`）与 4 本极简规则心法（`R01`–`R04`），接通战斗结算链路并严守 `isDerived: true`。
 
-- [ ] **Step 4：竖屏单手波间 UI（升级 4 选 1 + 坊市 + 拖拽定阵眼五行）**
+- [x] **Step 4：竖屏单手波间 UI（升级 4 选 1 + 坊市 + 拖拽定阵眼五行）**
   - 旧横屏商店 UI 移入 `src/_legacy/`。
   - 波末「8 维淬脉升级 4 选 1」界面（含灵珠刷新）。
   - 竖屏三段式单手坊市 UI：上区（35%）正五边形阵眼拖拽换序/装卸/2 合 1 升阶/散功/6 灵珠改五行；中区（45%）2×2 防卡手发牌与红绿正负词条；下区（20%）刷新、8 维属性抽屉与「进入下一波」。
@@ -51,3 +51,8 @@
 - 隔离至 `src/_legacy/`：`xinfa.ts`（原 `src/data/xinfa.ts`）、`passiveParams.ts`、`xinfaSystem.ts`（原 `src/systems/xinfa.ts`）（同步移除 `tests/unit/xinfa.test.ts`）
 - 新增：`src/data/itemsData.ts`、`tests/unit/statsAndItems.test.ts`
 - 修改：`src/config/limits.ts`、`src/data/types.ts`、`src/data/shop.ts`、`src/systems/stats.ts`、`src/systems/combat.ts`、`src/systems/shop.ts`、`src/game/AttackTypes.ts`、`src/game/AttackManager.ts`、`src/game/CombatRuntime.ts`、`src/game/CombatHelper.ts`、`src/game/RunDebug.ts`、`src/game/ShopCardFormatter.ts`、`src/game/BreakthroughOverlay.ts`、`src/game/CodexModal.ts`、`src/scenes/UiScene.ts`、`src/scenes/GameScene.ts`、`tests/unit/shop.test.ts`、`e2e/smoke.spec.ts`
+
+### Step 4（分支 `refactor/v3-portrait-mvp`，CI 全绿：[Run #49798274900](https://github.com/Huihuihuihui520/wanxiang-jie/actions/runs/49798274900)）
+- 隔离至 `src/_legacy/`：`ShopOverlay.ts`（原 `src/game/ShopOverlay.ts`）
+- 新增：`src/systems/upgrade.ts`、`src/game/UpgradeOverlay.ts`、`src/game/ShopPentagonView.ts`、`src/game/ShopStatsDrawer.ts`、`src/game/ShopOverlay.ts`、`tests/unit/upgrade.test.ts`
+- 修改：`src/data/types.ts`、`src/data/shop.ts`、`src/systems/shop.ts`、`src/game/ShopCardFormatter.ts`、`src/game/CombatHelper.ts`、`src/game/CombatRuntime.ts`、`src/game/RunDebug.ts`、`src/scenes/UiScene.ts`、`src/scenes/GameScene.ts`、`tests/unit/shop.test.ts`、`e2e/smoke.spec.ts`
