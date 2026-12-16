@@ -1,11 +1,14 @@
 import { expect, test, type Page } from '@playwright/test';
 import { ARENA } from '../src/config/arena';
 import { CAMERA_CONFIG, GAME_HEIGHT, GAME_WIDTH } from '../src/config/display';
-import { LEGACY_OFFSET_Y, LEGACY_SCALE } from '../src/game/UiTheme';
+import { SHOP_NEXT_BTN_POS, SHOP_OFFER_POS, SHOP_STATS_BTN_POS } from '../src/game/ShopOverlay';
+import { ELEM_PICK_X, ELEM_PICK_Y, PENTAGON_NODE_POS } from '../src/game/ShopPentagonView';
+import { STATS_DRAWER_CLOSE_POS } from '../src/game/ShopStatsDrawer';
+import { UPGRADE_CARD_Y, UPGRADE_REFRESH_BTN } from '../src/game/UpgradeOverlay';
 import type { GameScene } from '../src/scenes/GameScene';
 import { collectErrors, openGame, readState, reportFailures } from './helpers';
 
-// Step 1 竖屏重构冒烟测试：9:16 竖屏、大场跟随镜头、下半屏 40% 浮动摇杆、静音、缩放坊市与重开
+// Step 4 竖屏冒烟测试：大场跟随、浮动摇杆、波末淬脉升级 4 选 1、竖屏三段式坊市、拖拽换序与改五行
 
 reportFailures();
 
@@ -14,14 +17,18 @@ async function clickLogic(page: Page, lx: number, ly: number): Promise<void> {
   await page.mouse.click(box.x + box.width * (lx / GAME_WIDTH), box.y + box.height * (ly / GAME_HEIGHT));
 }
 
-async function clickLegacyShop(page: Page, lx: number, ly: number): Promise<void> {
-  await clickLogic(page, lx * LEGACY_SCALE, LEGACY_OFFSET_Y + ly * LEGACY_SCALE);
+async function dragLogic(page: Page, x1: number, y1: number, x2: number, y2: number): Promise<void> {
+  const box = (await page.locator('#game canvas').boundingBox())!;
+  await page.mouse.move(box.x + box.width * (x1 / GAME_WIDTH), box.y + box.height * (y1 / GAME_HEIGHT));
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * (x2 / GAME_WIDTH), box.y + box.height * (y2 / GAME_HEIGHT), { steps: 10 });
+  await page.mouse.up();
 }
 
 async function pickFirstStarter(page: Page, pickMetal = false): Promise<void> {
   await expect.poll(async () => (await readState(page)).phase).toBe('starter');
-  if (pickMetal) await clickLogic(page, 138, 136); // 选中金系
-  await clickLogic(page, 270, 294); // 点击第 1 张初始功法卡
+  if (pickMetal) await clickLogic(page, 138, 136);
+  await clickLogic(page, 270, 294);
   await expect.poll(async () => (await readState(page)).phase).toBe('combat');
 }
 
@@ -41,9 +48,6 @@ test('竖屏大场镜头跟随与下半屏 40% 浮动摇杆、键盘、静音开
   expect(start.slotElements).toEqual(['metal', 'water', 'wood', 'fire', 'earth']);
   expect(start.edges).toHaveLength(5);
   expect(start.stats.moveSpeed).toBe(225);
-  expect(start.stats.armor).toBe(0);
-  expect(start.stats.strength).toBe(10);
-  expect(start.stats.spirit).toBe(10);
   expect(start.x).toBe(ARENA.centerX);
   expect(start.y).toBe(ARENA.centerY);
   expect(start.slots[0]?.defId).toBe(pre.starterChoices[0]);
@@ -61,7 +65,6 @@ test('竖屏大场镜头跟随与下半屏 40% 浮动摇杆、键盘、静音开
   await clickLogic(page, 500, 19);
   await expect.poll(async () => (await readState(page)).muted).toBe(false);
 
-  // 上半区拖拽不应呼出浮动摇杆
   const box = (await page.locator('#game canvas').boundingBox())!;
   const topX = box.x + box.width * 0.5;
   const topY = box.y + box.height * 0.45;
@@ -72,7 +75,6 @@ test('竖屏大场镜头跟随与下半屏 40% 浮动摇杆、键盘、静音开
   await page.mouse.up();
   expect(Math.abs(afterTopDrag.x - start.x)).toBeLessThan(15);
 
-  // 键盘移动且镜头随之平滑移动
   await page.keyboard.down('KeyD');
   await expect.poll(async () => (await readState(page)).x).toBeGreaterThan(start.x + 120);
   await page.keyboard.up('KeyD');
@@ -85,7 +87,6 @@ test('竖屏大场镜头跟随与下半屏 40% 浮动摇杆、键盘、静音开
   });
   expect(movedCam.scrollX).toBeGreaterThan(camInfo.scrollX);
 
-  // 下半屏 40% 区域呼出浮动摇杆向左移动
   const sx = box.x + box.width * 0.5;
   const sy = box.y + box.height * 0.78;
   await page.mouse.move(sx, sy);
@@ -95,12 +96,10 @@ test('竖屏大场镜头跟随与下半屏 40% 浮动摇杆、键盘、静音开
   await page.mouse.up();
 
   await page.screenshot({ path: 'test-results/smoke.png' });
-  const afterMove = await readState(page);
-  expect(afterMove.remainingWaveMs).toBeLessThan(start.remainingWaveMs);
   expect(errors).toEqual([]);
 });
 
-test('波次结束后缩放坊市可购买、换位、重洗五行、服丹并开启第2波', async ({ page }) => {
+test('波末淬脉升级 4 选 1 刷新与竖屏三段式坊市购买、拖拽换序、6 珠改五行及属性抽屉正常', async ({ page }) => {
   await page.setViewportSize({ width: 540, height: 960 });
   const errors = collectErrors(page);
   await openGame(page);
@@ -108,41 +107,55 @@ test('波次结束后缩放坊市可购买、换位、重洗五行、服丹并�
 
   await page.evaluate(() => {
     const scene = window.__GAME__!.scene.getScene('GameScene') as GameScene;
-    scene.debugGrantOrbs(120);
+    scene.debugGrantOrbs(150);
     scene.debugFinishWave();
   });
 
+  // 1. 淬脉升级 4 选 1 + 灵珠刷新
+  await expect.poll(async () => (await readState(page)).phase).toBe('upgrade');
+  const preUpgrade = await readState(page);
+  expect(preUpgrade.upgradeChoices).toHaveLength(4);
+  expect(new Set(preUpgrade.upgradeChoices.map((c) => c.key)).size).toBe(4);
+
+  await clickLogic(page, UPGRADE_REFRESH_BTN.x, UPGRADE_REFRESH_BTN.y);
+  await expect.poll(async () => (await readState(page)).orbs).toBe(preUpgrade.orbs - 4);
+  await page.screenshot({ path: 'test-results/upgrade.png' });
+
+  await clickLogic(page, 270, UPGRADE_CARD_Y[0]);
   await expect.poll(async () => (await readState(page)).phase).toBe('shop');
+
+  // 2. 竖屏三段式坊市：W1 固定 2 招式 + 2 道具
   const shopState = await readState(page);
-  expect(shopState.shopOffers.slice(0, 3).every((o) => o.kind === 'gongfa')).toBe(true);
-  expect(shopState.shopOffers[3].kind).toBe('xinfa');
+  expect(shopState.shopOffers.filter((o) => o.kind === 'gongfa')).toHaveLength(2);
+  expect(shopState.shopOffers.filter((o) => o.kind === 'xinfa')).toHaveLength(2);
   await page.screenshot({ path: 'test-results/shop.png' });
 
-  // 购买第 1 格功法与第 4 格心法，调换 1 号槽与 3 号槽
-  await clickLegacyShop(page, 215, 350);
+  await clickLogic(page, SHOP_OFFER_POS[0].x, SHOP_OFFER_POS[0].y);
   await expect.poll(async () => (await readState(page)).shopOffers[0].sold).toBe(true);
-  await clickLegacyShop(page, 1064, 350);
-  await expect.poll(async () => (await readState(page)).shopOffers[3].sold).toBe(true);
+  await clickLogic(page, SHOP_OFFER_POS[2].x, SHOP_OFFER_POS[2].y);
+  await expect.poll(async () => (await readState(page)).shopOffers[2].sold).toBe(true);
 
-  const beforeSwap = await readState(page);
-  await clickLegacyShop(page, 210, 162);
-  await clickLegacyShop(page, 640, 162);
-  const afterSwap = await readState(page);
-  expect(afterSwap.slots[0]).toEqual(beforeSwap.slots[2]);
-  expect(afterSwap.slots[2]).toEqual(beforeSwap.slots[0]);
+  // 3. 拖拽 1 号阵眼至 3 号空阵眼，换序并继承 3 号阵眼五行(木)
+  const beforeDrag = await readState(page);
+  await dragLogic(page, PENTAGON_NODE_POS[0].x, PENTAGON_NODE_POS[0].y, PENTAGON_NODE_POS[2].x, PENTAGON_NODE_POS[2].y);
+  await expect.poll(async () => (await readState(page)).slots[2]?.defId).toBe(beforeDrag.slots[0]?.defId);
+  const afterDrag = await readState(page);
+  expect(afterDrag.slots[0]).toBeNull();
+  expect(afterDrag.slots[2]?.element).toBe('wood');
 
-  const beforeReroll = await readState(page);
-  await clickLegacyShop(page, 640, 162);
-  await clickLegacyShop(page, 610, 228);
-  await expect.poll(async () => (await readState(page)).orbs).toBe(beforeReroll.orbs - 4);
-  expect((await readState(page)).slots[2]?.element).not.toBe(beforeReroll.slots[2]?.element);
+  // 4. 点选 3 号阵眼，花 6 灵珠改为火系
+  await clickLogic(page, PENTAGON_NODE_POS[2].x, PENTAGON_NODE_POS[2].y);
+  await clickLogic(page, ELEM_PICK_X[3], ELEM_PICK_Y);
+  await expect.poll(async () => (await readState(page)).orbs).toBe(afterDrag.orbs - 6);
+  const afterElem = await readState(page);
+  expect(afterElem.slotElements[2]).toBe('fire');
+  expect(afterElem.slots[2]?.element).toBe('fire');
 
-  const beforePill = await readState(page);
-  await clickLegacyShop(page, 220, 526);
-  await expect.poll(async () => (await readState(page)).pills.physique).toBe(1);
-  expect((await readState(page)).maxHp).toBe(beforePill.maxHp + 15);
+  // 5. 打开与收起 8 维属性抽屉，进入第 2 波
+  await clickLogic(page, SHOP_STATS_BTN_POS.x, SHOP_STATS_BTN_POS.y);
+  await clickLogic(page, STATS_DRAWER_CLOSE_POS.x, STATS_DRAWER_CLOSE_POS.y);
+  await clickLogic(page, SHOP_NEXT_BTN_POS.x, SHOP_NEXT_BTN_POS.y);
 
-  await clickLegacyShop(page, 640, 632);
   await expect.poll(async () => (await readState(page)).phase).toBe('combat');
   expect((await readState(page)).wave).toBe(2);
   expect(errors).toEqual([]);

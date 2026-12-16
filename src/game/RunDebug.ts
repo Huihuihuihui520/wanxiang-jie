@@ -5,6 +5,7 @@ import type { Element, GamePhase, PillKind, SlotArtifact } from '../data/types';
 import type { FiveElementEngineState, PentagonEdgeInfo } from '../systems/fiveElementEngine';
 import type { ShopOffer } from '../systems/shop';
 import type { PlayerStats } from '../systems/stats';
+import type { StatUpgradeChoice } from '../systems/upgrade';
 
 export interface DebugState {
   scene: 'GameScene';
@@ -14,6 +15,7 @@ export interface DebugState {
   waveDurationMs: number;
   isBossWave: boolean;
   starterChoices: string[];
+  upgradeChoices: StatUpgradeChoice[];
   x: number;
   y: number;
   hp: number;
@@ -32,6 +34,8 @@ export interface DebugState {
   stats: PlayerStats;
   ownedXinfa: Record<string, number>;
   shopOffers: ShopOffer[];
+  shopRefreshCount: number;
+  shopFreeRefreshLeft: number;
   muted: boolean;
   arena: typeof ARENA;
 }
@@ -43,6 +47,7 @@ export interface DebugSnapshotInput {
   waveDurationMs: number;
   isBossWave: boolean;
   starterChoices: string[];
+  upgradeChoices: readonly StatUpgradeChoice[];
   x: number;
   y: number;
   hp: number;
@@ -60,6 +65,8 @@ export interface DebugSnapshotInput {
   stats: PlayerStats;
   ownedXinfa: Record<string, number>;
   shopOffers: ShopOffer[];
+  shopRefreshCount: number;
+  shopFreeRefreshLeft: number;
   muted: boolean;
 }
 
@@ -72,6 +79,7 @@ export function buildDebugState(input: DebugSnapshotInput): DebugState {
     waveDurationMs: input.waveDurationMs,
     isBossWave: input.isBossWave,
     starterChoices: [...input.starterChoices],
+    upgradeChoices: input.upgradeChoices.map((c) => ({ ...c })),
     x: input.x,
     y: input.y,
     hp: input.hp,
@@ -90,6 +98,8 @@ export function buildDebugState(input: DebugSnapshotInput): DebugState {
     stats: { ...input.stats },
     ownedXinfa: { ...input.ownedXinfa },
     shopOffers: input.shopOffers.map((o) => ({ ...o })),
+    shopRefreshCount: input.shopRefreshCount,
+    shopFreeRefreshLeft: input.shopFreeRefreshLeft,
     muted: input.muted,
     arena: ARENA,
   };

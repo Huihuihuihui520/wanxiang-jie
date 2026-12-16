@@ -12,10 +12,12 @@ import { OffscreenWarningView } from '../game/OffscreenWarningView';
 import { ResultOverlay } from '../game/ResultOverlay';
 import { ShopOverlay, type ShopCallbacks } from '../game/ShopOverlay';
 import { StartOverlay } from '../game/StartOverlay';
+import { UpgradeOverlay, type UpgradeCallbacks } from '../game/UpgradeOverlay';
 
 export interface UiSceneInitData {
   readonly onToggleMute: () => void;
   readonly onPickStarter: (defId: string, element: Element) => void;
+  readonly upgradeCallbacks: UpgradeCallbacks;
   readonly onPickBreakthrough: (def: ItemDef) => void;
   readonly shopCallbacks: ShopCallbacks;
   readonly onRestart: () => void;
@@ -28,6 +30,7 @@ export class UiScene extends Phaser.Scene {
   offscreenWarnings!: OffscreenWarningView;
   codexModal!: CodexModal;
   startOverlay!: StartOverlay;
+  upgradeOverlay!: UpgradeOverlay;
   breakthroughOverlay!: BreakthroughOverlay;
   shopOverlay!: ShopOverlay;
   resultOverlay!: ResultOverlay;
@@ -59,6 +62,7 @@ export class UiScene extends Phaser.Scene {
       data.onPickStarter,
       (tab) => this.codexModal.open(tab, false),
     );
+    this.upgradeOverlay = new UpgradeOverlay(this, data.upgradeCallbacks);
     this.breakthroughOverlay = new BreakthroughOverlay(this, {
       onPick: data.onPickBreakthrough,
     });

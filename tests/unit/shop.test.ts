@@ -1,76 +1,155 @@
 import { describe, expect, it } from 'vitest';
 import { ITEM_BY_ID } from '../../src/data/itemsData';
-import { PILL_EFFECTS } from '../../src/data/shop';
-import { createStartingSlots, STARTER_SKILL_IDS } from '../../src/data/skillsData';
+import { createDefaultSlotElements, createStartingSlots, STARTER_SKILL_IDS } from '../../src/data/skillsData';
 import { createRng } from '../../src/systems/rng';
 import {
   buyOffer,
-  buyPill,
+  buyOfferIntoSlot,
+  changeElementCost,
   createShopState,
   formatSlotBuyToast,
+  interactSlots,
   isItemEligible,
   openWaveShop,
-  replaceSlotWithOffer,
-  rerollElementCost,
-  rerollSlotElement,
+  refreshCost,
+  refreshShop,
   rollBreakthroughChoices,
+  rollShopOffers,
   rollStarterChoices,
+  sellSlot,
+  setSlotElement,
   type RunShopContext,
 } from '../../src/systems/shop';
 import { createPillCounts } from '../../src/systems/stats';
 
-function makeCtx(): RunShopContext {
+function makeCtx(waveNumber = 2): RunShopContext {
   const rng = createRng(777);
-  const slots = createStartingSlots('W01', 'metal');
+  const slotElements = createDefaultSlotElements();
+  const slots = createStartingSlots('W01', slotElements[0]);
   return {
     slots,
+    slotElements,
     ownedXinfa: {},
     orbs: 200,
     hp: 100,
     maxHp: 100,
     pills: createPillCounts(),
-    shop: createShopState(rng, 2, slots),
+    shop: createShopState(rng, waveNumber, slots),
   };
 }
 
-describe('v3.0 坊市、覆盖槽位、24 道具叠加与唯一规则校验', () => {
-  it('开局择法池仅包含 W01–W08，每轮坊市固定 3 招式 + 1 道具/心法', () => {
+describe('v3.0 Step 4 坊市发牌、扫码免刷、6 灵珠改五行与拖拽编排校验', () => {
+  it('开局择法池仅包含 W01–W08；W1–2 固定 2 招式 + 2 道具，W3–5 至少 1 招式', () => {
     const rng = createRng(101);
     const starters = rollStarterChoices(rng);
     expect(starters).toHaveLength(3);
     for (const s of starters) expect(STARTER_SKILL_IDS).toContain(s.id);
 
-    const ctx = makeCtx();
-    openWaveShop(ctx.shop, rng, 5, ctx.slots, ctx.ownedXinfa, 1);
+    const ctx = makeCtx(1);
+    expect(ctx.shop.offers.filter((o) => o.kind === 'gongfa')).toHaveLength(2);
+    expect(ctx.shop.offers.filter((o) => o.kind === 'xinfa')).toHaveLength(2);
+    expect(ctx.shop.offers.every((o) => !('element' in o))).toBe(true);
+
+    for (let wave = 3; wave <= 5; wave++) {
+      for (let seed = 1; seed <= 12; seed++) {
+        const offers = rollShopOffers([], createRng(seed * 31 + wave), wave, ctx.slots, {});
+        expect(offers.filter((o) => o.kind === 'gongfa').length).toBeGreaterThanOrEqual(1);
+        const uniqueRules = offers.filter((o) => o.kind === 'xinfa' && ITEM_BY_ID[o.defId].maxStacks === 1).map((o) => o.defId);
+        expect(new Set(uniqueRules).size).toBe(uniqueRules.length);
+      }
+    }
+  });
+
+  it('刷新费遵循 4 + floor(wave*0.5) + count*3；买空 4 格送 1 次免费刷新且不涨价', () => {
+    expect(refreshCost(0, 1, 0)).toBe(4);
+    expect(refreshCost(1, 1, 0)).toBe(7);
+    expect(refreshCost(0, 4, 0)).toBe(6);
+    expect(refreshCost(2, 4, 1)).toBe(0);
+
+    const rng = createRng(55);
+    const ctx = makeCtx(1);
+    openWaveShop(ctx.shop, rng, 1, ctx.slots, ctx.ownedXinfa, 0);
+    ctx.slots[1] = { defId: 'W02', tier: 1, element: ctx.slotElements[1] };
+    ctx.slots[2] = { defId: 'W03', tier: 1, element: ctx.slotElements[2] };
+    ctx.slots[3] = { defId: 'W04', tier: 1, element: ctx.slotElements[3] };
+    ctx.slots[4] = { defId: 'W05', tier: 1, element: ctx.slotElements[4] };
+    ctx.shop.offers = [
+      { kind: 'gongfa', defId: 'W01', tier: 1, price: 12, locked: false, sold: false },
+      { kind: 'gongfa', defId: 'W02', tier: 1, price: 12, locked: false, sold: false },
+      { kind: 'xinfa', defId: 'I01', tier: 1, price: 14, locked: false, sold: false },
+      { kind: 'xinfa', defId: 'I02', tier: 1, price: 14, locked: false, sold: false },
+    ];
+
+    expect(buyOffer(ctx, 0).grantedFreeRefresh).toBe(false);
+    expect(buyOffer(ctx, 1).grantedFreeRefresh).toBe(false);
+    expect(buyOffer(ctx, 2).grantedFreeRefresh).toBe(false);
+    const last = buyOffer(ctx, 3);
+    expect(last.grantedFreeRefresh).toBe(true);
     expect(ctx.shop.freeRefreshLeft).toBe(1);
-    expect(ctx.shop.offers).toHaveLength(4);
-    expect(ctx.shop.offers.slice(0, 3).every((o) => o.kind === 'gongfa')).toBe(true);
-    expect(ctx.shop.offers[3].kind).toBe('xinfa');
+    expect(formatSlotBuyToast(last)).toContain('扫空4格送免刷');
+
+    const beforeOrbs = ctx.orbs;
+    expect(refreshShop(ctx, rng, 1)).toBe(true);
+    expect(ctx.orbs).toBe(beforeOrbs);
+    expect(ctx.shop.freeRefreshLeft).toBe(0);
+    expect(ctx.shop.refreshCount).toBe(0);
   });
 
-  it('同类低阶二合一自动升阶，且 formatSlotBuyToast 返回明确槽位去向', () => {
-    const ctx = makeCtx();
-    ctx.shop.offers[0] = { kind: 'gongfa', defId: 'W01', tier: 1, element: 'water', price: 12, locked: false, sold: false };
-    const res = buyOffer(ctx, 0);
-    expect(res.ok).toBe(true);
-    expect(res.merged).toBe(true);
-    expect(res.slotIndex).toBe(0);
-    expect(res.newTier).toBe(2);
+  it('招式购买继承阵眼五行；支持拖拽换序继承五行、手动 2 合 1 升阶与 60% 退珠替换', () => {
+    const ctx = makeCtx(1);
+    ctx.shop.offers[0] = { kind: 'gongfa', defId: 'W01', tier: 1, price: 12, locked: false, sold: false };
+    const bought = buyOffer(ctx, 0);
+    expect(bought.ok).toBe(true);
+    expect(bought.slotIndex).toBe(1);
+    expect(ctx.slots[1]?.element).toBe('water');
+
+    const merged = interactSlots(ctx.slots, ctx.slotElements, 1, 0);
+    expect(merged.ok).toBe(true);
+    expect(merged.action).toBe('merge');
     expect(ctx.slots[0]?.tier).toBe(2);
-    expect(formatSlotBuyToast(res)).toContain('1 号阵眼');
-    expect(formatSlotBuyToast(res)).toContain('灵阶');
+    expect(ctx.slots[0]?.element).toBe('metal');
+    expect(ctx.slots[1]).toBeNull();
+
+    const swapped = interactSlots(ctx.slots, ctx.slotElements, 0, 2);
+    expect(swapped.ok).toBe(true);
+    expect(swapped.action).toBe('swap');
+    expect(ctx.slots[0]).toBeNull();
+    expect(ctx.slots[2]?.defId).toBe('W01');
+    expect(ctx.slots[2]?.element).toBe('wood');
+
+    ctx.orbs = 20;
+    ctx.shop.offers[1] = { kind: 'gongfa', defId: 'W05', tier: 1, price: 12, locked: false, sold: false };
+    const replaced = buyOfferIntoSlot(ctx, 1, 2);
+    expect(replaced.ok).toBe(true);
+    expect(replaced.refunded).toBe(14);
+    expect(ctx.slots[2]?.defId).toBe('W05');
+    expect(ctx.slots[2]?.element).toBe('wood');
+    expect(ctx.orbs).toBe(20 + 14 - 12);
   });
 
-  it('replaceSlotWithOffer 可直接覆盖已占槽位并自动退还 60% 灵珠', () => {
-    const ctx = makeCtx();
-    ctx.orbs = 20;
-    ctx.shop.offers[1] = { kind: 'gongfa', defId: 'W05', tier: 1, element: 'fire', price: 12, locked: false, sold: false };
-    const res = replaceSlotWithOffer(ctx, 1, 0);
-    expect(res.ok).toBe(true);
-    expect(res.slotIndex).toBe(0);
-    expect(ctx.slots[0]?.defId).toBe('W05');
-    expect(res.refunded).toBeGreaterThan(0);
-    expect(ctx.orbs).toBe(20 + res.refunded - 12);
+  it('6 灵珠定向修改阵眼五行（空槽/占槽均生效），散功返还 60% 灵珠并保留阵眼五行', () => {
+    const ctx = makeCtx(1);
+    expect(changeElementCost()).toBe(6);
+    const before = ctx.orbs;
+
+    expect(setSlotElement(ctx, 0, 'metal').ok).toBe(false);
+    expect(ctx.orbs).toBe(before);
+
+    const changed = setSlotElement(ctx, 0, 'fire');
+    expect(changed.ok).toBe(true);
+    expect(ctx.slotElements[0]).toBe('fire');
+    expect(ctx.slots[0]?.element).toBe('fire');
+    expect(ctx.orbs).toBe(before - 6);
+
+    const emptyChanged = setSlotElement(ctx, 3, 'metal');
+    expect(emptyChanged.ok).toBe(true);
+    expect(ctx.slotElements[3]).toBe('metal');
+
+    const sold = sellSlot(ctx, 0);
+    expect(sold.ok).toBe(true);
+    expect(sold.refunded).toBe(7);
+    expect(ctx.slots[0]).toBeNull();
+    expect(ctx.slotElements[0]).toBe('fire');
   });
 
   it('I01–I20 可无限叠层，R01–R04 唯一不可叠层；破境候选无重复且跳过已拥有唯一心法', () => {
@@ -84,21 +163,5 @@ describe('v3.0 坊市、覆盖槽位、24 道具叠加与唯一规则校验', ()
     expect(picks).toHaveLength(3);
     expect(new Set(picks.map((p) => p.id)).size).toBe(3);
     expect(picks.every((p) => p.id !== 'R01')).toBe(true);
-  });
-
-  it('重洗五行与体魄丹正常工作', () => {
-    const rng = createRng(55);
-    const ctx = makeCtx();
-    ctx.slots[1] = { defId: 'W02', tier: 1, element: 'metal' };
-    const before = ctx.orbs;
-    expect(rerollElementCost(2)).toBe(2);
-    expect(rerollElementCost(99)).toBe(1);
-    const rr = rerollSlotElement(ctx, 1, rng, 2);
-    expect(rr.ok).toBe(true);
-    expect(rr.element).not.toBe('metal');
-    expect(ctx.orbs).toBe(before - 2);
-
-    expect(buyPill(ctx, 'physique')).toBe(true);
-    expect(ctx.maxHp).toBe(100 + PILL_EFFECTS.physiqueMaxHp);
   });
 });

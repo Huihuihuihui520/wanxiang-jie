@@ -46,6 +46,18 @@ export const UPGRADE_RARITY_MULT: Record<ItemRarity, number> = {
   3: 2.2,
 };
 
+/** 8 维淬脉属性键固定顺序 */
+export const ALL_STAT_KEYS: readonly StatKey[] = [
+  'maxHp',
+  'armor',
+  'moveSpeedPct',
+  'strength',
+  'spirit',
+  'atkSpeedPct',
+  'critRatePct',
+  'lifestealPct',
+];
+
 /** 8 维淬脉属性中文名称 */
 export const STAT_LABELS: Record<StatKey, string> = {
   maxHp: '气血',
@@ -58,11 +70,23 @@ export const STAT_LABELS: Record<StatKey, string> = {
   lifestealPct: '噬灵',
 };
 
+/** 8 维淬脉属性一句话功能说明 */
+export const STAT_HINTS: Record<StatKey, string> = {
+  maxHp: '提升生命上限，并等额恢复当前气血',
+  armor: '线性减免敌方伤害；为负时承受额外伤害',
+  moveSpeedPct: '提升移动速度，走位躲避弹幕与红圈预警',
+  strength: '提升近战招式（短匕/重剑/重锤）伤害',
+  spirit: '提升远程/术法伤害与五行湮灭爆伤害',
+  atkSpeedPct: '缩短所有阵眼招式基础冷却时间',
+  critRatePct: '提高暴击概率，触发招式高额暴击倍率',
+  lifestealPct: '非持续命中按概率回 1 血（每秒上限 10 血）',
+};
+
 export const SHOP_PARAMS = {
   offerCount: 4,
   baseRefreshCost: 4,
   refreshCostStep: 3,
-  rerollElementCost: 4,
+  changeElementCost: 6,
   sellRefundRatio: 0.6,
   startingOrbs: 18,
 } as const;

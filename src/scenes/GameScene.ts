@@ -8,28 +8,30 @@ import { createDefaultSlotElements, createStartingSlots } from '../data/skillsDa
 import type { Element, GamePhase, PillKind, SkillDef, SlotArtifact } from '../data/types';
 import { BREAKTHROUGH_WAVES, V3_WAVES } from '../data/wavesData';
 import { AttackManager } from '../game/AttackManager';
-import type { AttackCallbacks } from '../game/AttackTypes';
 import { AudioFx } from '../game/AudioFx';
 import { BgmPlayer } from '../game/BgmPlayer';
-import { createShopCallbacks, handleWallCrash } from '../game/CombatHelper';
-import { computeSyncedHp, createWaveCounters, fireR01OverflowBolt, resetWaveCounters, stepPlayerMoveAndAim, stepWaveVacuumOrbs, type WaveCombatCounters } from '../game/CombatRuntime';
+import { createSceneAttackCallbacks, createShopCallbacks, handleWallCrash } from '../game/CombatHelper';
+import {
+  applyCombatIncomingDamage, computeSyncedHp, createWaveCounters, resetWaveCounters,
+  spawnEnemyOrbDrop, stepFormationCombat, stepPlayerMoveAndAim, stepWaveVacuumOrbs, syncPlayerAndHud, type WaveCombatCounters,
+} from '../game/CombatRuntime';
 import { EnemyManager, type EnemyKillCallback } from '../game/EnemyManager';
 import { JuiceSystem } from '../game/JuiceSystem';
 import { OrbManager } from '../game/OrbManager';
 import { PlayerInput } from '../game/PlayerInput';
 import { PlayerView } from '../game/PlayerView';
 import { buildDebugState, type DebugState } from '../game/RunDebug';
-import { resolveIncomingDamage } from '../systems/combat';
 import {
-  analyzePentagonEdges, createFiveElementState, ENGINE_PARAMS, releaseAnnihilationBatch,
-  resetWaveEngine, stepFiveElementEngine, toFormationConfigs, tryConsumeAnnihilation, type FiveElementEngineState,
+  analyzePentagonEdges, createFiveElementState, resetWaveEngine,
+  toFormationConfigs, type FiveElementEngineState,
 } from '../systems/fiveElementEngine';
 import { createRng, type Rng } from '../systems/rng';
 import { createShopState, openWaveShop, rollBreakthroughChoices, rollStarterChoices, type RunShopContext, type ShopState } from '../systems/shop';
 import {
-  computePlayerStats, computeRuleModifiers, countOwnedItems, createPillCounts, createStatUpgrades,
-  tryTriggerLifesteal, type PlayerStats, type RuleModifiers, type StatUpgrades,
+  applyStatUpgrade, computePlayerStats, computeRuleModifiers, createPillCounts, createStatUpgrades,
+  tryTriggerLifesteal, type PlayerStats, type StatUpgrades,
 } from '../systems/stats';
+import { createUpgradeState, rerollUpgradeChoices, type UpgradeState } from '../systems/upgrade';
 import { createWaveState, isWaveFinished, markBossKilled, remainingWaveMs, stepWaveSpawns, type WaveState } from '../systems/wave';
 import type { UiScene, UiSceneInitData } from './UiScene';
 
@@ -63,6 +65,7 @@ export class GameScene extends Phaser.Scene {
   private ownedXinfa: Record<string, number> = {};
   private engine!: FiveElementEngineState;
   private waveState!: WaveState;
+  private upgradeState: UpgradeState = { choices: [], refreshCount: 0 };
   private shop!: ShopState;
 
   private playerView!: PlayerView;
@@ -96,6 +99,7 @@ export class GameScene extends Phaser.Scene {
     this.starterChoices = rollStarterChoices(this.rng);
     this.engine = createFiveElementState(toFormationConfigs(this.slots, this.slotElements));
     this.waveState = createWaveState(V3_WAVES[0]);
+    this.upgradeState = { choices: [], refreshCount: 0 };
     this.shop = createShopState(this.rng, 1, this.slots);
     this.controls = null; this.ui = null;
   }
@@ -121,25 +125,16 @@ export class GameScene extends Phaser.Scene {
     const uiInit: UiSceneInitData = {
       onToggleMute: () => this.toggleMute(),
       onPickStarter: (defId, element) => this.pickStarter(defId, element),
-      onPickBreakthrough: (def) => {
-        if (this.phase !== 'breakthrough') return;
-        const prevMaxHp = this.maxHp;
-        this.ownedXinfa[def.id] = (this.ownedXinfa[def.id] ?? 0) + 1;
-        this.maxHp = this.currentStats().maxHp;
-        this.hp = computeSyncedHp(this.hp, prevMaxHp, this.maxHp);
-        this.audio.play('buy'); this.enterShopAfterClear(this.waveIndex + 1);
-      },
+      upgradeCallbacks: { onPick: (idx) => this.pickUpgrade(idx), onRefresh: () => this.refreshUpgrade() },
+      onPickBreakthrough: (def) => this.pickBreakthrough(def.id),
       shopCallbacks: createShopCallbacks({
-        getCtx: () => this.shopContext(),
-        getWave: () => this.waveIndex + 1,
-        getRng: () => this.rng,
-        audio: this.audio,
+        getCtx: () => this.shopContext(), getWave: () => this.waveIndex + 1, getRng: () => this.rng, audio: this.audio,
         onApply: (ctx, toast, pulseSlot) => this.applyShop(ctx, toast, pulseSlot),
-        onRefreshOnly: (ctx, toast, pulseSlot) => this.ui?.shopOverlay.refresh(ctx, this.waveIndex + 1, toast, pulseSlot, 0, false),
+        onRefreshOnly: (ctx, toast, pulseSlot) => this.ui?.shopOverlay.refresh(ctx, this.waveIndex + 1, this.currentStats(), toast, pulseSlot),
         onNextWave: () => this.startNextWave(),
+        onOpenCodex: (tab) => this.ui?.codexModal.open(tab, false),
       }),
-      onRestart: () => this.scene.restart(),
-      onReady: (ui) => this.attachUi(ui),
+      onRestart: () => this.scene.restart(), onReady: (ui) => this.attachUi(ui),
     };
     this.scene.launch('UiScene', uiInit);
 
@@ -182,27 +177,22 @@ export class GameScene extends Phaser.Scene {
     const onKill: EnemyKillCallback = (kx, ky, orbVal, colorHex, isElite, _wasBurning, enemy) => {
       this.kills += 1; this.audio.playKill(isElite); this.juice.onKill(kx, ky, colorHex, isElite);
       if (enemy.kind === 'boss_placeholder') markBossKilled(this.waveState);
-      const rawOrb = orbVal * waveDef.orbMultiplier * stats.orbDropMul;
-      const dropVal = Math.floor(rawOrb) + (this.rng() < (rawOrb % 1) ? 1 : 0);
-      if (dropVal > 0) this.orbManager.spawn(kx, ky, dropVal);
+      spawnEnemyOrbDrop(this.orbManager, kx, ky, orbVal, waveDef.orbMultiplier, stats.orbDropMul, this.rng);
     };
 
-    const attackCb = this.createAttackCallbacks(stats, rules, onKill);
-    const formation = toFormationConfigs(this.slots, this.slotElements);
-    const engineRes = stepFiveElementEngine(this.engine, formation, dtMs, {
-      globalAtkSpeedBonus: stats.atkSpeedPct,
-      canFire: () => this.enemies.active.length > 0,
-      onPressureOverflow: (_slotIdx, element) => {
-        if (rules.overflowBoltOn) fireR01OverflowBolt(this.attacks, this.enemies, this.playerX, this.playerY, this.cursorAngle, stats.spirit, stats.critRate, element);
-      },
+    const attackCb = createSceneAttackCallbacks({
+      getPlayerPos: () => ({ x: this.playerX, y: this.playerY }),
+      stats, rules, rng: this.rng, engine: this.engine,
+      attacks: this.attacks, enemies: this.enemies, juice: this.juice, audio: this.audio,
+      onLifesteal: (rate) => this.tryApplyLifesteal(rate),
+      onAnnihilate: () => { this.annihilations += 1; },
+      onKill,
     });
-    for (const pulse of engineRes.pulses) this.playerView.flashEdgePulse(pulse.from, pulse.to, pulse.kind);
-    for (const cast of engineRes.casts) {
-      this.playerView.pulseCast(cast.slotIndex); this.audio.playCast(cast.pressure);
-      this.attacks.executeCast(cast, this.playerX, this.playerY, this.cursorAngle, stats.strength, stats.spirit, stats.maxHp, 1, stats.critRate, this.enemies, attackCb);
-    }
-
-    this.attacks.update(dtMs, this.enemies, attackCb);
+    stepFormationCombat({
+      engine: this.engine, slots: this.slots, slotElements: this.slotElements, dtMs,
+      stats, rules, playerX: this.playerX, playerY: this.playerY, cursorAngle: this.cursorAngle,
+      enemies: this.enemies, attacks: this.attacks, playerView: this.playerView, audio: this.audio, attackCb,
+    });
     const tick = this.enemies.update(dtMs, dt, this.playerX, this.playerY, PLAYER_BASE.radius, stats.spirit, stats.enemySpeedMul, waveDef.damageMultiplier, {
       onKill,
       onWallHit: (e) => handleWallCrash(e),
@@ -211,15 +201,13 @@ export class GameScene extends Phaser.Scene {
     const gained = this.orbManager.update(dt, this.playerX, this.playerY, stats.pickupRadius);
     if (gained > 0) { this.orbs += gained; this.totalOrbsEarned += gained; this.audio.playOrb(); }
 
-    const incoming = tick.bulletDamage + (this.invulnMs <= 0 ? tick.contactDamage : 0);
-    if (incoming > 0) {
-      const res = resolveIncomingDamage(this.hp, this.shield, incoming, stats.armor);
-      if (tick.contactDamage > 0 && this.invulnMs <= 0) this.invulnMs = PLAYER_BASE.contactInvulnMs;
-      this.hp = res.hp; this.shield = res.shield;
-      if (res.hpLost > 0) { this.playerView.pulseHurt(); this.juice.onPlayerHurt(); }
-      this.audio.play('hurt');
-      if (this.hp <= 0) { this.enterResult(false); return; }
-    }
+    const dmgRes = applyCombatIncomingDamage({
+      hp: this.hp, shield: this.shield, invulnMs: this.invulnMs,
+      bulletDamage: tick.bulletDamage, contactDamage: tick.contactDamage,
+      armor: stats.armor, playerView: this.playerView, juice: this.juice, audio: this.audio,
+    });
+    this.hp = dmgRes.hp; this.shield = dmgRes.shield; this.invulnMs = dmgRes.invulnMs;
+    if (dmgRes.dead) { this.enterResult(false); return; }
 
     this.syncVisualsAndHud(dt, move.x, move.y);
     this.ui.offscreenWarnings.update(this.enemies.getActiveTelegraphOrigins(this.telegraphOriginScratch), this.cameras.main.worldView, dtMs);
@@ -236,10 +224,12 @@ export class GameScene extends Phaser.Scene {
       phase: this.phase, wave: this.waveIndex + 1,
       remainingWaveMs: remainingWaveMs(this.waveState), waveDurationMs: this.waveState.durationMs,
       isBossWave: Boolean(V3_WAVES[this.waveIndex]?.isBossWave), starterChoices: this.starterChoices.map((c) => c.id),
+      upgradeChoices: this.upgradeState.choices,
       x: this.playerX, y: this.playerY, hp: this.hp, maxHp: this.maxHp, shield: this.shield, orbs: this.orbs,
       slots: this.slots, slotElements: this.slotElements, engine: this.engine, edges: analyzePentagonEdges(formation),
       kills: this.kills, annihilations: this.annihilations, enemies: this.enemies.count,
-      pills: this.pills, stats: this.currentStats(), ownedXinfa: this.ownedXinfa, shopOffers: this.shop.offers, muted: this.audio.isMuted,
+      pills: this.pills, stats: this.currentStats(), ownedXinfa: this.ownedXinfa, shopOffers: this.shop.offers,
+      shopRefreshCount: this.shop.refreshCount, shopFreeRefreshLeft: this.shop.freeRefreshLeft, muted: this.audio.isMuted,
     });
   }
 
@@ -255,12 +245,13 @@ export class GameScene extends Phaser.Scene {
   debugKillPlayer(): void { if (this.phase === 'combat') { this.hp = 0; this.enterResult(false); } }
   debugGrantOrbs(amount: number): void {
     this.orbs += amount; this.totalOrbsEarned += Math.max(0, amount);
-    if (this.phase === 'shop') this.ui?.shopOverlay.refresh(this.shopContext(), this.waveIndex + 1, undefined, undefined, 0, false);
+    if (this.phase === 'upgrade') this.ui?.upgradeOverlay.refresh(this.waveIndex + 1, this.upgradeState, this.orbs, this.currentStats());
+    if (this.phase === 'shop') this.ui?.shopOverlay.refresh(this.shopContext(), this.waveIndex + 1, this.currentStats());
     this.syncVisualsAndHud(0, 0, 0);
   }
 
   private currentStats(): PlayerStats { return computePlayerStats(this.ownedXinfa, this.statUpgrades, this.pills); }
-  private currentRules(): RuleModifiers { return computeRuleModifiers(this.ownedXinfa); }
+  private currentRules() { return computeRuleModifiers(this.ownedXinfa); }
 
   private tryApplyLifesteal(lifestealRate: number): void {
     this.hp = tryTriggerLifesteal(this.counters.lifesteal, this.counters.combatElapsedMs, lifestealRate, this.rng(), this.hp, this.maxHp, false).nextHp;
@@ -271,31 +262,6 @@ export class GameScene extends Phaser.Scene {
     ui.hud.setMuted(this.audio.isMuted);
     ui.startOverlay.show(this.starterChoices, ELEMENTS_ORDER[Math.floor(this.rng() * ELEMENTS_ORDER.length)]);
     this.syncVisualsAndHud(0, 0, 0);
-  }
-
-  private createAttackCallbacks(stats: PlayerStats, rules: RuleModifiers, onKill: EnemyKillCallback): AttackCallbacks {
-    return {
-      getPlayerPos: () => ({ x: this.playerX, y: this.playerY }),
-      closeRangeMul: rules.closeRangeDamageMul,
-      closeRangePx: rules.closeRangePx,
-      onHit: (hit) => {
-        this.tryApplyLifesteal(stats.lifestealRate);
-        this.audio.playHit(hit.pressure);
-        this.juice.onHit(hit.x, hit.y, hit.dirX, hit.dirY, hit.colorHex, hit.colorCss, hit.damage, hit.pressure);
-      },
-      onKill,
-      onTryAnnihilate: (batchId, hx, hy) => {
-        const res = tryConsumeAnnihilation(this.engine, batchId, false);
-        if (!res) return;
-        this.annihilations += 1;
-        this.attacks.triggerAnnihilationBlast(
-          hx, hy, res.element, res.partnerElement, stats.spirit, stats.critRate, this.rng(),
-          this.enemies, this.juice, this.audio, onKill, rules.annihilationRadiusMul, rules.annihilationDamageMul,
-          () => this.tryApplyLifesteal(stats.lifestealRate),
-        );
-      },
-      onReleaseBatch: (batchId) => releaseAnnihilationBatch(this.engine, batchId),
-    };
   }
 
   private pickStarter(defId: string, element: Element): void {
@@ -326,8 +292,37 @@ export class GameScene extends Phaser.Scene {
     this.shield = 0; this.juice.clear(); this.audio.play('waveClear');
     const clearedWave = this.waveIndex + 1;
     if (this.waveIndex >= V3_WAVES.length - 1) { this.enterResult(true); return; }
+    this.enterUpgradeAfterClear(clearedWave);
+  }
+
+  private enterUpgradeAfterClear(clearedWave: number): void {
+    this.phase = 'upgrade'; this.ui?.joystick.setEnabled(false); this.bgm.playMode('shop');
+    this.upgradeState = createUpgradeState(this.rng, clearedWave);
+    this.ui?.upgradeOverlay.show(clearedWave, this.upgradeState, this.orbs, this.currentStats());
+    this.syncVisualsAndHud(0, 0, 0);
+  }
+
+  private pickBreakthrough(id: string): void {
+    if (this.phase !== 'breakthrough') return;
+    const prevMaxHp = this.maxHp;
+    this.ownedXinfa[id] = (this.ownedXinfa[id] ?? 0) + 1;
+    this.maxHp = this.currentStats().maxHp;
+    this.hp = computeSyncedHp(this.hp, prevMaxHp, this.maxHp);
+    this.audio.play('buy'); this.enterShopAfterClear(this.waveIndex + 1);
+  }
+
+  private pickUpgrade(index: number): void {
+    if (this.phase !== 'upgrade') return;
+    const choice = this.upgradeState.choices[index];
+    if (!choice) return;
+    const prevMaxHp = this.maxHp;
+    applyStatUpgrade(this.statUpgrades, choice.key, choice.rarity);
+    this.maxHp = this.currentStats().maxHp;
+    this.hp = computeSyncedHp(this.hp, prevMaxHp, this.maxHp);
+    this.audio.play('buy'); this.ui?.upgradeOverlay.hide();
+    const clearedWave = this.waveIndex + 1;
     if (BREAKTHROUGH_WAVES.has(clearedWave)) {
-      this.phase = 'breakthrough'; this.ui?.joystick.setEnabled(false); this.bgm.playMode('shop');
+      this.phase = 'breakthrough';
       this.ui?.breakthroughOverlay.show(clearedWave, rollBreakthroughChoices(this.rng, this.slots, this.ownedXinfa));
       this.syncVisualsAndHud(0, 0, 0);
       return;
@@ -335,10 +330,20 @@ export class GameScene extends Phaser.Scene {
     this.enterShopAfterClear(clearedWave);
   }
 
+  private refreshUpgrade(): void {
+    if (this.phase !== 'upgrade') return;
+    const clearedWave = this.waveIndex + 1;
+    const res = rerollUpgradeChoices(this.upgradeState, this.orbs, this.rng, clearedWave);
+    this.orbs = res.orbs;
+    if (res.ok) this.audio.play('merge');
+    this.ui?.upgradeOverlay.refresh(clearedWave, this.upgradeState, this.orbs, this.currentStats(), res.ok ? '已刷新淬脉属性' : '灵珠不足，无法刷新');
+    this.syncVisualsAndHud(0, 0, 0);
+  }
+
   private enterShopAfterClear(clearedWave: number): void {
     this.phase = 'shop'; this.ui?.joystick.setEnabled(false); this.bgm.playMode('shop');
-    openWaveShop(this.shop, this.rng, clearedWave + 1, this.slots, this.ownedXinfa, 0);
-    this.ui?.shopOverlay.show(this.shopContext(), clearedWave, 0, false);
+    openWaveShop(this.shop, this.rng, clearedWave, this.slots, this.ownedXinfa, 0);
+    this.ui?.shopOverlay.show(this.shopContext(), clearedWave, this.currentStats());
     this.syncVisualsAndHud(0, 0, 0);
   }
 
@@ -359,13 +364,13 @@ export class GameScene extends Phaser.Scene {
     this.phase = victory ? 'victory' : 'defeat'; this.ui?.joystick.setEnabled(false); this.bgm.playMode('shop');
     this.waveVacuumMs = 0;
     this.juice.clear(); this.enemies.clearAll(); this.attacks.clearAll(); this.orbManager.clear(); this.ui?.offscreenWarnings.clear();
-    this.ui?.startOverlay.hide(); this.ui?.breakthroughOverlay.hide(); this.ui?.shopOverlay.hide(); this.ui?.codexModal.hide();
+    this.ui?.startOverlay.hide(); this.ui?.upgradeOverlay.hide(); this.ui?.breakthroughOverlay.hide(); this.ui?.shopOverlay.hide(); this.ui?.codexModal.hide();
     this.ui?.resultOverlay.show(victory, { wavesCleared: victory ? V3_WAVES.length : this.waveIndex, kills: this.kills, annihilations: this.annihilations, grandCycles: 0, totalOrbsEarned: this.totalOrbsEarned });
     this.syncVisualsAndHud(0, 0, 0);
   }
 
   private shopContext(): RunShopContext {
-    return { slots: this.slots, ownedXinfa: this.ownedXinfa, orbs: this.orbs, hp: this.hp, maxHp: this.maxHp, pills: this.pills, shop: this.shop };
+    return { slots: this.slots, slotElements: this.slotElements, ownedXinfa: this.ownedXinfa, orbs: this.orbs, hp: this.hp, maxHp: this.maxHp, pills: this.pills, shop: this.shop };
   }
 
   private applyShop(ctx: RunShopContext, toast?: string, pulseSlot?: number): void {
@@ -374,21 +379,16 @@ export class GameScene extends Phaser.Scene {
     const prevMaxHp = this.maxHp;
     this.maxHp = this.currentStats().maxHp;
     this.hp = ctx.hp !== this.hp ? Math.max(1, Math.min(this.maxHp, ctx.hp)) : computeSyncedHp(this.hp, prevMaxHp, this.maxHp);
-    this.ui?.shopOverlay.refresh(this.shopContext(), this.waveIndex + 1, toast, pulseSlot, 0, false);
+    this.ui?.shopOverlay.refresh(this.shopContext(), this.waveIndex + 1, this.currentStats(), toast, pulseSlot);
     this.syncVisualsAndHud(0, 0, 0);
   }
 
   private syncVisualsAndHud(dt: number, moveX: number, moveY: number): void {
-    const formation = toFormationConfigs(this.slots, this.slotElements);
-    const edges = analyzePentagonEdges(formation);
-    const totalPressure = this.engine.slots.reduce((sum, s) => sum + s.pressure, 0);
-    this.playerView.sync(this.playerX, this.playerY, totalPressure, this.invulnMs, this.shield, formation, this.engine, edges, dt, moveX, moveY);
-    const waveDef = V3_WAVES[this.waveIndex];
-    this.ui?.hud.update({
-      wave: this.waveIndex + 1, totalWaves: V3_WAVES.length, realmName: waveDef.realmName,
-      remainingWaveMs: remainingWaveMs(this.waveState), isBossWave: Boolean(waveDef.isBossWave),
-      hp: this.hp, maxHp: this.maxHp, shield: this.shield, orbs: this.orbs, xinfaCount: countOwnedItems(this.ownedXinfa),
-      maxPressure: ENGINE_PARAMS.defaultMaxPressure, slots: this.slots, slotRuntimes: this.engine.slots, edges,
+    syncPlayerAndHud({
+      playerView: this.playerView, ui: this.ui, x: this.playerX, y: this.playerY,
+      invulnMs: this.invulnMs, shield: this.shield, slots: this.slots, slotElements: this.slotElements,
+      engine: this.engine, waveIndex: this.waveIndex, waveState: this.waveState,
+      hp: this.hp, maxHp: this.maxHp, orbs: this.orbs, ownedXinfa: this.ownedXinfa, dt, moveX, moveY,
     });
   }
 }

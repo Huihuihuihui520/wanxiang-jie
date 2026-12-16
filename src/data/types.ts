@@ -83,7 +83,7 @@ export type ArtifactTier = 1 | 2 | 3 | 4;
 export type PillKind = 'physique' | 'agility' | 'spirit';
 
 /** 游戏运行阶段 */
-export type GamePhase = 'starter' | 'combat' | 'breakthrough' | 'shop' | 'victory' | 'defeat';
+export type GamePhase = 'starter' | 'combat' | 'upgrade' | 'breakthrough' | 'shop' | 'victory' | 'defeat';
 
 /** 敌人类型 */
 export type EnemyKind =
