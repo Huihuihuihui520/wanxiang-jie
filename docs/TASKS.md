@@ -29,7 +29,7 @@
   - 波末「8 维淬脉升级 4 选 1」界面（含灵珠刷新）。
   - 竖屏三段式单手坊市 UI：上区（35%）正五边形阵眼拖拽换序/装卸/2 合 1 升阶/散功/6 灵珠改五行；中区（45%）2×2 防卡手发牌与红绿正负词条；下区（20%）刷新、8 维属性抽屉与「进入下一波」。
 
-- [ ] **Step 5：3 次大境界破境 + 第 20 波双阶段 Boss + 性能与体验收尾**
+- [x] **Step 5：3 次大境界破境 + 第 20 波双阶段 Boss + 性能与体验收尾**
   - 接入第 4/9/14 波过波破境三选一弹窗与规则增益。
   - 实现第 20 波「飞升大劫」双阶段 Boss（P1 弹幕圆环+红光冲锋；P2 <50% 血量激光扫射+召唤瘴妖，杀招预警 >= 0.65s）及完整结算界面。
   - 性能体检：己方投射物对象池上限 `160`（超限优先回收最早 `isDerived` 弹道）、敌弹上限 `120`，排查事件监听泄漏。
@@ -56,3 +56,7 @@
 - 隔离至 `src/_legacy/`：`ShopOverlay.ts`（原 `src/game/ShopOverlay.ts`）
 - 新增：`src/systems/upgrade.ts`、`src/game/UpgradeOverlay.ts`、`src/game/ShopPentagonView.ts`、`src/game/ShopStatsDrawer.ts`、`src/game/ShopOverlay.ts`、`tests/unit/upgrade.test.ts`
 - 修改：`src/data/types.ts`、`src/data/shop.ts`、`src/systems/shop.ts`、`src/game/ShopCardFormatter.ts`、`src/game/CombatHelper.ts`、`src/game/CombatRuntime.ts`、`src/game/RunDebug.ts`、`src/scenes/UiScene.ts`、`src/scenes/GameScene.ts`、`tests/unit/shop.test.ts`、`e2e/smoke.spec.ts`
+
+### Step 5（分支 `refactor/v3-portrait-mvp`，CI 全绿：[Run #49802168264](https://github.com/Huihuihuihui520/wanxiang-jie/actions/runs/49802168264)）
+- 新增：`src/data/breakthroughData.ts`、`src/systems/breakthrough.ts`、`src/systems/bossLogic.ts`、`tests/unit/breakthrough.test.ts`、`tests/unit/bossLogic.test.ts`
+- 修改：`src/data/types.ts`、`src/data/wavesData.ts`、`src/systems/fiveElementEngine.ts`、`src/systems/wave.ts`、`src/systems/shop.ts`、`src/game/EnemyAux.ts`、`src/game/BossController.ts`、`src/game/EnemyManager.ts`、`src/game/SkillExecutor.ts`、`src/game/ProjectileSystem.ts`、`src/game/AttackManager.ts`、`src/game/JuiceSystem.ts`、`src/game/CombatRuntime.ts`、`src/game/CombatHelper.ts`、`src/game/BreakthroughOverlay.ts`、`src/game/Hud.ts`、`src/game/ResultOverlay.ts`、`src/game/ShopStatsDrawer.ts`、`src/game/ShopOverlay.ts`、`src/game/FloatingJoystick.ts`、`src/game/PlayerInput.ts`、`src/game/RunDebug.ts`、`src/scenes/UiScene.ts`、`src/scenes/GameScene.ts`、`tests/unit/waves.test.ts`、`tests/unit/projectilePool.test.ts`、`tests/unit/shop.test.ts`、`e2e/smoke.spec.ts`
