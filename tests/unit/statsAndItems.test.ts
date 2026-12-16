@@ -55,10 +55,13 @@ describe('v3.0 Step 3：8 维淬脉属性、线性 EHP 护体、噬灵节流器�
     expect(base.shieldCap).toBe(50);
 
     const keys: StatKey[] = ['maxHp', 'armor', 'moveSpeedPct', 'strength', 'spirit', 'atkSpeedPct', 'critRatePct', 'lifestealPct'];
+    const intKeys = new Set<StatKey>(['maxHp', 'armor', 'strength', 'spirit']);
     for (const key of keys) {
-      expect(calcStatUpgradeValue(key, 1)).toBeCloseTo(STAT_UPGRADE_BASE[key] * UPGRADE_RARITY_MULT[1]);
-      expect(calcStatUpgradeValue(key, 2)).toBeCloseTo(STAT_UPGRADE_BASE[key] * UPGRADE_RARITY_MULT[2]);
-      expect(calcStatUpgradeValue(key, 3)).toBeCloseTo(STAT_UPGRADE_BASE[key] * UPGRADE_RARITY_MULT[3]);
+      for (const rarity of [1, 2, 3] as const) {
+        const expected = STAT_UPGRADE_BASE[key] * UPGRADE_RARITY_MULT[rarity];
+        if (intKeys.has(key)) expect(calcStatUpgradeValue(key, rarity)).toBe(Math.round(expected));
+        else expect(calcStatUpgradeValue(key, rarity)).toBeCloseTo(expected);
+      }
     }
 
     const upgrades = createStatUpgrades();
