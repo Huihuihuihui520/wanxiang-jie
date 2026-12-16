@@ -140,7 +140,7 @@ export class ShopOverlay {
     }).setOrigin(0.5);
     statsBg.on('pointerdown', () => {
       if (this.latestCtx && this.latestStats) {
-        this.statsDrawer.show(this.latestStats, this.latestCtx.hp, this.latestCtx.ownedXinfa);
+        this.statsDrawer.show(this.latestStats, this.latestCtx.hp, this.latestCtx.ownedXinfa, this.latestCtx.breakthroughs ?? []);
       }
     });
 

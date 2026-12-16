@@ -1,98 +1,121 @@
-// 第 4/9/14 波通关后「破境赐法（仙品心法三选一）」全屏选择面板
+// 第 4/9/14 波过波「大境界破境（筑基/金丹/元婴）免费 3 选 1」竖屏原生 540×960 弹窗
 
 import Phaser from 'phaser';
 import { DEPTH } from '../config/depth';
-import { ITEM_RARITY_META } from '../data/itemsData';
-import type { ItemDef } from '../data/types';
-import { createLegacyScaledOverlay, LEGACY_HEIGHT, LEGACY_WIDTH, uiText } from './UiTheme';
+import { GAME_HEIGHT, GAME_WIDTH } from '../config/display';
+import type { BreakthroughDef } from '../data/types';
+import { uiText } from './UiTheme';
 
 export interface BreakthroughCallbacks {
-  readonly onPick: (def: ItemDef) => void;
+  readonly onPick: (def: BreakthroughDef) => void;
 }
 
-const CARD_X = [280, 640, 1000] as const;
+export const BREAKTHROUGH_CARD_Y = [278, 488, 698] as const;
+
+interface BreakthroughCardView {
+  readonly bg: Phaser.GameObjects.Rectangle;
+  readonly tagText: Phaser.GameObjects.Text;
+  readonly nameText: Phaser.GameObjects.Text;
+  readonly descText: Phaser.GameObjects.Text;
+  readonly ctaText: Phaser.GameObjects.Text;
+  def: BreakthroughDef | null;
+}
 
 export class BreakthroughOverlay {
-  private readonly root: Phaser.GameObjects.Container;
   private readonly container: Phaser.GameObjects.Container;
+  private readonly titleText: Phaser.GameObjects.Text;
   private readonly subtitle: Phaser.GameObjects.Text;
-  private readonly cards: {
-    readonly bg: Phaser.GameObjects.Rectangle;
-    readonly nameText: Phaser.GameObjects.Text;
-    readonly tagText: Phaser.GameObjects.Text;
-    readonly descText: Phaser.GameObjects.Text;
-    readonly pickBtn: Phaser.GameObjects.Rectangle;
-    readonly pickText: Phaser.GameObjects.Text;
-    def: ItemDef | null;
-  }[] = [];
+  private readonly cards: BreakthroughCardView[] = [];
 
   constructor(scene: Phaser.Scene, callbacks: BreakthroughCallbacks) {
-    const scaled = createLegacyScaledOverlay(scene, DEPTH.overlay + 5, 'breakthrough-overlay', 0.9);
-    this.root = scaled.root;
-    this.container = scaled.content;
+    this.container = scene.add
+      .container(0, 0)
+      .setDepth(DEPTH.overlay + 5)
+      .setVisible(false)
+      .setName('breakthrough-overlay')
+      .setScrollFactor(0, 0, true);
 
-    const panel = scene.add.rectangle(LEGACY_WIDTH / 2, LEGACY_HEIGHT / 2, 1180, 620, 0x050814, 0.96).setStrokeStyle(2, 0xfbbf24, 0.45);
-    const title = uiText(scene, LEGACY_WIDTH / 2, 104, '破境赐法 · 仙品心法三选一', {
-      fontSize: '32px', color: '#fde68a', fontStyle: 'bold',
+    const backdrop = scene.add
+      .rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x05070c, 0.94)
+      .setInteractive();
+    const panel = scene.add
+      .rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, 512, 920, 0x0b1020, 1)
+      .setStrokeStyle(2.5, 0xfbbf24, 0.85);
+
+    this.titleText = uiText(scene, GAME_WIDTH / 2, 74, '', {
+      fontSize: '26px', color: '#fde68a', fontStyle: 'bold',
     }).setOrigin(0.5);
-    this.subtitle = uiText(scene, LEGACY_WIDTH / 2, 150, '境界突破！择一道心法铭刻周天，随后前往坊市整备', {
-      fontSize: '17px', color: '#e2e8f0',
+    this.subtitle = uiText(scene, GAME_WIDTH / 2, 122, '', {
+      fontSize: '13.5px', color: '#e2e8f0', align: 'center', wordWrap: { width: 468 },
     }).setOrigin(0.5);
 
-    this.container.add([panel, title, this.subtitle]);
+    this.container.add([backdrop, panel, this.titleText, this.subtitle]);
 
     for (let i = 0; i < 3; i++) {
-      const x = CARD_X[i];
-      const y = 370;
-      const bg = scene.add.rectangle(x, y, 310, 320, 0x1e1b4b, 0.96).setStrokeStyle(2.5, 0xfbbf24, 0.9);
-      const nameText = uiText(scene, x, y - 122, '', { fontSize: '24px', color: '#fef08a', fontStyle: 'bold' }).setOrigin(0.5);
-      const tagText = uiText(scene, x, y - 84, '', { fontSize: '14px', color: '#a5b4fc', fontStyle: 'bold' }).setOrigin(0.5);
-      const descText = uiText(scene, x, y - 8, '', {
-        fontSize: '17px', color: '#f8fafc', align: 'center', wordWrap: { width: 274, useAdvancedWrap: true }, lineSpacing: 7,
-      }).setOrigin(0.5);
-
-      const pickBtn = scene.add.rectangle(x, y + 114, 210, 46, 0xd97706, 1)
-        .setStrokeStyle(2, 0xfde68a, 1)
+      const x = GAME_WIDTH / 2;
+      const y = BREAKTHROUGH_CARD_Y[i];
+      const bg = scene.add
+        .rectangle(x, y, 476, 182, 0x1e1b4b, 0.96)
+        .setStrokeStyle(2.5, 0xfbbf24, 0.9)
         .setInteractive({ useHandCursor: true });
-      const pickText = uiText(scene, x, y + 114, '择此仙法', { fontSize: '18px', color: '#ffffff', fontStyle: 'bold' }).setOrigin(0.5);
+      const tagText = uiText(scene, x - 216, y - 64, '', {
+        fontSize: '12.5px', color: '#a5b4fc', fontStyle: 'bold',
+      }).setOrigin(0, 0.5);
+      const ctaText = uiText(scene, x + 216, y - 64, '免费铭刻 ▶', {
+        fontSize: '14px', color: '#fde68a', fontStyle: 'bold',
+      }).setOrigin(1, 0.5);
+      const nameText = uiText(scene, x - 216, y - 26, '', {
+        fontSize: '23px', color: '#fef08a', fontStyle: 'bold',
+      }).setOrigin(0, 0.5);
+      const descText = uiText(scene, x - 216, y + 26, '', {
+        fontSize: '14.5px', color: '#f8fafc', lineSpacing: 5, wordWrap: { width: 432 },
+      }).setOrigin(0, 0.5);
 
-      const card = { bg, nameText, tagText, descText, pickBtn, pickText, def: null as ItemDef | null };
-      pickBtn.on('pointerdown', () => {
-        if (card.def) {
-          const picked = card.def;
-          this.hide();
-          callbacks.onPick(picked);
-        }
+      const card: BreakthroughCardView = { bg, tagText, nameText, descText, ctaText, def: null };
+      bg.on('pointerover', () => bg.setFillStyle(0x2e286b, 1).setScale(1.015));
+      bg.on('pointerout', () => bg.setFillStyle(0x1e1b4b, 0.96).setScale(1));
+      bg.on('pointerdown', () => {
+        if (!card.def) return;
+        const picked = card.def;
+        this.hide();
+        callbacks.onPick(picked);
       });
+
       this.cards.push(card);
-      this.container.add([bg, nameText, tagText, descText, pickBtn, pickText]);
+      this.container.add([bg, tagText, ctaText, nameText, descText]);
     }
+
+    const footer = uiText(scene, GAME_WIDTH / 2, 864, '大境界破境为永久免费规则增益，铭刻后自动进入坊市', {
+      fontSize: '12.5px', color: '#94a3b8',
+    }).setOrigin(0.5);
+    this.container.add(footer);
   }
 
-  show(waveCleared: number, choices: readonly ItemDef[]): void {
-    this.subtitle.setText(`第 ${waveCleared} 波突破！择一丹药或心法铭刻周天，随后前往坊市整备`);
+  show(waveCleared: number, choices: readonly BreakthroughDef[]): void {
+    const realmLabel = choices[0]?.realmName ?? '大境界';
+    this.titleText.setText(`${realmLabel}破境 · 大境界三选一`);
+    this.subtitle.setText(`第 ${waveCleared} 波突破成功！免费择 1 项规则真意铭刻本命阵`);
+
     for (let i = 0; i < this.cards.length; i++) {
       const c = this.cards[i];
       const def = choices[i] ?? null;
       c.def = def;
       const vis = def !== null;
-      c.bg.setVisible(vis);
-      c.nameText.setVisible(vis);
+      c.bg.setVisible(vis).setScale(1);
       c.tagText.setVisible(vis);
+      c.nameText.setVisible(vis);
       c.descText.setVisible(vis);
-      c.pickBtn.setVisible(vis);
-      c.pickText.setVisible(vis);
+      c.ctaText.setVisible(vis);
       if (!def) continue;
+      c.tagText.setText(def.tag);
       c.nameText.setText(def.name);
-      const rMeta = ITEM_RARITY_META[def.rarity];
-      const kindTxt = def.kind === 'rule' ? '规则心法' : '丹药秘籍';
-      c.tagText.setText(`${rMeta.label} · ${kindTxt}`);
       c.descText.setText(def.desc);
     }
-    this.root.setVisible(true);
+
+    this.container.setVisible(true);
   }
 
   hide(): void {
-    this.root.setVisible(false);
+    this.container.setVisible(false);
   }
 }

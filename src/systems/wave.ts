@@ -84,7 +84,7 @@ export function stepWaveSpawns(
   if (waveDef.isBossWave && !state.bossSpawned && room > 0) {
     state.bossSpawned = true;
     state.spawnedTotal += 1;
-    spawns.push('boss_placeholder');
+    spawns.push('boss_ascension');
     room -= 1;
   }
 

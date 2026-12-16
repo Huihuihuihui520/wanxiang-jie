@@ -1,6 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import { ARENA } from '../src/config/arena';
 import { CAMERA_CONFIG, GAME_HEIGHT, GAME_WIDTH } from '../src/config/display';
+import { BREAKTHROUGH_CARD_Y } from '../src/game/BreakthroughOverlay';
+import { RESULT_RESTART_BTN_POS } from '../src/game/ResultOverlay';
 import { SHOP_NEXT_BTN_POS, SHOP_OFFER_POS, SHOP_STATS_BTN_POS } from '../src/game/ShopOverlay';
 import { ELEM_PICK_X, ELEM_PICK_Y, PENTAGON_NODE_POS } from '../src/game/ShopPentagonView';
 import { STATS_DRAWER_CLOSE_POS } from '../src/game/ShopStatsDrawer';
@@ -174,11 +176,69 @@ test('战败后弹出竖屏结算面板，点击再来一局完整重置回到�
   await expect.poll(async () => (await readState(page)).phase).toBe('defeat');
   await expect.poll(async () => {
     if ((await readState(page)).phase === 'starter') return 'starter';
-    await clickLogic(page, 270, 625);
+    await clickLogic(page, RESULT_RESTART_BTN_POS.x, RESULT_RESTART_BTN_POS.y);
     return (await readState(page)).phase;
   }).toBe('starter');
   const reset = await readState(page);
   expect(reset.wave).toBe(1);
   expect(reset.hp).toBe(100);
+  expect(errors).toEqual([]);
+});
+
+test('第 4 波筑基破境三选一、第 20 波双阶段 Boss 通关结算与重开零指针泄漏', async ({ page }) => {
+  await page.setViewportSize({ width: 540, height: 960 });
+  const errors = collectErrors(page);
+  await openGame(page);
+  await pickFirstStarter(page, true);
+
+  // 1. 跳到第 4 波清波 -> 淬脉升级 -> 触发筑基破境 3 选 1
+  await page.evaluate(() => {
+    const scene = window.__GAME__!.scene.getScene('GameScene') as GameScene;
+    scene.debugJumpToWave(4);
+    scene.debugFinishWave();
+  });
+  await expect.poll(async () => (await readState(page)).phase).toBe('upgrade');
+  await clickLogic(page, 270, UPGRADE_CARD_Y[0]);
+  await expect.poll(async () => (await readState(page)).phase).toBe('breakthrough');
+
+  const btState = await readState(page);
+  expect(btState.breakthroughChoices).toEqual(['BT_SWORD_WAVE', 'BT_PIERCE_PLUS', 'BT_BLAST_MASTER']);
+  await page.screenshot({ path: 'test-results/breakthrough.png' });
+  await clickLogic(page, 270, BREAKTHROUGH_CARD_Y[0]);
+  await expect.poll(async () => (await readState(page)).phase).toBe('shop');
+  expect((await readState(page)).breakthroughs).toEqual(['BT_SWORD_WAVE']);
+
+  // 2. 跳到第 20 波：飞升劫主登场 -> 压血进 P2 -> 击杀进入胜利结算
+  await page.evaluate(() => {
+    const scene = window.__GAME__!.scene.getScene('GameScene') as GameScene;
+    scene.debugJumpToWave(20);
+  });
+  await expect.poll(async () => (await readState(page)).boss?.phase ?? 0).toBe(1);
+  const bossP1 = await readState(page);
+  expect(bossP1.boss?.name).toBe('飞升劫主');
+  expect(bossP1.boss?.maxHp).toBe(15000);
+
+  await page.evaluate(() => {
+    const scene = window.__GAME__!.scene.getScene('GameScene') as GameScene;
+    scene.debugDamageBoss(8000);
+  });
+  await expect.poll(async () => (await readState(page)).boss?.phase ?? 0).toBe(2);
+  await page.screenshot({ path: 'test-results/boss-p2.png' });
+
+  await page.evaluate(() => {
+    const scene = window.__GAME__!.scene.getScene('GameScene') as GameScene;
+    scene.debugDamageBoss(10000);
+  });
+  await expect.poll(async () => (await readState(page)).phase).toBe('victory');
+  await page.screenshot({ path: 'test-results/victory.png' });
+
+  // 3. 点击再来一局完整重置，且指针数量不随重开泄漏
+  await clickLogic(page, RESULT_RESTART_BTN_POS.x, RESULT_RESTART_BTN_POS.y);
+  await expect.poll(async () => (await readState(page)).phase).toBe('starter');
+  const reset = await readState(page);
+  expect(reset.wave).toBe(1);
+  expect(reset.breakthroughs).toEqual([]);
+  const pointersTotal = await page.evaluate(() => window.__GAME__!.input.pointers.length);
+  expect(pointersTotal).toBeLessThanOrEqual(4);
   expect(errors).toEqual([]);
 });

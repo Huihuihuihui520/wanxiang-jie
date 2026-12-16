@@ -1,7 +1,7 @@
 // 调试与冒烟测试状态快照构造器（独立文件，保持 GameScene 精简）
 
 import { ARENA } from '../config/arena';
-import type { Element, GamePhase, PillKind, SlotArtifact } from '../data/types';
+import type { BossHudInfo, BreakthroughId, Element, GamePhase, PillKind, SlotArtifact } from '../data/types';
 import type { FiveElementEngineState, PentagonEdgeInfo } from '../systems/fiveElementEngine';
 import type { ShopOffer } from '../systems/shop';
 import type { PlayerStats } from '../systems/stats';
@@ -16,6 +16,8 @@ export interface DebugState {
   isBossWave: boolean;
   starterChoices: string[];
   upgradeChoices: StatUpgradeChoice[];
+  breakthroughs: BreakthroughId[];
+  breakthroughChoices: BreakthroughId[];
   x: number;
   y: number;
   hp: number;
@@ -30,6 +32,9 @@ export interface DebugState {
   kills: number;
   annihilations: number;
   enemies: number;
+  activeProjectiles: number;
+  activeEnemyBullets: number;
+  boss: BossHudInfo | null;
   pills: Record<PillKind, number>;
   stats: PlayerStats;
   ownedXinfa: Record<string, number>;
@@ -48,6 +53,8 @@ export interface DebugSnapshotInput {
   isBossWave: boolean;
   starterChoices: string[];
   upgradeChoices: readonly StatUpgradeChoice[];
+  breakthroughs: readonly BreakthroughId[];
+  breakthroughChoices: readonly BreakthroughId[];
   x: number;
   y: number;
   hp: number;
@@ -61,6 +68,9 @@ export interface DebugSnapshotInput {
   kills: number;
   annihilations: number;
   enemies: number;
+  activeProjectiles: number;
+  activeEnemyBullets: number;
+  boss: BossHudInfo | null;
   pills: Record<PillKind, number>;
   stats: PlayerStats;
   ownedXinfa: Record<string, number>;
@@ -80,6 +90,8 @@ export function buildDebugState(input: DebugSnapshotInput): DebugState {
     isBossWave: input.isBossWave,
     starterChoices: [...input.starterChoices],
     upgradeChoices: input.upgradeChoices.map((c) => ({ ...c })),
+    breakthroughs: [...input.breakthroughs],
+    breakthroughChoices: [...input.breakthroughChoices],
     x: input.x,
     y: input.y,
     hp: input.hp,
@@ -94,6 +106,9 @@ export function buildDebugState(input: DebugSnapshotInput): DebugState {
     kills: input.kills,
     annihilations: input.annihilations,
     enemies: input.enemies,
+    activeProjectiles: input.activeProjectiles,
+    activeEnemyBullets: input.activeEnemyBullets,
+    boss: input.boss ? { ...input.boss } : null,
     pills: { ...input.pills },
     stats: { ...input.stats },
     ownedXinfa: { ...input.ownedXinfa },

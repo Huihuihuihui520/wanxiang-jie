@@ -48,6 +48,10 @@ export class AttackManager {
     }
   }
 
+  get activeProjectileCount(): number {
+    return this.projectiles.activeCount;
+  }
+
   executeCast(
     cast: FiveElementCastEvent,
     px: number,
@@ -60,6 +64,8 @@ export class AttackManager {
     critRate: number,
     enemies: EnemyManager,
     callbacks: AttackCallbacks,
+    rangedBonusPierce = 0,
+    meleeSwordWave = false,
   ): void {
     const skill = SKILL_BY_ID[cast.skillId];
     if (!skill) return;
@@ -97,13 +103,15 @@ export class AttackManager {
     const hitEnemy = this.buildHitFn(enemies, callbacks);
     executeSkillCast(skill, px, py, aim, damage, token, {
       enemies,
-      spawnProj: (cfg) => this.projectiles.spawn(cfg, this.batchCounters),
+      spawnProj: (cfg) => this.projectiles.spawn(cfg, this.batchCounters, (bid) => callbacks.onReleaseBatch(bid)),
       hitEnemy,
       pixelVfx: (id, x, y, opts) => this.pixelVfx.play(id, x, y, opts),
       playAreaVfx: (id, x, y, r, opts) => this.pixelVfx.playArea(id, x, y, r, opts),
       drawMeleeFlash: (kind, x, y, ang, range, wOrArc, col) =>
         this.drawMeleeFlash(kind, x, y, ang, range, wOrArc, col),
       callbacks,
+      rangedBonusPierce,
+      meleeSwordWave,
     });
   }
 

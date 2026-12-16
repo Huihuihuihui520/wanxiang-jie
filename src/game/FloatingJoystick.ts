@@ -24,7 +24,9 @@ export class FloatingJoystick {
     for (const obj of [this.base, this.knob]) {
       obj.setScrollFactor(0).setDepth(DEPTH.joystick).setVisible(false);
     }
-    scene.input.addPointer(1);
+    if (scene.input.manager.pointersTotal < 3) {
+      scene.input.addPointer(1);
+    }
     scene.input.on('pointerdown', this.onDown, this);
     scene.input.on('pointermove', this.onMove, this);
     scene.input.on('pointerup', this.onUp, this);

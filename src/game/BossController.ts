@@ -1,14 +1,14 @@
-// 第 20 波双阶段终极 Boss 控制器（P1 弹幕圆环+红光冲锋；P2 <=8500 HP 激光预警+召唤瘴妖）
+// 第 20 波双阶段终极 Boss 控制器（P1 弹幕圆环+红光冲锋；P2 <50% 血量激光扫射+召唤瘴妖）
 
 import { ARENA } from '../config/arena';
 import { clampToArena } from '../systems/arena';
-import { distPointToSegmentSq } from '../systems/geometry';
+import { BOSS_PARAMS, stepBossBrain } from '../systems/bossLogic';
 import type { EnemyAux } from './EnemyAux';
 import type { EnemyInstance } from './EnemyManager';
 
 export interface BossStepResult {
   readonly beamHitDamage: number;
-  readonly summonShooter: boolean;
+  readonly phaseChangedTo2: boolean;
 }
 
 export function stepAscensionBoss(
@@ -20,94 +20,88 @@ export function stepAscensionBoss(
   playerRadius: number,
   moveScale: number,
   aux: EnemyAux,
+  enemyCount: number,
 ): BossStepResult {
   const def = e.def;
-  const phase2 = e.hp <= 8500;
-  let beamHitDamage = 0;
-  let summonShooter = false;
+  const out = stepBossBrain({
+    x: e.x,
+    y: e.y,
+    hp: e.hp,
+    maxHp: e.maxHp,
+    radius: e.radius,
+    speed: def.speed,
+    telegraphMs: def.telegraphMs ?? BOSS_PARAMS.telegraphMs,
+    chargeDistance: def.chargeDistance ?? 440,
+    chargeSpeed: def.chargeSpeed ?? 520,
+    chargeWidth: def.chargeWidth ?? 68,
+    aiState: e.aiState,
+    aiTimerMs: e.aiTimerMs,
+    chargeDirX: e.chargeDirX,
+    chargeDirY: e.chargeDirY,
+    chargeLeft: e.chargeLeft,
+    boss: e.boss,
+    dtMs,
+    dt,
+    px,
+    py,
+    playerRadius,
+    moveScale,
+    bounds: ARENA,
+  });
 
-  if (e.aiState === 'telegraph') {
-    e.aiTimerMs += dtMs;
-    if (e.aiTimerMs >= (def.telegraphMs ?? 700)) {
-      aux.releaseTelegraph(e.telegraph);
-      e.telegraph = null;
-      if (e.bossPendingAction === 'beam') {
-        // 结算宽 52px、长 900px 的即时红莲劫光
-        const bx1 = e.x + e.chargeDirX * 900;
-        const by1 = e.y + e.chargeDirY * 900;
-        const hitR = 26 + playerRadius;
-        if (distPointToSegmentSq(px, py, e.x, e.y, bx1, by1) <= hitR * hitR) {
-          beamHitDamage = 28;
-        }
-        e.aiState = 'chase';
-        e.aiTimerMs = 0;
-        e.bossPendingAction = 'charge';
-      } else {
-        e.aiState = 'charge';
-        e.aiTimerMs = 0;
-        e.chargeLeft = def.chargeDistance ?? 440;
-      }
-    }
-    return { beamHitDamage, summonShooter };
-  }
+  e.x = out.x;
+  e.y = out.y;
+  e.aiState = out.aiState;
+  e.aiTimerMs = out.aiTimerMs;
+  e.chargeDirX = out.chargeDirX;
+  e.chargeDirY = out.chargeDirY;
+  e.chargeLeft = out.chargeLeft;
 
-  if (e.aiState === 'charge') {
-    const step = Math.min(e.chargeLeft, (def.chargeSpeed ?? 520) * dt);
-    const next = clampToArena(e.x + e.chargeDirX * step, e.y + e.chargeDirY * step, e.radius, ARENA);
-    e.x = next.x;
-    e.y = next.y;
-    e.chargeLeft -= step;
-    if (e.chargeLeft <= 0) {
-      e.aiState = 'chase';
-      e.aiTimerMs = 0;
-      e.bossPendingAction = phase2 ? 'beam' : 'charge';
-    }
-    return { beamHitDamage, summonShooter };
-  }
-
-  // chase 状态：朝主角缓慢逼近，周期性发弹幕环与蓄力杀招
-  const dx = px - e.x;
-  const dy = py - e.y;
-  const dist = Math.hypot(dx, dy) || 1;
-  const speed = (phase2 ? def.speed * 1.2 : def.speed) * moveScale;
-  const moved = clampToArena(e.x + (dx / dist) * speed * dt, e.y + (dy / dist) * speed * dt, e.radius, ARENA);
-  e.x = moved.x;
-  e.y = moved.y;
-
-  e.bossRingTimerMs += dtMs;
-  const ringCd = phase2 ? 2200 : 2800;
-  if (e.bossRingTimerMs >= ringCd) {
-    e.bossRingTimerMs = 0;
-    const count = phase2 ? 14 : 10;
-    const baseAng = Math.atan2(dy, dx);
-    for (let i = 0; i < count; i++) {
-      const a = baseAng + (Math.PI * 2 * i) / count;
-      aux.spawnBullet(e.x, e.y, Math.cos(a), Math.sin(a), phase2 ? 235 : 205, 8, phase2 ? 16 : 13);
-    }
-    if (phase2) summonShooter = true;
-  }
-
-  e.aiTimerMs += dtMs;
-  const skillCd = phase2 ? 3200 : (def.chargeCooldownMs ?? 4200);
-  if (e.aiTimerMs >= skillCd) {
-    e.aiState = 'telegraph';
-    e.aiTimerMs = 0;
-    e.chargeDirX = dx / dist;
-    e.chargeDirY = dy / dist;
-    const useBeam = phase2 && e.bossPendingAction === 'beam';
-    e.bossPendingAction = useBeam ? 'beam' : 'charge';
+  if (out.telegraphAction === 'start_beam') {
     e.telegraph = aux.acquireTelegraph(
       e.x,
       e.y,
       e.chargeDirX,
       e.chargeDirY,
-      useBeam ? 900 : (def.chargeDistance ?? 440),
-      useBeam ? 52 : (def.chargeWidth ?? 68),
+      BOSS_PARAMS.beamLength,
+      BOSS_PARAMS.beamWidth,
       e.radius,
     );
+  } else if (out.telegraphAction === 'start_charge') {
+    e.telegraph = aux.acquireTelegraph(
+      e.x,
+      e.y,
+      e.chargeDirX,
+      e.chargeDirY,
+      def.chargeDistance ?? 440,
+      def.chargeWidth ?? 68,
+      e.radius,
+    );
+  } else if (out.telegraphAction === 'end') {
+    aux.releaseTelegraph(e.telegraph);
+    e.telegraph = null;
   }
 
-  return { beamHitDamage, summonShooter };
+  if (out.beamActive) {
+    aux.drawBossBeam(e.x, e.y, out.beamAngle, BOSS_PARAMS.beamLength, BOSS_PARAMS.beamWidth);
+  } else {
+    aux.clearBossBeam();
+  }
+
+  for (const b of out.bullets) {
+    aux.spawnBullet(b.x, b.y, b.dirX, b.dirY, b.speed, b.radius, b.damage);
+  }
+  for (let i = 0; i < out.summonShooterCount && enemyCount + i < 24; i++) {
+    const ox = i % 2 === 0 ? -120 : 120;
+    const oy = i < 2 ? 75 : -75;
+    const pos = clampToArena(e.x + ox, e.y + oy, 16, ARENA);
+    aux.queueSpawn('shooter', BOSS_PARAMS.summonHpMul, pos.x, pos.y);
+  }
+
+  return {
+    beamHitDamage: out.beamHitDamage,
+    phaseChangedTo2: out.phaseChangedTo2,
+  };
 }
 
 export function stepCharger(

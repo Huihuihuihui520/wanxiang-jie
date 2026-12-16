@@ -1,9 +1,27 @@
 // v3.0 撞墙晕眩与竖屏坊市回调辅助（保持 GameScene 精简）
 
+import { LIMITS } from '../config/limits';
+import { PLAYER_BASE } from '../data/shop';
+import type { BreakthroughId, Element, RunStatsSummary, SlotArtifact } from '../data/types';
+import { V3_WAVES } from '../data/wavesData';
+import type { UiScene } from '../scenes/UiScene';
+import {
+  calcTotalAnnihilationDamageMul,
+  getSlotSameElemCritBonus,
+  type BreakthroughModifiers,
+} from '../systems/breakthrough';
 import { applyWallStun } from '../systems/enemyStatus';
 import type { Rng } from '../systems/rng';
-import { releaseAnnihilationBatch, tryConsumeAnnihilation, type FiveElementEngineState } from '../systems/fiveElementEngine';
-import type { PlayerStats, RuleModifiers } from '../systems/stats';
+import {
+  analyzePentagonEdges,
+  releaseAnnihilationBatch,
+  toFormationConfigs,
+  tryConsumeAnnihilation,
+  type FiveElementEngineState,
+  type PentagonEdgeInfo,
+} from '../systems/fiveElementEngine';
+import { countOwnedItems, type PlayerStats, type RuleModifiers } from '../systems/stats';
+import { isWaveFinished, stepWaveSpawns, type WaveState } from '../systems/wave';
 import {
   buyOffer,
   buyOfferIntoSlot,
@@ -21,6 +39,19 @@ import {
 import type { AttackManager } from './AttackManager';
 import type { AttackCallbacks } from './AttackTypes';
 import type { AudioFx } from './AudioFx';
+import {
+  applyBlastHealTick,
+  applyCombatIncomingDamage,
+  applyNascentAuraTick,
+  stepFormationCombat,
+  tryCombatDeathSave,
+  type WaveCombatCounters,
+} from './CombatRuntime';
+import type { EnemyInstance, EnemyKillCallback, EnemyManager } from './EnemyManager';
+import type { JuiceSystem } from './JuiceSystem';
+import type { OrbManager } from './OrbManager';
+import type { PlayerView } from './PlayerView';
+import type { ShopCallbacks } from './ShopOverlay';
 import type { EnemyInstance, EnemyKillCallback, EnemyManager } from './EnemyManager';
 import type { JuiceSystem } from './JuiceSystem';
 import type { ShopCallbacks } from './ShopOverlay';
@@ -101,6 +132,8 @@ export interface SceneAttackCallbackDeps {
   readonly getPlayerPos: () => { x: number; y: number };
   readonly stats: PlayerStats;
   readonly rules: RuleModifiers;
+  readonly btMods: BreakthroughModifiers;
+  readonly edges: readonly PentagonEdgeInfo[];
   readonly rng: Rng;
   readonly engine: FiveElementEngineState;
   readonly attacks: AttackManager;
@@ -113,6 +146,7 @@ export interface SceneAttackCallbackDeps {
 }
 
 export function createSceneAttackCallbacks(d: SceneAttackCallbackDeps): AttackCallbacks {
+  const blastDamageMul = calcTotalAnnihilationDamageMul(d.rules.annihilationDamageMul, d.btMods.annihilationDamageBonus);
   return {
     getPlayerPos: d.getPlayerPos,
     closeRangeMul: d.rules.closeRangeDamageMul,
@@ -127,12 +161,156 @@ export function createSceneAttackCallbacks(d: SceneAttackCallbackDeps): AttackCa
       const res = tryConsumeAnnihilation(d.engine, batchId, false);
       if (!res) return;
       d.onAnnihilate();
+      const critRate = Math.min(1, d.stats.critRate + getSlotSameElemCritBonus(res.slotIndex, d.edges, d.btMods.sameEdgeCritBonus));
       d.attacks.triggerAnnihilationBlast(
-        hx, hy, res.element, res.partnerElement, d.stats.spirit, d.stats.critRate, d.rng(),
-        d.enemies, d.juice, d.audio, d.onKill, d.rules.annihilationRadiusMul, d.rules.annihilationDamageMul,
+        hx, hy, res.element, res.partnerElement, d.stats.spirit, critRate, d.rng(),
+        d.enemies, d.juice, d.audio, d.onKill, d.rules.annihilationRadiusMul, blastDamageMul,
         () => d.onLifesteal(d.stats.lifestealRate),
       );
     },
     onReleaseBatch: (batchId) => releaseAnnihilationBatch(d.engine, batchId),
+  };
+}
+
+export function buildRunStatsSummary(params: {
+  victory: boolean;
+  waveIndex: number;
+  kills: number;
+  annihilations: number;
+  totalOrbsEarned: number;
+  ownedXinfa: Readonly<Record<string, number>>;
+  breakthroughs: readonly BreakthroughId[];
+  slots: readonly (SlotArtifact | null)[];
+  slotElements: readonly Element[];
+  stats: PlayerStats;
+}): RunStatsSummary {
+  const waveDef = V3_WAVES[Math.min(V3_WAVES.length - 1, Math.max(0, params.waveIndex))];
+  return {
+    wavesCleared: params.victory ? V3_WAVES.length : params.waveIndex,
+    kills: params.kills,
+    annihilations: params.annihilations,
+    grandCycles: 0,
+    totalOrbsEarned: params.totalOrbsEarned,
+    realmName: params.victory ? '飞升大乘' : waveDef.realmName,
+    itemCount: countOwnedItems(params.ownedXinfa),
+    breakthroughs: [...params.breakthroughs],
+    slots: params.slots.map((s) => (s ? { ...s } : null)),
+    slotElements: [...params.slotElements],
+    statsLine: `血${params.stats.maxHp} · 护${params.stats.armor} · 力${params.stats.strength} · 灵${params.stats.spirit} · 速+${Math.round(params.stats.atkSpeedPct * 100)}% · 暴${Math.round(params.stats.critRate * 100)}%`,
+  };
+}
+
+export function hideAllUiOverlays(ui: UiScene | null): void {
+  if (!ui) return;
+  ui.startOverlay.hide();
+  ui.upgradeOverlay.hide();
+  ui.breakthroughOverlay.hide();
+  ui.shopOverlay.hide();
+  ui.codexModal.hide();
+}
+
+export interface CombatFrameInput {
+  dtMs: number;
+  dt: number;
+  playerX: number;
+  playerY: number;
+  cursorAngle: number;
+  hp: number;
+  maxHp: number;
+  shield: number;
+  invulnMs: number;
+  waveIndex: number;
+  waveState: WaveState;
+  slots: readonly (SlotArtifact | null)[];
+  slotElements: readonly Element[];
+  engine: FiveElementEngineState;
+  counters: WaveCombatCounters;
+  stats: PlayerStats;
+  rules: RuleModifiers;
+  btMods: BreakthroughModifiers;
+  rng: Rng;
+  enemies: EnemyManager;
+  attacks: AttackManager;
+  orbManager: OrbManager;
+  playerView: PlayerView;
+  juice: JuiceSystem;
+  audio: AudioFx;
+  ui: UiScene;
+  cameraView: Phaser.Geom.Rectangle;
+  telegraphScratch: { x: number; y: number }[];
+  onKill: EnemyKillCallback;
+  onLifesteal: (rate: number) => void;
+}
+
+export interface CombatFrameResult {
+  hp: number;
+  shield: number;
+  invulnMs: number;
+  gainedOrbs: number;
+  annihilationsAdded: number;
+  dead: boolean;
+  waveFinished: boolean;
+  waveVictory: boolean;
+  isBossWave: boolean;
+}
+
+export function stepCombatFrame(p: CombatFrameInput): CombatFrameResult {
+  p.counters.combatElapsedMs += p.dtMs;
+  let hp = p.hp;
+  const invulnMs = p.invulnMs > 0 ? Math.max(0, p.invulnMs - p.dtMs) : 0;
+  applyNascentAuraTick(p.counters, p.dtMs, p.btMods, p.enemies, p.juice, p.playerX, p.playerY);
+  const waveDef = V3_WAVES[p.waveIndex];
+  for (const kind of stepWaveSpawns(p.waveState, waveDef, p.dtMs, p.enemies.count, LIMITS.maxEnemies, p.rng)) {
+    p.enemies.spawn(kind, waveDef.hpMultiplier, p.rng, 1);
+  }
+  let annihilationsAdded = 0;
+  const edges = analyzePentagonEdges(toFormationConfigs(p.slots, p.slotElements));
+  const attackCb = createSceneAttackCallbacks({
+    getPlayerPos: () => ({ x: p.playerX, y: p.playerY }),
+    stats: p.stats, rules: p.rules, btMods: p.btMods, edges, rng: p.rng, engine: p.engine,
+    attacks: p.attacks, enemies: p.enemies, juice: p.juice, audio: p.audio,
+    onLifesteal: p.onLifesteal,
+    onAnnihilate: () => {
+      annihilationsAdded += 1;
+      hp = applyBlastHealTick(p.counters, p.btMods, hp, p.maxHp);
+    },
+    onKill: p.onKill,
+  });
+  stepFormationCombat({
+    engine: p.engine, slots: p.slots, slotElements: p.slotElements, dtMs: p.dtMs,
+    stats: p.stats, rules: p.rules, btMods: p.btMods, playerX: p.playerX, playerY: p.playerY, cursorAngle: p.cursorAngle,
+    enemies: p.enemies, attacks: p.attacks, playerView: p.playerView, audio: p.audio, attackCb,
+  });
+  const tick = p.enemies.update(p.dtMs, p.dt, p.playerX, p.playerY, PLAYER_BASE.radius, p.stats.spirit, p.stats.enemySpeedMul, waveDef.damageMultiplier, {
+    onKill: p.onKill,
+    onWallHit: (e) => handleWallCrash(e),
+    onBossPhase2: (bx, by) => { p.juice.onBossPhase2(bx, by); p.audio.play('annihilate'); },
+  });
+  const gainedOrbs = p.orbManager.update(p.dt, p.playerX, p.playerY, p.stats.pickupRadius);
+  if (gainedOrbs > 0) p.audio.playOrb();
+
+  const dmgRes = applyCombatIncomingDamage({
+    hp, shield: p.shield, invulnMs,
+    bulletDamage: tick.bulletDamage, contactDamage: tick.contactDamage,
+    armor: p.stats.armor, playerView: p.playerView, juice: p.juice, audio: p.audio,
+  });
+  hp = dmgRes.hp;
+  let nextInvuln = dmgRes.invulnMs;
+  if (dmgRes.dead) {
+    const save = tryCombatDeathSave(hp, p.maxHp, p.btMods, p.counters, p.enemies, p.juice, p.audio, p.playerX, p.playerY);
+    if (!save.saved) {
+      return {
+        hp, shield: dmgRes.shield, invulnMs: nextInvuln, gainedOrbs, annihilationsAdded,
+        dead: true, waveFinished: false, waveVictory: false, isBossWave: Boolean(waveDef.isBossWave),
+      };
+    }
+    hp = save.nextHp;
+    nextInvuln = Math.max(nextInvuln, save.invulnMs);
+  }
+  p.ui.offscreenWarnings.update(p.enemies.getActiveTelegraphOrigins(p.telegraphScratch), p.cameraView, p.dtMs);
+  const waveEnd = isWaveFinished(p.waveState, waveDef);
+  return {
+    hp, shield: dmgRes.shield, invulnMs: nextInvuln, gainedOrbs, annihilationsAdded,
+    dead: false, waveFinished: waveEnd.finished, waveVictory: waveEnd.victory, isBossWave: Boolean(waveDef.isBossWave),
   };
 }

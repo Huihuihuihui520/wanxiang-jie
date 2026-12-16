@@ -5,7 +5,7 @@ import { DEPTH } from '../config/depth';
 import { GAME_WIDTH } from '../config/display';
 import { ELEMENT_META } from '../data/elements';
 import { SKILL_BY_ID, SKILL_TIER_NAMES } from '../data/skillsData';
-import type { SlotArtifact } from '../data/types';
+import type { BossHudInfo, SlotArtifact } from '../data/types';
 import type { PentagonEdgeInfo, SlotRuntimeState } from '../systems/fiveElementEngine';
 import { uiText } from './UiTheme';
 
@@ -24,6 +24,7 @@ export interface HudSnapshot {
   readonly slots: readonly (SlotArtifact | null)[];
   readonly slotRuntimes: readonly SlotRuntimeState[];
   readonly edges: readonly PentagonEdgeInfo[];
+  readonly boss?: BossHudInfo | null;
 }
 
 interface MiniSlotView {
@@ -33,6 +34,7 @@ interface MiniSlotView {
 
 const SLOT_X = [58, 164, 270, 376, 482] as const;
 const HP_BAR_W = 248;
+const BOSS_BAR_W = 480;
 
 export class Hud {
   private readonly waveText: Phaser.GameObjects.Text;
@@ -45,6 +47,9 @@ export class Hud {
   private readonly muteBg: Phaser.GameObjects.Rectangle;
   private readonly muteText: Phaser.GameObjects.Text;
   private readonly slotViews: MiniSlotView[] = [];
+  private readonly bossBarGroup: Phaser.GameObjects.Container;
+  private readonly bossHpFill: Phaser.GameObjects.Rectangle;
+  private readonly bossHpText: Phaser.GameObjects.Text;
 
   constructor(scene: Phaser.Scene, onToggleMute: () => void) {
     scene.add.rectangle(GAME_WIDTH / 2, 49, GAME_WIDTH, 98, 0x0b0d14, 0.94).setScrollFactor(0).setDepth(DEPTH.hud);
@@ -118,6 +123,20 @@ export class Hud {
         .setDepth(DEPTH.hud);
       this.slotViews.push({ bg, label });
     }
+
+    this.bossBarGroup = scene.add.container(0, 0).setScrollFactor(0).setDepth(DEPTH.hud + 2).setVisible(false);
+    const bossBg = scene.add
+      .rectangle(GAME_WIDTH / 2 - BOSS_BAR_W / 2, 114, BOSS_BAR_W, 18, 0x0b0d14, 0.92)
+      .setOrigin(0, 0.5)
+      .setStrokeStyle(1.5, 0xf43f5e, 0.95);
+    this.bossHpFill = scene.add
+      .rectangle(GAME_WIDTH / 2 - BOSS_BAR_W / 2 + 1, 114, BOSS_BAR_W - 2, 14, 0xe11d48, 1)
+      .setOrigin(0, 0.5);
+    const midTick = scene.add.rectangle(GAME_WIDTH / 2, 114, 2, 18, 0xfef08a, 0.85);
+    this.bossHpText = uiText(scene, GAME_WIDTH / 2, 114, '', {
+      fontSize: '11.5px', color: '#ffffff', fontStyle: 'bold',
+    }).setOrigin(0.5);
+    this.bossBarGroup.add([bossBg, this.bossHpFill, midTick, this.bossHpText]);
   }
 
   setMuted(muted: boolean): void {
@@ -168,6 +187,18 @@ export class Hud {
       view.bg.setFillStyle(0x1b2436, 1).setStrokeStyle(rt?.annihilationLoaded ? 2.5 : 1.5, rt?.annihilationLoaded ? 0xff7a26 : meta.hex, 1);
       const shortName = def.name.slice(0, 2);
       view.label.setText(`${meta.label}·${shortName}[${SKILL_TIER_NAMES[item.tier]}]${pTag}${loadTag}`).setColor(meta.css);
+    }
+
+    const boss = snap.boss;
+    if (boss && boss.maxHp > 0) {
+      const bRatio = Math.max(0, Math.min(1, boss.hp / boss.maxHp));
+      this.bossHpFill.width = Math.max(0, (BOSS_BAR_W - 2) * bRatio);
+      this.bossHpFill.fillColor = boss.phase === 2 ? 0xff1e3c : 0xe11d48;
+      const phaseTag = boss.phase === 2 ? '二阶段·狂暴' : '一阶段';
+      this.bossHpText.setText(`${boss.name}（${phaseTag}） ${Math.max(0, Math.ceil(boss.hp))}/${boss.maxHp}`);
+      this.bossBarGroup.setVisible(true);
+    } else {
+      this.bossBarGroup.setVisible(false);
     }
   }
 }

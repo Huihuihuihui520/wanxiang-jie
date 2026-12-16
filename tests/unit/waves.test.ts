@@ -30,10 +30,9 @@ describe('v3.0 20波限时生存配置、占位Boss与红光走位可达性', ()
     expect(V3_WAVES[13].spawnIntervalMs).toBe(650);
     expect(V3_WAVES[13].maxConcurrent).toBe(52);
 
-    expect(ENEMY_DEFS.boss_placeholder.hp).toBe(6000);
-    expect(ENEMY_DEFS.boss_placeholder.contactDamage).toBe(32);
-    expect(ENEMY_DEFS.boss_placeholder.speed).toBe(120);
-    expect(ENEMY_DEFS.boss_placeholder.knockbackResist).toBeCloseTo(0.1);
+    expect(ENEMY_DEFS.boss_ascension.name).toBe('飞升劫主');
+    expect(ENEMY_DEFS.boss_ascension.hp).toBe(15000);
+    expect(ENEMY_DEFS.boss_ascension.telegraphMs).toBeGreaterThanOrEqual(650);
   });
 
   it('所有含前摇预警的敌招满足纯走位可躲避公式 (t_warn * v_player > W/2 + r + 20)', () => {
@@ -53,7 +52,7 @@ describe('v3.0 20波限时生存配置、占位Boss与红光走位可达性', ()
     }
   });
 
-  it('1–19 波倒计时归零自动胜利过波；20 波击杀占位Boss才胜，超时判负', () => {
+  it('1–19 波倒计时归零自动胜利过波；20 波击杀飞升劫主才胜，超时判负', () => {
     const rng = createRng(42);
     const w1 = V3_WAVES[0];
     const s1 = createWaveState(w1);
@@ -65,7 +64,7 @@ describe('v3.0 20波限时生存配置、占位Boss与红光走位可达性', ()
     const w20 = V3_WAVES[19];
     const s20 = createWaveState(w20);
     const firstSpawn = stepWaveSpawns(s20, w20, 1000, 0, 50, rng);
-    expect(firstSpawn).toContain('boss_placeholder');
+    expect(firstSpawn).toContain('boss_ascension');
     expect(isWaveFinished(s20, w20)).toEqual({ finished: false, victory: false });
 
     markBossKilled(s20);

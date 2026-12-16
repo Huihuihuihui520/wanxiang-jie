@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { getBreakthroughChoicesForWave } from '../../src/data/breakthroughData';
 import { ITEM_BY_ID } from '../../src/data/itemsData';
 import { createDefaultSlotElements, createStartingSlots, STARTER_SKILL_IDS } from '../../src/data/skillsData';
 import { createRng } from '../../src/systems/rng';
@@ -13,7 +14,6 @@ import {
   openWaveShop,
   refreshCost,
   refreshShop,
-  rollBreakthroughChoices,
   rollShopOffers,
   rollStarterChoices,
   sellSlot,
@@ -152,16 +152,15 @@ describe('v3.0 Step 4 坊市发牌、扫码免刷、6 灵珠改五行与拖拽�
     expect(ctx.slotElements[0]).toBe('fire');
   });
 
-  it('I01–I20 可无限叠层，R01–R04 唯一不可叠层；破境候选无重复且跳过已拥有唯一心法', () => {
+  it('I01–I20 可无限叠层，R01–R04 唯一不可叠层；W4/W9/W14 破境各产出 3 个不重复大境界词条', () => {
     expect(isItemEligible(ITEM_BY_ID.I01, { I01: 9 })).toBe(true);
     expect(isItemEligible(ITEM_BY_ID.R01, { R01: 1 })).toBe(false);
     expect(isItemEligible(ITEM_BY_ID.R02, {})).toBe(true);
 
-    const rng = createRng(999);
-    const slots = createStartingSlots('W01', 'metal');
-    const picks = rollBreakthroughChoices(rng, slots, { R01: 1 });
-    expect(picks).toHaveLength(3);
-    expect(new Set(picks.map((p) => p.id)).size).toBe(3);
-    expect(picks.every((p) => p.id !== 'R01')).toBe(true);
+    for (const wave of [4, 9, 14] as const) {
+      const picks = getBreakthroughChoicesForWave(wave);
+      expect(picks).toHaveLength(3);
+      expect(new Set(picks.map((p) => p.id)).size).toBe(3);
+    }
   });
 });

@@ -9,7 +9,7 @@ export class PlayerInput {
   private readonly keys: Keys;
 
   constructor(
-    scene: Phaser.Scene,
+    private readonly scene: Phaser.Scene,
     private readonly joystick: FloatingJoystick,
   ) {
     this.keys = scene.input.keyboard!.addKeys('up,down,left,right,w,a,s,d') as Keys;
@@ -27,5 +27,13 @@ export class PlayerInput {
       vy /= len;
     }
     return { x: vx, y: vy };
+  }
+
+  destroy(): void {
+    const kb = this.scene.input.keyboard;
+    if (!kb) return;
+    for (const key of Object.values(this.keys)) {
+      kb.removeKey(key);
+    }
   }
 }

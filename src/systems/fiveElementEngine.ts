@@ -180,6 +180,7 @@ export function createFiveElementState(
   slots: readonly FormationSlotConfig[],
   initialRemainingRatio = 0.2,
   globalAtkSpeedBonus = 0,
+  slot0CdMul = 1,
 ): FiveElementEngineState {
   const edges = analyzePentagonEdges(slots);
   const runtime: SlotRuntimeState[] = [];
@@ -190,7 +191,12 @@ export function createFiveElementState(
       runtime.push({ remainingCD: 0, elapsedInCycleMs: 0, baseCdSnapshot: 0, minCdFloor: 0, pressure: 0, annihilationLoaded: false, annihilationSourceElement: null });
       continue;
     }
-    const { effectiveBaseCD, minCdFloor } = computeSlotCooldown(def.cooldownMs, globalAtkSpeedBonus, getSlotSameElemBonus(i, edges));
+    const { effectiveBaseCD, minCdFloor } = computeSlotCooldown(
+      def.cooldownMs,
+      globalAtkSpeedBonus,
+      getSlotSameElemBonus(i, edges),
+      i === 0 ? slot0CdMul : 1,
+    );
     runtime.push({
       remainingCD: effectiveBaseCD * initialRemainingRatio,
       elapsedInCycleMs: 0,
@@ -209,8 +215,9 @@ export function resetWaveEngine(
   slots: readonly FormationSlotConfig[],
   initialRemainingRatio = 0.2,
   globalAtkSpeedBonus = 0,
+  slot0CdMul = 1,
 ): void {
-  const fresh = createFiveElementState(slots, initialRemainingRatio, globalAtkSpeedBonus);
+  const fresh = createFiveElementState(slots, initialRemainingRatio, globalAtkSpeedBonus, slot0CdMul);
   for (let i = 0; i < ENGINE_PARAMS.slotCount; i++) state.slots[i] = fresh.slots[i];
   state.pendingBatches.clear();
 }

@@ -56,6 +56,40 @@ export type StatKey =
   | 'critRatePct'
   | 'lifestealPct';
 
+/** 大境界标识：筑基 / 金丹 / 元婴 */
+export type BreakthroughRealm = 'foundation' | 'core' | 'nascent';
+
+/** v3.0 9 个大境界破境词条 ID */
+export type BreakthroughId =
+  | 'BT_SWORD_WAVE'
+  | 'BT_PIERCE_PLUS'
+  | 'BT_BLAST_MASTER'
+  | 'BT_DEEP_PRESSURE'
+  | 'BT_BLAST_HEAL'
+  | 'BT_SAME_CRIT'
+  | 'BT_SLOT0_HASTE'
+  | 'BT_DEATH_SAVE'
+  | 'BT_NASCENT_AURA';
+
+/** 大境界破境三选一词条配置 */
+export interface BreakthroughDef {
+  readonly id: BreakthroughId;
+  readonly realm: BreakthroughRealm;
+  readonly realmName: string;
+  readonly triggerWave: 4 | 9 | 14;
+  readonly name: string;
+  readonly tag: string;
+  readonly desc: string;
+}
+
+/** 顶部 Boss 血条与阶段状态 */
+export interface BossHudInfo {
+  readonly name: string;
+  readonly hp: number;
+  readonly maxHp: number;
+  readonly phase: 1 | 2;
+}
+
 /** 道具与属性词条增减量（百分比以小数表示，如 0.06 = +6%） */
 export interface StatDelta {
   readonly maxHp?: number;
@@ -217,4 +251,10 @@ export interface RunStatsSummary {
   readonly annihilations: number;
   readonly grandCycles: number;
   readonly totalOrbsEarned: number;
+  readonly realmName: string;
+  readonly itemCount: number;
+  readonly breakthroughs: readonly BreakthroughId[];
+  readonly slots: readonly (SlotArtifact | null)[];
+  readonly slotElements: readonly Element[];
+  readonly statsLine: string;
 }

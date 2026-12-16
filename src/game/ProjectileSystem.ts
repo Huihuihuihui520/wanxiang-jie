@@ -49,6 +49,8 @@ interface ProjSlot {
 export class ProjectileSystem {
   private readonly pool: ProjSlot[] = [];
   private readonly activeList: ProjSlot[] = [];
+  private readonly updateScratch: ProjSlot[] = [];
+  private readonly hitScratch: EnemyInstance[] = [];
 
   constructor(scene: Phaser.Scene) {
     for (let i = 0; i < LIMITS.maxProjectiles; i++) {
@@ -80,11 +82,15 @@ export class ProjectileSystem {
     return this.activeList.length;
   }
 
-  spawn(cfg: ProjectileSpawn, batchCounters?: Map<number, number>): void {
+  spawn(
+    cfg: ProjectileSpawn,
+    batchCounters?: Map<number, number>,
+    onEvictBatch?: (batchId: number) => void,
+  ): void {
     const { slot, evicted } = acquirePoolSlot(this.pool, this.activeList, (s) => s.token.isDerived);
     if (!slot) return;
     if (evicted && slot.token.batchId !== null && batchCounters) {
-      this.decrementBatchCounter(slot.token.batchId, batchCounters);
+      this.decrementBatchCounter(slot.token.batchId, batchCounters, onEvictBatch);
     }
 
     slot.active = true;
@@ -124,7 +130,9 @@ export class ProjectileSystem {
     batchCounters: Map<number, number>,
   ): void {
     const dt = dtMs / 1000;
-    const snapshot = this.activeList.slice();
+    const snapshot = this.updateScratch;
+    snapshot.length = this.activeList.length;
+    for (let i = 0; i < this.activeList.length; i++) snapshot[i] = this.activeList[i];
 
     for (let i = snapshot.length - 1; i >= 0; i--) {
       const p = snapshot[i];
@@ -180,7 +188,8 @@ export class ProjectileSystem {
       const bx = p.x + nx * p.lineHalfWidth;
       const by = p.y + ny * p.lineHalfWidth;
 
-      const hits: EnemyInstance[] = [];
+      const hits = this.hitScratch;
+      hits.length = 0;
       for (const e of enemies.queryCircle(p.x, p.y, p.lineHalfWidth + p.radius)) {
         if (p.hitIds.has(e.id)) continue;
         if (onSegment(ax, ay, bx, by, p.radius, e.x, e.y, e.radius)) hits.push(e);
@@ -231,10 +240,18 @@ export class ProjectileSystem {
     return Math.max(0.85, radius / 7);
   }
 
-  private decrementBatchCounter(batchId: number, batchCounters: Map<number, number>): void {
+  private decrementBatchCounter(
+    batchId: number,
+    batchCounters: Map<number, number>,
+    onEvictBatch?: (batchId: number) => void,
+  ): void {
     const left = (batchCounters.get(batchId) ?? 1) - 1;
-    if (left <= 0) batchCounters.delete(batchId);
-    else batchCounters.set(batchId, left);
+    if (left <= 0) {
+      batchCounters.delete(batchId);
+      onEvictBatch?.(batchId);
+    } else {
+      batchCounters.set(batchId, left);
+    }
   }
 
   private deactivateSlot(

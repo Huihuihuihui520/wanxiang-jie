@@ -4,11 +4,12 @@ import Phaser from 'phaser';
 import { ARENA } from '../config/arena';
 import { DEPTH } from '../config/depth';
 import { LIMITS } from '../config/limits';
-import type { EnemyDef, EnemyKind } from '../data/types';
+import type { BossHudInfo, EnemyDef, EnemyKind } from '../data/types';
 import { ENEMY_DEFS } from '../data/wavesData';
 import { VFX_BY_ID } from '../data/vfxCatalog';
 import { clampToArena } from '../systems/arena';
-import { createEnemyStatus, resetEnemyStatus, stepEnemyStatus, type EnemyStatus } from '../systems/enemyStatus';
+import { createBossRuntime, resetBossRuntime, type BossAiState, type BossRuntimeData } from '../systems/bossLogic';
+import { applySlow, createEnemyStatus, resetEnemyStatus, stepEnemyStatus, type EnemyStatus } from '../systems/enemyStatus';
 import { computeKnockbackVelocity, decayVelocity } from '../systems/juice';
 import type { Rng } from '../systems/rng';
 import { SpatialGrid } from '../systems/spatialGrid';
@@ -36,15 +37,14 @@ export interface EnemyInstance {
   bonusOrbDroppedThisWave: boolean;
   scaleSpring: SpringState;
   readonly status: EnemyStatus;
-  aiState: 'chase' | 'telegraph' | 'charge';
+  aiState: BossAiState;
   aiTimerMs: number;
   chargeDirX: number;
   chargeDirY: number;
   chargeLeft: number;
   teleportTargetX: number;
   teleportTargetY: number;
-  bossRingTimerMs: number;
-  bossPendingAction: 'charge' | 'beam';
+  readonly boss: BossRuntimeData;
   telegraph: TelegraphHandle | null;
   readonly body: Phaser.GameObjects.Arc;
   readonly rodMark: Phaser.GameObjects.Sprite;
@@ -71,6 +71,7 @@ export interface EnemyUpdateCallbacks {
   readonly onKill: EnemyKillCallback;
   readonly onWallHit?: (enemy: EnemyInstance) => void;
   readonly onEnemyCollide?: (a: EnemyInstance, b: EnemyInstance) => void;
+  readonly onBossPhase2?: (x: number, y: number) => void;
 }
 
 export class EnemyManager {
@@ -93,7 +94,7 @@ export class EnemyManager {
         flashMs: 0, collideCdMs: 0, bonusOrbDroppedThisWave: false,
         scaleSpring: createSpring(1, 240, 14), status: createEnemyStatus(),
         aiState: 'chase', aiTimerMs: 0, chargeDirX: 1, chargeDirY: 0, chargeLeft: 0,
-        teleportTargetX: 0, teleportTargetY: 0, bossRingTimerMs: 0, bossPendingAction: 'charge',
+        teleportTargetX: 0, teleportTargetY: 0, boss: createBossRuntime(),
         telegraph: null, body, rodMark, hpBg, hpFill,
       });
     }
@@ -151,6 +152,7 @@ export class EnemyManager {
     return best ?? findNearest(px, py, this.activeList, maxRange);
   }
 
+  getActiveTelegraphOrigins(out: { x: number; y: number }[]): { x: number; y: number }[] { return this.aux.getActiveTelegraphOrigins(out); }
   clearBulletsInRadius(cx: number, cy: number, radius: number): number { return this.aux.clearBulletsInRadius(cx, cy, radius); }
   consumeFirstBulletInRadius(cx: number, cy: number, radius: number): boolean { return this.aux.consumeFirstBulletInRadius(cx, cy, radius); }
   clearBulletsInSector(px: number, py: number, angle: number, arcRad: number, range: number, reflectedOut?: ReflectedBulletSeed[]): number {
@@ -159,7 +161,17 @@ export class EnemyManager {
   findDensestBulletAngle(px: number, py: number, range: number, arcRad: number): number | null { return this.aux.findDensestBulletAngle(px, py, range, arcRad); }
   slowBulletsInRadius(cx: number, cy: number, radius: number, factor: number, ms: number): void { this.aux.slowBulletsInRadius(cx, cy, radius, factor, ms); }
   findNearestBullet(px: number, py: number, maxRange: number): { x: number; y: number } | null { return this.aux.findNearestBullet(px, py, maxRange); }
-  getActiveTelegraphOrigins(out: { x: number; y: number }[]): { x: number; y: number }[] { return this.aux.getActiveTelegraphOrigins(out); }
+  get activeBulletCount(): number { return this.aux.activeBulletCount; }
+  clearAllBullets(): number { return this.aux.clearAllBullets(); }
+  applyGlobalSlow(factor: number, durationMs: number): void { for (const e of this.activeList) if (e.active) applySlow(e.status, factor, durationMs); }
+  getBossStatus(): BossHudInfo | null {
+    const b = this.activeList.find((e) => e.active && e.def.isBoss);
+    return b ? { name: b.def.name, hp: b.hp, maxHp: b.maxHp, phase: b.boss.phase } : null;
+  }
+  damageBossForDebug(amount: number, onKill: EnemyKillCallback): boolean {
+    const b = this.activeList.find((e) => e.active && e.def.isBoss);
+    return b ? this.damage(b, amount, b.x, b.y, 0, onKill, false, false) : false;
+  }
 
   damage(
     enemy: EnemyInstance,
@@ -254,7 +266,7 @@ export class EnemyManager {
       }
 
       if (!tick.isImmobilized) {
-        const bRes = this.stepEnemyAi(e, dtMs, dt, px, py, playerRadius, tick.moveScale * greedySpeedMul, waveDmgMul);
+        const bRes = this.stepEnemyAi(e, dtMs, dt, px, py, playerRadius, tick.moveScale * greedySpeedMul, waveDmgMul, cb.onBossPhase2);
         beamDamage += bRes;
       }
       e.body.setScale(Math.max(0.45, stepSpring(e.scaleSpring, dt)));
@@ -306,6 +318,7 @@ export class EnemyManager {
   }
 
   private statusStroke(e: EnemyInstance): { w: number; c: number } {
+    if (e.def.isBoss && e.boss.phase === 2) return { w: 4, c: 0xfbbf24 };
     if (e.status.stunMs > 0) return { w: 3, c: 0xfacc15 };
     if (e.status.rootMs > 0) return { w: 3, c: 0xc084fc };
     if (e.status.burnStacks > 0) return { w: 2.5, c: 0xff7a26 };
@@ -324,7 +337,7 @@ export class EnemyManager {
     slot.scaleSpring = createSpring(1, 240, 14); pullSpring(slot.scaleSpring, -0.55);
     resetEnemyStatus(slot.status);
     slot.aiState = 'chase'; slot.aiTimerMs = def.initialAiTimerMs ?? 0;
-    slot.chargeLeft = 0; slot.bossRingTimerMs = 0; slot.bossPendingAction = 'charge'; slot.telegraph = null;
+    slot.chargeLeft = 0; resetBossRuntime(slot.boss); slot.telegraph = null;
     slot.body.setPosition(x, y).setRadius(def.radius).setScale(slot.scaleSpring.x).setFillStyle(def.color, 1)
       .setStrokeStyle(def.isElite ? 3 : 1.5, def.isElite ? 0xfef08a : 0x0f172a, 1).setVisible(true);
     applySpriteVfx(slot.rodMark, 'fx_lightning_rod');
@@ -333,35 +346,25 @@ export class EnemyManager {
     return true;
   }
 
-  private stepEnemyAi(e: EnemyInstance, dtMs: number, dt: number, px: number, py: number, playerRadius: number, moveScale: number, waveDmgMul: number): number {
+  private stepEnemyAi(e: EnemyInstance, dtMs: number, dt: number, px: number, py: number, playerRadius: number, moveScale: number, waveDmgMul: number, onBossPhase2?: (x: number, y: number) => void): number {
     if (e.kind === 'boss_ascension') {
-      const b = stepAscensionBoss(e, dtMs, dt, px, py, playerRadius, moveScale, this.aux);
-      if (b.summonShooter && this.count < 16) this.materialize('shooter', 8, ARENA.left + 60, ARENA.top + 70);
+      const b = stepAscensionBoss(e, dtMs, dt, px, py, playerRadius, moveScale, this.aux, this.count);
+      if (b.phaseChangedTo2) { e.body.setStrokeStyle(4, 0xfbbf24, 1); onBossPhase2?.(e.x, e.y); }
       return b.beamHitDamage;
     }
-    if (e.kind === 'charger_elite' || e.kind === 'boss_placeholder') {
-      stepCharger(e, dtMs, dt, px, py, moveScale, this.aux);
-      return 0;
-    }
+    if (e.kind === 'charger_elite' || e.kind === 'boss_placeholder') { stepCharger(e, dtMs, dt, px, py, moveScale, this.aux); return 0; }
     if (e.kind === 'teleporter_elite') { stepTeleporter(e, dtMs, dt, px, py, moveScale, waveDmgMul, this.aux); return 0; }
-
     const dx = px - e.x; const dy = py - e.y; const dist = Math.hypot(dx, dy);
     if (e.kind === 'shooter') {
       e.aiTimerMs += dtMs;
-      if (dist > 220 && dist > 1) {
-        const next = clampToArena(e.x + (dx / dist) * e.def.speed * moveScale * dt, e.y + (dy / dist) * e.def.speed * moveScale * dt, e.radius, ARENA);
-        e.x = next.x; e.y = next.y;
-      }
+      if (dist > 220 && dist > 1) { const n = clampToArena(e.x + (dx / dist) * e.def.speed * moveScale * dt, e.y + (dy / dist) * e.def.speed * moveScale * dt, e.radius, ARENA); e.x = n.x; e.y = n.y; }
       if (e.aiTimerMs >= (e.def.shootCooldownMs ?? 2200) && dist > 1) {
         e.aiTimerMs = 0;
         this.aux.spawnBullet(e.x, e.y, dx / dist, dy / dist, e.def.bulletSpeed ?? 200, e.def.bulletRadius ?? 7, Math.round((e.def.bulletDamage ?? 10) * waveDmgMul));
       }
       return 0;
     }
-    if (dist > 1) {
-      const next = clampToArena(e.x + (dx / dist) * e.def.speed * moveScale * dt, e.y + (dy / dist) * e.def.speed * moveScale * dt, e.radius, ARENA);
-      e.x = next.x; e.y = next.y;
-    }
+    if (dist > 1) { const n = clampToArena(e.x + (dx / dist) * e.def.speed * moveScale * dt, e.y + (dy / dist) * e.def.speed * moveScale * dt, e.radius, ARENA); e.x = n.x; e.y = n.y; }
     return 0;
   }
 
@@ -380,6 +383,7 @@ export class EnemyManager {
   }
 
   private deactivate(e: EnemyInstance): void {
+    if (e.def.isBoss) this.aux.clearBossBeam();
     this.aux.releaseTelegraph(e.telegraph);
     e.telegraph = null; e.active = false;
     e.body.setVisible(false); e.rodMark.setVisible(false); e.hpBg.setVisible(false); e.hpFill.setVisible(false);

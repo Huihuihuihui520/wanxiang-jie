@@ -65,8 +65,10 @@ export class EnemyAux {
   private readonly bullets: EnemyBullet[] = [];
   private readonly telegraphs: TelegraphHandle[] = [];
   private readonly markers: SpawnMarkerSlot[] = [];
+  private readonly beamGfx: Phaser.GameObjects.Graphics;
 
   constructor(scene: Phaser.Scene) {
+    this.beamGfx = scene.add.graphics().setDepth(DEPTH.enemyBullets).setVisible(false);
     for (let i = 0; i < LIMITS.maxEnemyBullets; i++) {
       const visual = scene.add
         .circle(0, 0, 7, 0xff1e56, 1)
@@ -284,7 +286,41 @@ export class EnemyAux {
     handle.text.setVisible(false);
   }
 
+  get activeBulletCount(): number {
+    let n = 0;
+    for (const b of this.bullets) if (b.active) n++;
+    return n;
+  }
+
+  clearAllBullets(): number {
+    let cleared = 0;
+    for (const b of this.bullets) {
+      if (!b.active) continue;
+      b.active = false;
+      b.slowMs = 0;
+      b.slowFactor = 1;
+      b.visual.setVisible(false);
+      cleared += 1;
+    }
+    return cleared;
+  }
+
+  drawBossBeam(x: number, y: number, angle: number, length: number, width: number): void {
+    const ex = x + Math.cos(angle) * length;
+    const ey = y + Math.sin(angle) * length;
+    this.beamGfx.clear().setVisible(true);
+    this.beamGfx.lineStyle(width, 0xff1e3c, 0.34).lineBetween(x, y, ex, ey);
+    this.beamGfx.lineStyle(width * 0.45, 0xfb7185, 0.72).lineBetween(x, y, ex, ey);
+    this.beamGfx.lineStyle(Math.max(4, width * 0.18), 0xfff0c2, 0.96).lineBetween(x, y, ex, ey);
+    this.beamGfx.fillStyle(0xfff0c2, 0.95).fillCircle(x, y, width * 0.36);
+  }
+
+  clearBossBeam(): void {
+    this.beamGfx.clear().setVisible(false);
+  }
+
   clearAll(): void {
+    this.clearBossBeam();
     for (const b of this.bullets) { b.active = false; b.slowMs = 0; b.slowFactor = 1; b.visual.setVisible(false); }
     for (const t of this.telegraphs) this.releaseTelegraph(t);
     for (const m of this.markers) { m.active = false; m.barA.setVisible(false); m.barB.setVisible(false); }

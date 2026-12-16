@@ -1,9 +1,11 @@
 // v3.0 8 个无属性基础招式（W01–W08）执行器（近战直线/扇面、远程单点/穿透/扇形、术法波/落雷）
 
 import Phaser from 'phaser';
+import { BREAKTHROUGH_PARAMS } from '../data/breakthroughData';
 import { getEffectiveSkillParams } from '../data/skillsData';
 import type { SkillDef } from '../data/types';
 import type { VfxId } from '../data/vfxCatalog';
+import { calcEffectivePierce, calcSwordWaveDamage } from '../systems/breakthrough';
 import { densestPoint, inSector, onSegment } from '../systems/geometry';
 import { findNearest, spreadAngles } from '../systems/targeting';
 import type { AttackCallbacks, CastToken, HitEnemyFn } from './AttackTypes';
@@ -33,6 +35,8 @@ export interface SkillExecDeps {
     colorHex: number,
   ) => void;
   readonly callbacks: AttackCallbacks;
+  readonly rangedBonusPierce: number;
+  readonly meleeSwordWave: boolean;
 }
 
 /** 根据招式形态自动索敌（近战/远程找最近，落雷找范围最密集敌群） */
@@ -77,6 +81,7 @@ export function executeSkillCast(
           deps.hitEnemy(e, damage, px, py, skill.knockback, token, false);
         }
       }
+      if (deps.meleeSwordWave && !token.isDerived) spawnDerivedSwordWave(px, py, aim, damage, token, deps);
       if (token.batchId !== null) deps.callbacks.onReleaseBatch(token.batchId);
       return;
     }
@@ -101,6 +106,7 @@ export function executeSkillCast(
           deps.hitEnemy(e, damage, px, py, skill.knockback, token, false);
         }
       }
+      if (deps.meleeSwordWave && !token.isDerived) spawnDerivedSwordWave(px, py, aim, damage, token, deps);
       if (token.batchId !== null) deps.callbacks.onReleaseBatch(token.batchId);
       return;
     }
@@ -117,7 +123,7 @@ export function executeSkillCast(
         damage,
         knockback: skill.knockback,
         lifeMs: (eff.range / spd) * 1050,
-        pierceLeft: eff.basePierce,
+        pierceLeft: calcEffectivePierce(skill.category, eff.basePierce, deps.rangedBonusPierce),
         vfxId: 'proj_needle',
         token,
       });
@@ -136,7 +142,7 @@ export function executeSkillCast(
         damage,
         knockback: skill.knockback,
         lifeMs: (eff.range / spd) * 1050,
-        pierceLeft: eff.basePierce,
+        pierceLeft: calcEffectivePierce(skill.category, eff.basePierce, deps.rangedBonusPierce),
         vfxId: 'proj_flying_sword',
         token,
       });
@@ -148,6 +154,7 @@ export function executeSkillCast(
       const spd = skill.projectileSpeed;
       const count = eff.projectileCount;
       const stepRad = Phaser.Math.DegToRad(skill.arcDeg) / Math.max(1, count - 1);
+      const pierce = calcEffectivePierce(skill.category, eff.basePierce, deps.rangedBonusPierce);
       for (const ang of spreadAngles(aim, count, stepRad)) {
         deps.spawnProj({
           x: px,
@@ -158,7 +165,7 @@ export function executeSkillCast(
           damage,
           knockback: skill.knockback,
           lifeMs: (eff.range / spd) * 1050,
-          pierceLeft: eff.basePierce,
+          pierceLeft: pierce,
           vfxId: 'proj_needle',
           token,
         });
@@ -205,4 +212,34 @@ export function executeSkillCast(
       return;
     }
   }
+}
+
+/** 筑基·剑气纵横：近战额外发一道 50% 威力穿透剑气波（强制 isDerived=true 且 batchId=null） */
+function spawnDerivedSwordWave(
+  px: number,
+  py: number,
+  aim: number,
+  primaryDamage: number,
+  token: CastToken,
+  deps: SkillExecDeps,
+): void {
+  const spd = BREAKTHROUGH_PARAMS.swordWaveSpeedPx;
+  deps.spawnProj({
+    x: px,
+    y: py,
+    vx: Math.cos(aim) * spd,
+    vy: Math.sin(aim) * spd,
+    radius: BREAKTHROUGH_PARAMS.swordWaveRadiusPx * token.areaMul,
+    lineHalfWidth: BREAKTHROUGH_PARAMS.swordWaveHalfWidthPx * token.areaMul,
+    damage: calcSwordWaveDamage(primaryDamage),
+    knockback: BREAKTHROUGH_PARAMS.swordWaveKnockback,
+    lifeMs: (BREAKTHROUGH_PARAMS.swordWaveRangePx / spd) * 1050,
+    pierceLeft: 999,
+    vfxId: 'proj_qi_blade',
+    token: {
+      ...token,
+      batchId: null,
+      isDerived: true,
+    },
+  });
 }

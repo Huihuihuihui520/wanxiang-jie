@@ -5,14 +5,23 @@ import { ARENA } from '../config/arena';
 import { LIMITS } from '../config/limits';
 import { RULE_ITEM_PARAMS } from '../data/itemsData';
 import { PLAYER_BASE } from '../data/shop';
-import type { Element, SlotArtifact } from '../data/types';
+import type { BossHudInfo, Element, SlotArtifact } from '../data/types';
 import { V3_WAVES } from '../data/wavesData';
 import { clampToArena } from '../systems/arena';
+import {
+  createBlastHealThrottler,
+  getSlotSameElemCritBonus,
+  resetBlastHealThrottler,
+  resolveDeathSave,
+  stepNascentAura,
+  tryTriggerBlastHeal,
+  type BlastHealThrottlerState,
+  type BreakthroughModifiers,
+} from '../systems/breakthrough';
 import { calcOverflowBoltDamage, resolveIncomingDamage, resolveWaveHeal } from '../systems/combat';
 import type { Rng } from '../systems/rng';
 import {
   analyzePentagonEdges,
-  ENGINE_PARAMS,
   stepFiveElementEngine,
   toFormationConfigs,
   type FiveElementEngineState,
@@ -39,21 +48,30 @@ import type { PlayerView } from './PlayerView';
 export interface WaveCombatCounters {
   combatElapsedMs: number;
   waveHealAccum: number;
+  deathSaveUsedThisWave: boolean;
+  nascentAuraTimerMs: number;
   readonly lifesteal: LifestealThrottlerState;
+  readonly blastHeal: BlastHealThrottlerState;
 }
 
 export function createWaveCounters(): WaveCombatCounters {
   return {
     combatElapsedMs: 0,
     waveHealAccum: 0,
+    deathSaveUsedThisWave: false,
+    nascentAuraTimerMs: 0,
     lifesteal: createLifestealThrottler(),
+    blastHeal: createBlastHealThrottler(),
   };
 }
 
 export function resetWaveCounters(c: WaveCombatCounters): void {
   c.combatElapsedMs = 0;
   c.waveHealAccum = 0;
+  c.deathSaveUsedThisWave = false;
+  c.nascentAuraTimerMs = 0;
   resetLifestealThrottler(c.lifesteal);
+  resetBlastHealThrottler(c.blastHeal);
 }
 
 export function processWaveHeal(
@@ -151,6 +169,8 @@ export function syncPlayerAndHud(params: {
   maxHp: number;
   orbs: number;
   ownedXinfa: Readonly<Record<string, number>>;
+  maxPressure: number;
+  boss: BossHudInfo | null;
   dt: number;
   moveX: number;
   moveY: number;
@@ -164,8 +184,8 @@ export function syncPlayerAndHud(params: {
     wave: params.waveIndex + 1, totalWaves: V3_WAVES.length, realmName: waveDef.realmName,
     remainingWaveMs: remainingWaveMs(params.waveState), isBossWave: Boolean(waveDef.isBossWave),
     hp: params.hp, maxHp: params.maxHp, shield: params.shield, orbs: params.orbs,
-    xinfaCount: countOwnedItems(params.ownedXinfa), maxPressure: ENGINE_PARAMS.defaultMaxPressure,
-    slots: params.slots, slotRuntimes: params.engine.slots, edges,
+    xinfaCount: countOwnedItems(params.ownedXinfa), maxPressure: params.maxPressure,
+    slots: params.slots, slotRuntimes: params.engine.slots, edges, boss: params.boss,
   });
 }
 
@@ -206,6 +226,60 @@ export function applyCombatIncomingDamage(params: {
   return { hp: res.hp, shield: res.shield, invulnMs: nextInvuln, dead: res.hp <= 0 };
 }
 
+export function applyNascentAuraTick(
+  counters: WaveCombatCounters,
+  dtMs: number,
+  btMods: BreakthroughModifiers,
+  enemies: EnemyManager,
+  juice: JuiceSystem,
+  px: number,
+  py: number,
+): void {
+  const aura = stepNascentAura(counters.nascentAuraTimerMs, dtMs, btMods.nascentAuraEnabled);
+  counters.nascentAuraTimerMs = aura.nextTimerMs;
+  if (aura.triggered) {
+    enemies.applyGlobalSlow(aura.slowFactor, aura.durationMs);
+    juice.onNascentAura(px, py);
+  }
+}
+
+export function applyBlastHealTick(
+  counters: WaveCombatCounters,
+  btMods: BreakthroughModifiers,
+  hp: number,
+  maxHp: number,
+): number {
+  if (btMods.annihilationHealAmount <= 0) return hp;
+  return tryTriggerBlastHeal(
+    counters.blastHeal,
+    counters.combatElapsedMs,
+    btMods.annihilationHealAmount,
+    btMods.annihilationHealCapPerSec,
+    hp,
+    maxHp,
+  ).nextHp;
+}
+
+export function tryCombatDeathSave(
+  hp: number,
+  maxHp: number,
+  btMods: BreakthroughModifiers,
+  counters: WaveCombatCounters,
+  enemies: EnemyManager,
+  juice: JuiceSystem,
+  audio: AudioFx,
+  px: number,
+  py: number,
+): { saved: boolean; nextHp: number; invulnMs: number } {
+  const res = resolveDeathSave(hp, maxHp, btMods.deathSavePerWave, counters.deathSaveUsedThisWave);
+  if (!res.triggered) return { saved: false, nextHp: hp, invulnMs: 0 };
+  counters.deathSaveUsedThisWave = true;
+  if (res.clearBullets) enemies.clearAllBullets();
+  juice.onDeathSave(px, py);
+  audio.play('waveClear');
+  return { saved: true, nextHp: res.nextHp, invulnMs: res.invulnMs };
+}
+
 export function stepFormationCombat(params: {
   engine: FiveElementEngineState;
   slots: readonly (SlotArtifact | null)[];
@@ -213,6 +287,7 @@ export function stepFormationCombat(params: {
   dtMs: number;
   stats: PlayerStats;
   rules: RuleModifiers;
+  btMods: BreakthroughModifiers;
   playerX: number;
   playerY: number;
   cursorAngle: number;
@@ -225,6 +300,8 @@ export function stepFormationCombat(params: {
   const formation = toFormationConfigs(params.slots, params.slotElements);
   const res = stepFiveElementEngine(params.engine, formation, params.dtMs, {
     globalAtkSpeedBonus: params.stats.atkSpeedPct,
+    maxPressure: params.btMods.maxPressure,
+    slot0CdMul: params.btMods.slot0CdMul,
     canFire: () => params.enemies.active.length > 0,
     onPressureOverflow: (_slotIdx, element) => {
       if (params.rules.overflowBoltOn) {
@@ -236,7 +313,11 @@ export function stepFormationCombat(params: {
   for (const cast of res.casts) {
     params.playerView.pulseCast(cast.slotIndex);
     params.audio.playCast(cast.pressure);
-    params.attacks.executeCast(cast, params.playerX, params.playerY, params.cursorAngle, params.stats.strength, params.stats.spirit, params.stats.maxHp, 1, params.stats.critRate, params.enemies, params.attackCb);
+    const critRate = Math.min(1, params.stats.critRate + getSlotSameElemCritBonus(cast.slotIndex, res.edges, params.btMods.sameEdgeCritBonus));
+    params.attacks.executeCast(
+      cast, params.playerX, params.playerY, params.cursorAngle, params.stats.strength, params.stats.spirit, params.stats.maxHp,
+      1, critRate, params.enemies, params.attackCb, params.btMods.rangedBonusPierce, params.btMods.meleeSwordWave,
+    );
   }
   params.attacks.update(params.dtMs, params.enemies, params.attackCb);
 }

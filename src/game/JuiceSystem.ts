@@ -212,6 +212,27 @@ export class JuiceSystem {
     this.onHurtAlpha?.(this.hurtAlpha);
   }
 
+  onDeathSave(x: number, y: number): void {
+    this.hitstopMs = Math.max(this.hitstopMs, 40);
+    addTrauma(this.trauma, 0.48);
+    this.spawnCircle(x, y, 0x38bdf8, 0.8, 3.2, 260);
+    this.spawnSparks(x, y, 0, Math.PI * 2, 22, 0xfef08a, 180, 420, 320);
+    this.spawnPopup(x, y - 24, '脱壳保命!', '#38bdf8', 1.45);
+  }
+
+  onNascentAura(x: number, y: number): void {
+    this.spawnCircle(x, y, 0xa855f7, 0.6, 3.4, 240);
+    this.spawnPopup(x, y - 24, '元婴威压', '#c084fc', 1.25);
+  }
+
+  onBossPhase2(x: number, y: number): void {
+    this.hitstopMs = Math.max(this.hitstopMs, 45);
+    addTrauma(this.trauma, 0.55);
+    this.spawnCircle(x, y, 0xff1e3c, 0.9, 3.8, 280);
+    this.spawnSparks(x, y, 0, Math.PI * 2, 26, 0xff1e3c, 220, 480, 360);
+    this.spawnPopup(x, y - 34, '劫相狂暴 · 二阶段!', '#ff1e3c', 1.5);
+  }
+
   clear(): void {
     this.hitstopMs = 0;
     this.shakeCooldownMs = 0;

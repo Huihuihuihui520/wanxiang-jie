@@ -4,7 +4,7 @@ import { ELEMENT_META } from '../data/elements';
 import { ITEM_BY_ID, ITEMS } from '../data/itemsData';
 import { SHOP_PARAMS } from '../data/shop';
 import { SKILL_BY_ID, SKILL_TIER_NAMES, SKILL_TIER_PRICES, SKILLS, STARTER_SKILL_IDS } from '../data/skillsData';
-import type { ArtifactTier, Element, ItemDef, PillKind, SkillDef, SlotArtifact } from '../data/types';
+import type { ArtifactTier, BreakthroughId, Element, ItemDef, PillKind, SkillDef, SlotArtifact } from '../data/types';
 import { V3_WAVES } from '../data/wavesData';
 import type { Rng } from './rng';
 
@@ -29,6 +29,7 @@ export interface RunShopContext {
   slots: (SlotArtifact | null)[];
   slotElements: Element[];
   ownedXinfa: Record<string, number>;
+  breakthroughs?: readonly BreakthroughId[];
   orbs: number;
   hp: number;
   maxHp: number;
@@ -197,18 +198,6 @@ export function openWaveShop(
   shop.refreshCount = 0;
   shop.freeRefreshLeft = freeRefreshLeft;
   shop.offers = rollShopOffers(shop.offers, rng, waveNumber, slots, ownedXinfa);
-}
-
-/** 第 4/9/14 波破境赐法三选一（Step 5 替换为大境界破境） */
-export function rollBreakthroughChoices(rng: Rng, _slots: readonly (SlotArtifact | null)[], ownedItems: Readonly<Record<string, number>>): ItemDef[] {
-  const eligible = ITEMS.filter((x) => isItemEligible(x, ownedItems));
-  const picks: ItemDef[] = [];
-  for (const rarity of [3, 2, 1] as const) {
-    const bucket = eligible.filter((x) => x.rarity === rarity && !picks.includes(x));
-    while (picks.length < 3 && bucket.length > 0) picks.push(bucket.splice(Math.floor(rng() * bucket.length), 1)[0]);
-    if (picks.length >= 3) break;
-  }
-  return picks;
 }
 
 function checkShelfClearedBonus(shop: ShopState): boolean {

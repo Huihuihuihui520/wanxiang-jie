@@ -60,11 +60,11 @@ export const ENEMY_DEFS: Record<EnemyKind, EnemyDef> = {
     chargeTriggerRange: 560, chargeDistance: 400, chargeSpeed: 500, chargeCooldownMs: 3600,
   },
   boss_ascension: {
-    kind: 'boss_ascension', name: '玄冥天尊·劫相', hp: 15000, speed: 72, radius: 34,
-    contactDamage: 24, orbDrop: 30, color: 0xf43f5e, isElite: true, isBoss: true, knockbackResist: 0,
-    initialAiTimerMs: 1500, telegraphMs: 700, chargeWidth: 68,
-    chargeTriggerRange: 620, chargeDistance: 440, chargeSpeed: 520, chargeCooldownMs: 4200,
-    shootCooldownMs: 2600, bulletSpeed: 225, bulletRadius: 8, bulletDamage: 16,
+    kind: 'boss_ascension', name: '飞升劫主', hp: 15000, speed: 80, radius: 34,
+    contactDamage: 26, orbDrop: 30, color: 0xf43f5e, isElite: true, isBoss: true, knockbackResist: 0,
+    initialAiTimerMs: 1500, telegraphMs: 750, chargeWidth: 68,
+    chargeTriggerRange: 640, chargeDistance: 440, chargeSpeed: 520, chargeCooldownMs: 4000,
+    shootCooldownMs: 2600, bulletSpeed: 225, bulletRadius: 8, bulletDamage: 15,
   },
 };
 

@@ -3,7 +3,7 @@
 import Phaser from 'phaser';
 import { DEPTH } from '../config/depth';
 import { GAME_HEIGHT, GAME_WIDTH } from '../config/display';
-import type { Element, ItemDef } from '../data/types';
+import type { BreakthroughDef, Element } from '../data/types';
 import { BreakthroughOverlay } from '../game/BreakthroughOverlay';
 import { CodexModal } from '../game/CodexModal';
 import { FloatingJoystick } from '../game/FloatingJoystick';
@@ -18,7 +18,7 @@ export interface UiSceneInitData {
   readonly onToggleMute: () => void;
   readonly onPickStarter: (defId: string, element: Element) => void;
   readonly upgradeCallbacks: UpgradeCallbacks;
-  readonly onPickBreakthrough: (def: ItemDef) => void;
+  readonly onPickBreakthrough: (def: BreakthroughDef) => void;
   readonly shopCallbacks: ShopCallbacks;
   readonly onRestart: () => void;
   readonly onReady: (ui: UiScene) => void;
@@ -73,6 +73,7 @@ export class UiScene extends Phaser.Scene {
     this.resultOverlay = new ResultOverlay(this, data.onRestart);
 
     this.events.once('shutdown', () => {
+      this.tweens?.killAll();
       this.joystick?.destroy();
       this.offscreenWarnings?.clear();
     });

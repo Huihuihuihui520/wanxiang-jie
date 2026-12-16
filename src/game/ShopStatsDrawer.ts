@@ -3,8 +3,10 @@
 import Phaser from 'phaser';
 import { DEPTH } from '../config/depth';
 import { GAME_HEIGHT, GAME_WIDTH } from '../config/display';
+import { BREAKTHROUGH_BY_ID } from '../data/breakthroughData';
 import { ITEM_BY_ID } from '../data/itemsData';
 import { ALL_STAT_KEYS, STAT_HINTS, STAT_LABELS } from '../data/shop';
+import type { BreakthroughId } from '../data/types';
 import { calcArmorDamageMultiplier } from '../systems/combat';
 import { countOwnedItems, type PlayerStats } from '../systems/stats';
 import { formatStatValue } from '../systems/upgrade';
@@ -97,7 +99,12 @@ export class ShopStatsDrawer {
     this.container.add([derivedBg, this.derivedText, itemsBg, this.itemsText, closeBg, closeText]);
   }
 
-  show(stats: PlayerStats, hp: number, ownedItems: Readonly<Record<string, number>>): void {
+  show(
+    stats: PlayerStats,
+    hp: number,
+    ownedItems: Readonly<Record<string, number>>,
+    breakthroughs: readonly BreakthroughId[] = [],
+  ): void {
     for (let i = 0; i < ALL_STAT_KEYS.length; i++) {
       const key = ALL_STAT_KEYS[i];
       const cell = this.cells[i];
@@ -117,9 +124,12 @@ export class ShopStatsDrawer {
       `灵珠掉落 ${Math.round(stats.orbDropMul * 100)}%   ｜   拾珠磁吸 ${stats.pickupRadius}px   ｜   敌怪移速 ${Math.round(stats.enemySpeedMul * 100)}%`,
     );
 
+    const btPart = breakthroughs.length > 0
+      ? `破境真意：${breakthroughs.map((id) => BREAKTHROUGH_BY_ID[id]?.name ?? id).join(' · ')}\n`
+      : '';
     const total = countOwnedItems(ownedItems);
     if (total === 0) {
-      this.itemsText.setText('已购丹药与心法：暂无（购买坊市道具后将在此汇总）');
+      this.itemsText.setText(`${btPart}已购丹药与心法：暂无（购买坊市道具后将在此汇总）`);
     } else {
       const parts: string[] = [];
       for (const [id, count] of Object.entries(ownedItems)) {
@@ -127,7 +137,7 @@ export class ShopStatsDrawer {
         const def = ITEM_BY_ID[id];
         if (def) parts.push(count > 1 ? `${def.name}×${count}` : def.name);
       }
-      this.itemsText.setText(`已购丹药与心法（共 ${total} 件）：\n${parts.join(' · ')}`);
+      this.itemsText.setText(`${btPart}已购丹药与心法（共 ${total} 件）：\n${parts.join(' · ')}`);
     }
 
     this.container.setVisible(true);
