@@ -1,5 +1,6 @@
 // v3.0 撞墙晕眩与竖屏坊市回调辅助（保持 GameScene 精简）
 
+import type Phaser from 'phaser';
 import { LIMITS } from '../config/limits';
 import { PLAYER_BASE } from '../data/shop';
 import type { BreakthroughId, Element, RunStatsSummary, SlotArtifact } from '../data/types';
@@ -51,9 +52,6 @@ import type { EnemyInstance, EnemyKillCallback, EnemyManager } from './EnemyMana
 import type { JuiceSystem } from './JuiceSystem';
 import type { OrbManager } from './OrbManager';
 import type { PlayerView } from './PlayerView';
-import type { ShopCallbacks } from './ShopOverlay';
-import type { EnemyInstance, EnemyKillCallback, EnemyManager } from './EnemyManager';
-import type { JuiceSystem } from './JuiceSystem';
 import type { ShopCallbacks } from './ShopOverlay';
 
 /** 撞壁晕眩（500ms 晕眩，1500ms 单怪冷却） */
