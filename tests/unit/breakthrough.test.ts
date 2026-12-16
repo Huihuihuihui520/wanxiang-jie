@@ -68,14 +68,24 @@ describe('v3.0 Step 5 三次大境界破境（筑基/金丹/元婴）纯逻辑',
     expect(getSlotSameElemCritBonus(0, inactiveEdges, mods.sameEdgeCritBonus)).toBe(0);
 
     const state = createFiveElementState(formation, 0);
-    // 槽 0(金, 300ms) -> 槽 1(水, 1300ms) 连续喂招 8 次不溢出，第 9 次才触发满层溢出
+    // 仅允许 0 号位开火喂招 1 号位：前 8 次叠至 8 层不溢出，第 9 次触发满层溢出
     let overflowCount = 0;
-    for (let t = 0; t < 9; t++) {
-      const res = stepFiveElementEngine(state, formation, 310, { maxPressure: mods.maxPressure });
+    for (let t = 0; t < 8; t++) {
+      const res = stepFiveElementEngine(state, formation, 310, {
+        maxPressure: mods.maxPressure,
+        canFire: (idx) => idx === 0,
+      });
       overflowCount += res.overflows.length;
     }
-    expect(state.slots[1].pressure).toBeLessThanOrEqual(8);
-    expect(overflowCount).toBeGreaterThanOrEqual(1);
+    expect(state.slots[1].pressure).toBe(8);
+    expect(overflowCount).toBe(0);
+
+    const overflowRes = stepFiveElementEngine(state, formation, 310, {
+      maxPressure: mods.maxPressure,
+      canFire: (idx) => idx === 0,
+    });
+    expect(state.slots[1].pressure).toBe(8);
+    expect(overflowRes.overflows).toHaveLength(1);
   });
 
   it('金丹：以杀养元每次湮灭爆回 2 血，每秒滑动窗口硬上限 6 血', () => {
