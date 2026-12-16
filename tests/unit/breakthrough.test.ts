@@ -55,7 +55,17 @@ describe('v3.0 Step 5 三次大境界破境（筑基/金丹/元婴）纯逻辑',
     const edges = analyzePentagonEdges(formation);
     expect(getSlotSameElemCritBonus(3, edges, mods.sameEdgeCritBonus)).toBeCloseTo(0.24);
     expect(getSlotSameElemCritBonus(2, edges, mods.sameEdgeCritBonus)).toBeCloseTo(0.12);
-    expect(getSlotSameElemCritBonus(0, edges, mods.sameEdgeCritBonus)).toBe(0);
+    expect(getSlotSameElemCritBonus(0, edges, mods.sameEdgeCritBonus)).toBeCloseTo(0.12);
+    expect(getSlotSameElemCritBonus(1, edges, mods.sameEdgeCritBonus)).toBe(0);
+
+    const inactiveEdges = analyzePentagonEdges([
+      { element: 'metal', skillId: 'W04', tier: 1 },
+      { element: 'metal', skillId: null, tier: 1 },
+      { element: 'water', skillId: null, tier: 1 },
+      { element: 'fire', skillId: null, tier: 1 },
+      { element: 'earth', skillId: null, tier: 1 },
+    ]);
+    expect(getSlotSameElemCritBonus(0, inactiveEdges, mods.sameEdgeCritBonus)).toBe(0);
 
     const state = createFiveElementState(formation, 0);
     // 槽 0(金, 300ms) -> 槽 1(水, 1300ms) 连续喂招 8 次不溢出，第 9 次才触发满层溢出
