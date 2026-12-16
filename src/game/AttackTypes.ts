@@ -30,6 +30,7 @@ export interface HitTelemetry {
   readonly pressure: number;
   readonly colorHex: number;
   readonly colorCss: string;
+  readonly isCrit?: boolean;
 }
 
 export interface AttackCallbacks {

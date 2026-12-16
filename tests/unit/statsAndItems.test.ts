@@ -6,10 +6,12 @@ import {
   calcArmorDamageMultiplier,
   calcCloseRangeDamageMul,
   calcOverflowBoltDamage,
+  calcSkillHitDamage,
   resolveAnnihilationPair,
   resolveIncomingDamage,
   resolveWaveHeal,
 } from '../../src/systems/combat';
+import { SKILL_BY_ID } from '../../src/data/skillsData';
 import {
   applyArmorBreak,
   applyBurn,
@@ -23,6 +25,7 @@ import {
   analyzePentagonEdges,
   calcAnnihilationBlast,
   canTriggerEngineReaction,
+  computeSlotCooldown,
   createFiveElementState,
   stepFiveElementEngine,
   tryConsumeAnnihilation,
@@ -220,5 +223,32 @@ describe('v3.0 Step 3：8 维淬脉属性、线性 EHP 护体、噬灵节流器�
     expect(resolveWaveHeal(80, 100, 20, 60, 0.6).healed).toBe(5);
     expect(resolveAnnihilationPair('water', 'fire')).toBe('water_fire');
     expect(resolveAnnihilationPair('earth', 'water')).toBe('earth_water');
+  });
+
+  it('8 维属性完整接入战斗结算，且同帧噬灵吸血与受击结算顺序不互相覆盖', () => {
+    const stats = computePlayerStats({ I09: 2, I11: 1, I12: 1 }); // +10%噬灵, +8力, +8灵, +26%攻速, +8%会心, -4护体
+    expect(stats.lifestealRate).toBeCloseTo(0.1);
+    expect(stats.strength).toBe(18);
+    expect(stats.spirit).toBe(18);
+    expect(stats.atkSpeedPct).toBeCloseTo(0.26);
+    expect(stats.critRate).toBeCloseTo(0.13);
+    expect(stats.armor).toBe(-4);
+
+    // 力道/灵力/攻速生效
+    expect(calcSkillHitDamage(SKILL_BY_ID.W01, 1, stats.strength, stats.spirit, stats.maxHp, 1)).toBe(Math.round(8 + 18 * 0.65));
+    expect(calcSkillHitDamage(SKILL_BY_ID.W04, 1, stats.strength, stats.spirit, stats.maxHp, 1)).toBe(Math.round(7 + 18 * 0.55));
+    expect(computeSlotCooldown(SKILL_BY_ID.W04.cooldownMs, stats.atkSpeedPct, 0).effectiveBaseCD).toBeCloseTo(300 / 1.26);
+
+    // 模拟单帧先噬灵命中回血、后受击扣血：回血必须保留而不能被外部旧 hp 覆盖
+    const throttler = createLifestealThrottler();
+    let hp = 50;
+    for (let i = 0; i < 3; i++) {
+      const ls = tryTriggerLifesteal(throttler, 100 + i * 10, stats.lifestealRate, 0.05, hp, stats.maxHp, false);
+      hp = ls.nextHp;
+    }
+    expect(hp).toBe(53);
+    const hit = resolveIncomingDamage(hp, 0, 10, stats.armor);
+    expect(hit.hpLost).toBe(12); // -4 护体 -> 1.2x 伤害
+    expect(hit.hp).toBe(41);
   });
 });

@@ -30,7 +30,7 @@ import { createRng, type Rng } from '../systems/rng';
 import { createShopState, openWaveShop, rollStarterChoices, type RunShopContext, type ShopState } from '../systems/shop';
 import {
   applyStatUpgrade, computePlayerStats, computeRuleModifiers, createPillCounts, createStatUpgrades,
-  tryTriggerLifesteal, type PlayerStats, type StatUpgrades,
+  type PlayerStats, type StatUpgrades,
 } from '../systems/stats';
 import { createUpgradeState, rerollUpgradeChoices, type UpgradeState } from '../systems/upgrade';
 import { createWaveState, isWaveFinished, markBossKilled, remainingWaveMs, type WaveState } from '../systems/wave';
@@ -173,7 +173,6 @@ export class GameScene extends Phaser.Scene {
       playerView: this.playerView, juice: this.juice, audio: this.audio, ui: this.ui,
       cameraView: this.cameras.main.worldView, telegraphScratch: this.telegraphOriginScratch,
       onKill: this.makeKillCallback(waveDef.orbMultiplier, stats.orbDropMul),
-      onLifesteal: (rate) => this.tryApplyLifesteal(rate),
     });
     this.hp = frame.hp; this.shield = frame.shield; this.invulnMs = frame.invulnMs;
     this.annihilations += frame.annihilationsAdded;
@@ -248,10 +247,6 @@ export class GameScene extends Phaser.Scene {
       if (enemy.def.isBoss) markBossKilled(this.waveState);
       spawnEnemyOrbDrop(this.orbManager, kx, ky, orbVal, waveOrbMul, statsOrbMul, this.rng);
     };
-  }
-
-  private tryApplyLifesteal(lifestealRate: number): void {
-    this.hp = tryTriggerLifesteal(this.counters.lifesteal, this.counters.combatElapsedMs, lifestealRate, this.rng(), this.hp, this.maxHp, false).nextHp;
   }
 
   private attachUi(ui: UiScene): void {

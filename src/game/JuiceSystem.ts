@@ -174,13 +174,15 @@ export class JuiceSystem {
     colorCss: string,
     damage: number,
     pressure: number,
+    isCrit = false,
   ): void {
-    this.spawnCircle(x, y, 0xffffff, 0.35, 1.0, 95);
+    this.spawnCircle(x, y, isCrit ? 0xfde047 : 0xffffff, 0.35, isCrit ? 1.25 : 1.0, 95);
     const baseAngle = Math.atan2(dirY, dirX);
-    this.spawnSparks(x, y, baseAngle, 1.1, 3 + Math.min(3, pressure), colorHex, 150, 260, 210);
-    const scale = 0.92 + Math.min(5, pressure) * 0.07;
-    const labelColor = pressure >= 2 ? colorCss : '#f8fafc';
-    this.spawnPopup(x, y - 10, `${damage}`, labelColor, scale);
+    this.spawnSparks(x, y, baseAngle, 1.1, 3 + Math.min(3, pressure), isCrit ? 0xfde047 : colorHex, 150, 260, 210);
+    const scale = (0.92 + Math.min(5, pressure) * 0.07) * (isCrit ? 1.25 : 1);
+    const labelColor = isCrit ? '#fde047' : pressure >= 2 ? colorCss : '#f8fafc';
+    const label = isCrit ? `暴 ${damage}!` : `${damage}`;
+    this.spawnPopup(x, y - 10, label, labelColor, scale);
   }
 
   onKill(x: number, y: number, colorHex: number, isElite: boolean): void {
@@ -192,7 +194,7 @@ export class JuiceSystem {
     this.spawnSparks(x, y, 0, Math.PI * 2, isElite ? 16 : 7, colorHex, 160, 360, isElite ? 340 : 250);
   }
 
-  onAnnihilate(x: number, y: number, radius: number, damage: number): void {
+  onAnnihilate(x: number, y: number, radius: number, damage: number, isCrit = false): void {
     if (this.shakeCooldownMs <= 0) {
       this.shakeCooldownMs = 300;
       this.hitstopMs = Math.max(this.hitstopMs, 28);
@@ -201,15 +203,24 @@ export class JuiceSystem {
     this.spawnCircle(x, y, 0xfef08a, 0.8, Math.max(2.6, radius / 22), 200);
     this.spawnCircle(x, y, 0xf97316, 0.5, Math.max(2.0, radius / 28), 260);
     this.spawnSparks(x, y, 0, Math.PI * 2, 18, 0xfbbf24, 200, 440, 340);
-    this.spawnPopup(x, y - 18, `湮灭 ${Math.round(damage)}!`, '#fef08a', 1.45);
+    const label = isCrit ? `暴湮灭 ${Math.round(damage)}!` : `湮灭 ${Math.round(damage)}!`;
+    this.spawnPopup(x, y - 18, label, isCrit ? '#fde047' : '#fef08a', isCrit ? 1.6 : 1.45);
   }
 
-  onPlayerHurt(): void {
+  onPlayerHeal(x: number, y: number, amount: number): void {
+    if (amount <= 0) return;
+    this.spawnPopup(x, y - 24, `+${Math.round(amount)}`, '#4ade80', 1.15);
+  }
+
+  onPlayerHurt(x?: number, y?: number, hpLost = 0): void {
     this.hitstopMs = Math.max(this.hitstopMs, 24);
     addTrauma(this.trauma, 0.38);
     this.hurtAlpha = 0.72;
     this.hurtBorder?.setAlpha(this.hurtAlpha);
     this.onHurtAlpha?.(this.hurtAlpha);
+    if (x !== undefined && y !== undefined && hpLost > 0) {
+      this.spawnPopup(x, y - 22, `-${Math.round(hpLost)}`, '#f87171', 1.15);
+    }
   }
 
   onDeathSave(x: number, y: number): void {

@@ -21,7 +21,7 @@ import {
   type FiveElementEngineState,
   type PentagonEdgeInfo,
 } from '../systems/fiveElementEngine';
-import { countOwnedItems, type PlayerStats, type RuleModifiers } from '../systems/stats';
+import { countOwnedItems, tryTriggerLifesteal, type PlayerStats, type RuleModifiers } from '../systems/stats';
 import { isWaveFinished, stepWaveSpawns, type WaveState } from '../systems/wave';
 import {
   buyOffer,
@@ -152,7 +152,7 @@ export function createSceneAttackCallbacks(d: SceneAttackCallbackDeps): AttackCa
     onHit: (hit) => {
       d.onLifesteal(d.stats.lifestealRate);
       d.audio.playHit(hit.pressure);
-      d.juice.onHit(hit.x, hit.y, hit.dirX, hit.dirY, hit.colorHex, hit.colorCss, hit.damage, hit.pressure);
+      d.juice.onHit(hit.x, hit.y, hit.dirX, hit.dirY, hit.colorHex, hit.colorCss, hit.damage, hit.pressure, hit.isCrit);
     },
     onKill: d.onKill,
     onTryAnnihilate: (batchId, hx, hy) => {
@@ -237,7 +237,6 @@ export interface CombatFrameInput {
   cameraView: Phaser.Geom.Rectangle;
   telegraphScratch: { x: number; y: number }[];
   onKill: EnemyKillCallback;
-  onLifesteal: (rate: number) => void;
 }
 
 export interface CombatFrameResult {
@@ -267,10 +266,18 @@ export function stepCombatFrame(p: CombatFrameInput): CombatFrameResult {
     getPlayerPos: () => ({ x: p.playerX, y: p.playerY }),
     stats: p.stats, rules: p.rules, btMods: p.btMods, edges, rng: p.rng, engine: p.engine,
     attacks: p.attacks, enemies: p.enemies, juice: p.juice, audio: p.audio,
-    onLifesteal: p.onLifesteal,
+    onLifesteal: (rate) => {
+      const ls = tryTriggerLifesteal(p.counters.lifesteal, p.counters.combatElapsedMs, rate, p.rng(), hp, p.maxHp, false);
+      if (ls.healed > 0) {
+        hp = ls.nextHp;
+        p.juice.onPlayerHeal(p.playerX, p.playerY, ls.healed);
+      }
+    },
     onAnnihilate: () => {
       annihilationsAdded += 1;
-      hp = applyBlastHealTick(p.counters, p.btMods, hp, p.maxHp);
+      const nextHp = applyBlastHealTick(p.counters, p.btMods, hp, p.maxHp);
+      if (nextHp > hp) p.juice.onPlayerHeal(p.playerX, p.playerY, nextHp - hp);
+      hp = nextHp;
     },
     onKill: p.onKill,
   });
@@ -291,6 +298,7 @@ export function stepCombatFrame(p: CombatFrameInput): CombatFrameResult {
     hp, shield: p.shield, invulnMs,
     bulletDamage: tick.bulletDamage, contactDamage: tick.contactDamage,
     armor: p.stats.armor, playerView: p.playerView, juice: p.juice, audio: p.audio,
+    px: p.playerX, py: p.playerY,
   });
   hp = dmgRes.hp;
   let nextInvuln = dmgRes.invulnMs;

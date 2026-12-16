@@ -213,6 +213,8 @@ export function applyCombatIncomingDamage(params: {
   playerView: PlayerView;
   juice: JuiceSystem;
   audio: AudioFx;
+  px?: number;
+  py?: number;
 }): { hp: number; shield: number; invulnMs: number; dead: boolean } {
   const incoming = params.bulletDamage + (params.invulnMs <= 0 ? params.contactDamage : 0);
   if (incoming <= 0) return { hp: params.hp, shield: params.shield, invulnMs: params.invulnMs, dead: false };
@@ -220,7 +222,7 @@ export function applyCombatIncomingDamage(params: {
   const nextInvuln = params.contactDamage > 0 && params.invulnMs <= 0 ? PLAYER_BASE.contactInvulnMs : params.invulnMs;
   if (res.hpLost > 0) {
     params.playerView.pulseHurt();
-    params.juice.onPlayerHurt();
+    params.juice.onPlayerHurt(params.px, params.py, res.hpLost);
   }
   params.audio.play('hurt');
   return { hp: res.hp, shield: res.shield, invulnMs: nextInvuln, dead: res.hp <= 0 };

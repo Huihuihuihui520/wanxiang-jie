@@ -184,7 +184,7 @@ export class AttackManager {
               : 'fx_react_earth_water';
 
     audio.playAnnihilate();
-    juice.onAnnihilate(ax, ay, blast.radius, blast.damage);
+    juice.onAnnihilate(ax, ay, blast.radius, blast.damage, blast.isCrit);
     this.pixelVfx.playArea(reactVfx, ax, ay, blast.radius);
 
     for (const e of enemies.queryCircle(ax, ay, blast.radius)) {
@@ -260,6 +260,7 @@ export class AttackManager {
         pressure: token.pressure,
         colorHex: token.colorHex,
         colorCss: token.colorCss,
+        isCrit: crit,
       });
 
       return enemies.damage(enemy, dmg, fx, fy, kb, callbacks.onKill, isProj);
