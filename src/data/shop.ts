@@ -1,23 +1,62 @@
-// 主角初始白板属性、坊市定价基准与三种基础属性丹配置（v2.0）
+// 主角 8 维初始白板属性、淬脉升级涨幅与坊市定价基准（v3.0 唯一真相来源：docs/v3-spec.md）
 
-import type { ArtifactTier, PillDef, PillKind } from './types';
+import type { ArtifactTier, ItemRarity, PillDef, PillKind, StatKey } from './types';
 
 export const PLAYER_BASE = {
+  /** 基础气血 */
   maxHp: 100,
-  /** 基础移动速度（px/s，同步校准纯走位躲避公式） */
-  speed: 235,
+  /** 基础护体 */
+  armor: 0,
+  /** 基础身法移速（px/s） */
+  speed: 225,
   /** 基础力道（近战招式缩放基准） */
   strength: 10,
   /** 基础灵力（远程/术法招式与五行湮灭爆基准） */
   spirit: 10,
   /** 兼容旧引用 */
   spiritPower: 10,
+  /** 基础全局攻速加成 */
+  atkSpeedPct: 0,
+  /** 基础会心率 */
+  critRate: 0.05,
+  /** 基础噬灵吸血概率 */
+  lifestealPct: 0,
   radius: 16,
   pickupRadius: 72,
   contactInvulnMs: 450,
-  critRate: 0.05,
   critMult: 1.65,
 } as const;
+
+/** 8 维淬脉升级 4 选 1 单次基础涨幅 */
+export const STAT_UPGRADE_BASE: Record<StatKey, number> = {
+  maxHp: 10,
+  armor: 2,
+  moveSpeedPct: 0.06,
+  strength: 4,
+  spirit: 4,
+  atkSpeedPct: 0.08,
+  critRatePct: 0.05,
+  lifestealPct: 0.03,
+};
+
+/** 8 维淬脉升级稀有度倍率（凡 1× / 灵 1.5× / 仙 2.2×） */
+export const UPGRADE_RARITY_MULT: Record<ItemRarity, number> = {
+  1: 1,
+  2: 1.5,
+  3: 2.2,
+};
+
+/** 8 维淬脉属性中文名称 */
+export const STAT_LABELS: Record<StatKey, string> = {
+  maxHp: '气血',
+  armor: '护体',
+  moveSpeedPct: '身法',
+  strength: '力道',
+  spirit: '灵力',
+  atkSpeedPct: '攻速',
+  critRatePct: '会心',
+  lifestealPct: '噬灵',
+};
 
 export const SHOP_PARAMS = {
   offerCount: 4,

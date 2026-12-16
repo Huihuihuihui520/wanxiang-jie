@@ -3,7 +3,7 @@
 import Phaser from 'phaser';
 import { DEPTH } from '../config/depth';
 import { GAME_HEIGHT, GAME_WIDTH } from '../config/display';
-import type { Element, XinfaDef } from '../data/types';
+import type { Element, ItemDef } from '../data/types';
 import { BreakthroughOverlay } from '../game/BreakthroughOverlay';
 import { CodexModal } from '../game/CodexModal';
 import { FloatingJoystick } from '../game/FloatingJoystick';
@@ -16,10 +16,9 @@ import { StartOverlay } from '../game/StartOverlay';
 export interface UiSceneInitData {
   readonly onToggleMute: () => void;
   readonly onPickStarter: (defId: string, element: Element) => void;
-  readonly onPickBreakthrough: (def: XinfaDef) => void;
+  readonly onPickBreakthrough: (def: ItemDef) => void;
   readonly shopCallbacks: ShopCallbacks;
   readonly onRestart: () => void;
-  readonly isReverseGenerate: () => boolean;
   readonly onReady: (ui: UiScene) => void;
 }
 
@@ -58,14 +57,14 @@ export class UiScene extends Phaser.Scene {
     this.startOverlay = new StartOverlay(
       this,
       data.onPickStarter,
-      (tab) => this.codexModal.open(tab, data.isReverseGenerate()),
+      (tab) => this.codexModal.open(tab, false),
     );
     this.breakthroughOverlay = new BreakthroughOverlay(this, {
       onPick: data.onPickBreakthrough,
     });
     this.shopOverlay = new ShopOverlay(this, {
       ...data.shopCallbacks,
-      onOpenCodex: (tab) => this.codexModal.open(tab, data.isReverseGenerate()),
+      onOpenCodex: (tab) => this.codexModal.open(tab, false),
     });
     this.resultOverlay = new ResultOverlay(this, data.onRestart);
 

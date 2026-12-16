@@ -40,6 +40,10 @@ test('竖屏大场镜头跟随与下半屏 40% 浮动摇杆、键盘、静音开
   expect(start.remainingWaveMs).toBeLessThanOrEqual(25_000);
   expect(start.slotElements).toEqual(['metal', 'water', 'wood', 'fire', 'earth']);
   expect(start.edges).toHaveLength(5);
+  expect(start.stats.moveSpeed).toBe(225);
+  expect(start.stats.armor).toBe(0);
+  expect(start.stats.strength).toBe(10);
+  expect(start.stats.spirit).toBe(10);
   expect(start.x).toBe(ARENA.centerX);
   expect(start.y).toBe(ARENA.centerY);
   expect(start.slots[0]?.defId).toBe(pre.starterChoices[0]);
@@ -133,9 +137,10 @@ test('波次结束后缩放坊市可购买、换位、重洗五行、服丹并�
   await expect.poll(async () => (await readState(page)).orbs).toBe(beforeReroll.orbs - 4);
   expect((await readState(page)).slots[2]?.element).not.toBe(beforeReroll.slots[2]?.element);
 
+  const beforePill = await readState(page);
   await clickLegacyShop(page, 220, 526);
   await expect.poll(async () => (await readState(page)).pills.physique).toBe(1);
-  expect((await readState(page)).maxHp).toBe(115);
+  expect((await readState(page)).maxHp).toBe(beforePill.maxHp + 15);
 
   await clickLegacyShop(page, 640, 632);
   await expect.poll(async () => (await readState(page)).phase).toBe('combat');

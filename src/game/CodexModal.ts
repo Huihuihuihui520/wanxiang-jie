@@ -3,8 +3,8 @@
 import Phaser from 'phaser';
 import { DEPTH } from '../config/depth';
 import { ELEMENT_META, ELEMENT_TRAIT_DESC, ELEMENTS_ORDER } from '../data/elements';
+import { ITEM_RARITY_META, ITEMS } from '../data/itemsData';
 import { SKILL_CATEGORY_LABELS, SKILLS } from '../data/skillsData';
-import { XINFA_CATEGORY_LABELS, XINFA_RARITY_META, XINFAS } from '../data/xinfa';
 import { createLegacyScaledOverlay, LEGACY_HEIGHT, LEGACY_WIDTH, uiText } from './UiTheme';
 import { WuXingDiagram } from './WuXingDiagram';
 
@@ -47,7 +47,7 @@ export class CodexModal {
 
     const tabs: { key: CodexTab; label: string; x: number }[] = [
       { key: 'gongfa', label: `基础招式 (${SKILLS.length})`, x: 640 },
-      { key: 'xinfa', label: `心法图鉴 (${XINFAS.length})`, x: 810 },
+      { key: 'xinfa', label: `丹药心法 (${ITEMS.length})`, x: 810 },
       { key: 'wuxing', label: '五行本命阵', x: 980 },
     ];
     for (const t of tabs) {
@@ -90,7 +90,7 @@ export class CodexModal {
 
   private maxPages(): number {
     if (this.tab === 'gongfa') return Math.ceil(SKILLS.length / SKILLS_PER_PAGE);
-    if (this.tab === 'xinfa') return Math.ceil(XINFAS.length / XINFA_PER_PAGE);
+    if (this.tab === 'xinfa') return Math.ceil(ITEMS.length / XINFA_PER_PAGE);
     return 1;
   }
 
@@ -158,19 +158,20 @@ export class CodexModal {
   }
 
   private renderXinfaPage(): void {
-    const slice = XINFAS.slice(this.page * XINFA_PER_PAGE, (this.page + 1) * XINFA_PER_PAGE);
-    slice.forEach((xf, idx) => {
+    const slice = ITEMS.slice(this.page * XINFA_PER_PAGE, (this.page + 1) * XINFA_PER_PAGE);
+    slice.forEach((item, idx) => {
       const col = idx % 2;
       const row = Math.floor(idx / 2);
       const x = 355 + col * 570;
       const y = 156 + row * 124;
-      const rMeta = XINFA_RARITY_META[xf.rarity];
+      const rMeta = ITEM_RARITY_META[item.rarity];
       const box = this.scene.add.rectangle(x, y, 540, 110, 0x1b162d, 1).setStrokeStyle(2, rMeta.hex, 1);
-      const mutex = xf.mutuallyExclusiveIds?.length ? ' · 互斥路径' : '';
-      const head = uiText(this.scene, x - 250, y - 40, `[${xf.id}] ${xf.name} · ${rMeta.label} · ${XINFA_CATEGORY_LABELS[xf.category]} (${xf.maxStacks > 1 ? `可叠×${xf.maxStacks}` : '唯一'}${mutex})`, {
-        fontSize: '16px', color: rMeta.css, fontStyle: 'bold',
+      const kindTxt = item.kind === 'rule' ? '规则心法' : '丹药秘籍';
+      const stackTxt = item.maxStacks === null ? '可叠' : '唯一';
+      const head = uiText(this.scene, x - 250, y - 40, `[${item.id}] ${item.name} · ${rMeta.label} · ${kindTxt} (${stackTxt} · ${item.price}珠)`, {
+        fontSize: '15.5px', color: rMeta.css, fontStyle: 'bold',
       });
-      const body = uiText(this.scene, x - 250, y - 8, xf.desc, {
+      const body = uiText(this.scene, x - 250, y - 8, item.desc, {
         fontSize: '14.5px', color: '#f1f5f9', lineSpacing: 5, wordWrap: { width: 500 },
       });
       this.cardsGroup.add([box, head, body]);

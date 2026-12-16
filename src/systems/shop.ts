@@ -1,11 +1,11 @@
 // v3.0 波间坊市与破境赐法规则（接入 W01–W08 招式池与 V3_WAVES，保持纯函数）
 
 import { ELEMENTS_ORDER } from '../data/elements';
+import { ITEM_BY_ID, ITEMS } from '../data/itemsData';
 import { PILL_DEFS, PILL_EFFECTS, SHOP_PARAMS } from '../data/shop';
 import { SKILL_BY_ID, SKILL_TIER_NAMES, SKILL_TIER_PRICES, SKILLS, STARTER_SKILL_IDS } from '../data/skillsData';
-import type { ArtifactTier, BuildTag, Element, PillKind, SkillDef, SlotArtifact, XinfaDef } from '../data/types';
+import type { ArtifactTier, Element, ItemDef, PillKind, SkillDef, SlotArtifact } from '../data/types';
 import { V3_WAVES } from '../data/wavesData';
-import { BREAKTHROUGH_IMMORTAL_IDS, XINFA_BY_ID, XINFAS } from '../data/xinfa';
 import type { Rng } from './rng';
 
 export type ShopOfferKind = 'gongfa' | 'xinfa';
@@ -125,14 +125,8 @@ function cascadeMergeSlots(slots: (SlotArtifact | null)[]): void {
   }
 }
 
-export function isXinfaEligible(def: XinfaDef, ownedXinfa: Readonly<Record<string, number>>): boolean {
-  if ((ownedXinfa[def.id] ?? 0) >= def.maxStacks) return false;
-  if (def.mutuallyExclusiveIds) {
-    for (const exId of def.mutuallyExclusiveIds) {
-      if ((ownedXinfa[exId] ?? 0) > 0) return false;
-    }
-  }
-  return true;
+export function isItemEligible(def: ItemDef, ownedItems: Readonly<Record<string, number>>): boolean {
+  return def.maxStacks === null || (ownedItems[def.id] ?? 0) < def.maxStacks;
 }
 
 function rollTierByWave(rng: Rng, waveNumber: number): ArtifactTier {
@@ -146,11 +140,11 @@ function rollTierByWave(rng: Rng, waveNumber: number): ArtifactTier {
   return 1;
 }
 
-function pickXinfaOffer(rng: Rng, waveNumber: number, ownedXinfa: Readonly<Record<string, number>>): XinfaDef {
+function pickItemOffer(rng: Rng, waveNumber: number, ownedItems: Readonly<Record<string, number>>): ItemDef {
   const maxRarity = waveNumber >= 4 ? 3 : 2;
-  const available = XINFAS.filter((x) => x.rarity <= maxRarity && isXinfaEligible(x, ownedXinfa));
-  const pool = available.length > 0 ? available : XINFAS.filter((x) => isXinfaEligible(x, ownedXinfa));
-  const finalPool = pool.length > 0 ? pool : XINFAS;
+  const available = ITEMS.filter((x) => x.rarity <= maxRarity && isItemEligible(x, ownedItems));
+  const pool = available.length > 0 ? available : ITEMS.filter((x) => isItemEligible(x, ownedItems));
+  const finalPool = pool.length > 0 ? pool : ITEMS;
   const targetRarity = waveNumber >= 7 ? (rng() < 0.3 ? 3 : rng() < 0.72 ? 2 : 1) : waveNumber >= 4 ? (rng() < 0.14 ? 3 : rng() < 0.5 ? 2 : 1) : 1;
   const tierMatched = finalPool.filter((x) => x.rarity === targetRarity);
   const chosenPool = tierMatched.length > 0 ? tierMatched : finalPool;
@@ -178,8 +172,8 @@ export function rollShopOffers(
     if (prev && prev.locked && !prev.sold) { offers.push({ ...prev }); continue; }
     if (i < 3) offers.push(rollSkillOffer(rng, waveNumber, slots));
     else {
-      const xf = pickXinfaOffer(rng, waveNumber, ownedXinfa);
-      offers.push({ kind: 'xinfa', defId: xf.id, tier: xf.rarity, price: xf.price, locked: false, sold: false });
+      const item = pickItemOffer(rng, waveNumber, ownedXinfa);
+      offers.push({ kind: 'xinfa', defId: item.id, tier: item.rarity, price: item.price, locked: false, sold: false });
     }
   }
   return offers;
@@ -195,33 +189,21 @@ export function openWaveShop(shop: ShopState, rng: Rng, waveNumber: number, slot
   shop.offers = rollShopOffers(shop.offers, rng, waveNumber, slots, ownedXinfa);
 }
 
-/** 第 4/9/14 波破境赐法三选一 */
+/** 第 4/9/14 波破境赐法三选一（Step 3 暂从合法高阶道具池抽 3 个不重复条目；Step 5 替换为大境界破境） */
 export function rollBreakthroughChoices(
   rng: Rng,
-  slots: readonly (SlotArtifact | null)[],
-  ownedXinfa: Readonly<Record<string, number>>,
-): XinfaDef[] {
-  const activeTags = new Set<BuildTag>();
-  for (const s of slots) {
-    if (!s) continue;
-    for (const tag of SKILL_BY_ID[s.defId]?.tags ?? []) activeTags.add(tag);
-    activeTags.add(s.element.toUpperCase() as BuildTag);
-  }
-  const immortals = BREAKTHROUGH_IMMORTAL_IDS.map((id) => XINFA_BY_ID[id]).filter((x) => x && isXinfaEligible(x, ownedXinfa));
-  const spirits = XINFAS.filter((x) => x.rarity === 2 && isXinfaEligible(x, ownedXinfa));
-  const pool = [...immortals];
-  while (pool.length < 3 && spirits.length > 0) {
-    const idx = Math.floor(rng() * spirits.length);
-    pool.push(spirits.splice(idx, 1)[0]);
-  }
-  if (pool.length <= 3) return pool;
-
-  const matched = pool.filter((x) => x.weightTags.some((t) => activeTags.has(t)));
-  const picks: XinfaDef[] = [];
-  if (matched.length > 0) picks.push(matched[Math.floor(rng() * matched.length)]);
-  const rest = pool.filter((x) => !picks.includes(x));
-  while (picks.length < 3 && rest.length > 0) {
-    picks.push(rest.splice(Math.floor(rng() * rest.length), 1)[0]);
+  _slots: readonly (SlotArtifact | null)[],
+  ownedItems: Readonly<Record<string, number>>,
+): ItemDef[] {
+  const eligible = ITEMS.filter((x) => isItemEligible(x, ownedItems));
+  const tiers = [3, 2, 1] as const;
+  const picks: ItemDef[] = [];
+  for (const rarity of tiers) {
+    const bucket = eligible.filter((x) => x.rarity === rarity && !picks.includes(x));
+    while (picks.length < 3 && bucket.length > 0) {
+      picks.push(bucket.splice(Math.floor(rng() * bucket.length), 1)[0]);
+    }
+    if (picks.length >= 3) break;
   }
   return picks;
 }
@@ -232,11 +214,11 @@ export function buyOffer(ctx: RunShopContext, offerIndex: number): BuyResult {
     return { ok: false, kind: offer?.kind ?? 'gongfa', merged: false, slotIndex: -1, defName: '', newTier: 1, refunded: 0 };
   }
   if (offer.kind === 'xinfa') {
-    const xf = XINFA_BY_ID[offer.defId];
-    if (!xf || !isXinfaEligible(xf, ctx.ownedXinfa)) return { ok: false, kind: 'xinfa', merged: false, slotIndex: -1, defName: '', newTier: 1, refunded: 0 };
+    const item = ITEM_BY_ID[offer.defId];
+    if (!item || !isItemEligible(item, ctx.ownedXinfa)) return { ok: false, kind: 'xinfa', merged: false, slotIndex: -1, defName: '', newTier: 1, refunded: 0 };
     ctx.orbs -= offer.price; offer.sold = true; offer.locked = false;
-    ctx.ownedXinfa[xf.id] = (ctx.ownedXinfa[xf.id] ?? 0) + 1;
-    return { ok: true, kind: 'xinfa', merged: false, slotIndex: -1, defName: xf.name, newTier: offer.tier, refunded: 0 };
+    ctx.ownedXinfa[item.id] = (ctx.ownedXinfa[item.id] ?? 0) + 1;
+    return { ok: true, kind: 'xinfa', merged: false, slotIndex: -1, defName: item.name, newTier: offer.tier, refunded: 0 };
   }
 
   const def = SKILL_BY_ID[offer.defId];
@@ -330,7 +312,7 @@ export function buyPill(ctx: RunShopContext, kind: PillKind): boolean {
 
 export function formatSlotBuyToast(res: BuyResult): string {
   if (!res.ok) return '';
-  if (res.kind === 'xinfa') return `已修习被动心法「${res.defName}」（永久生效，不占阵眼）`;
+  if (res.kind === 'xinfa') return `已获得「${res.defName}」（生效）`;
   const tierTxt = `${SKILL_TIER_NAMES[res.newTier]}阶`;
   if (res.merged) return `「${res.defName}」已并入 ${res.slotIndex + 1} 号阵眼，升至【${tierTxt}】！`;
   if (res.refunded > 0) return `「${res.defName} (${tierTxt})」已替换装入 ${res.slotIndex + 1} 号阵眼（原招式退珠 +${res.refunded}）`;

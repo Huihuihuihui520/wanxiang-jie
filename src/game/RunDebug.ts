@@ -4,6 +4,7 @@ import { ARENA } from '../config/arena';
 import type { Element, GamePhase, PillKind, SlotArtifact } from '../data/types';
 import type { FiveElementEngineState, PentagonEdgeInfo } from '../systems/fiveElementEngine';
 import type { ShopOffer } from '../systems/shop';
+import type { PlayerStats } from '../systems/stats';
 
 export interface DebugState {
   scene: 'GameScene';
@@ -28,6 +29,7 @@ export interface DebugState {
   annihilations: number;
   enemies: number;
   pills: Record<PillKind, number>;
+  stats: PlayerStats;
   ownedXinfa: Record<string, number>;
   shopOffers: ShopOffer[];
   muted: boolean;
@@ -55,6 +57,7 @@ export interface DebugSnapshotInput {
   annihilations: number;
   enemies: number;
   pills: Record<PillKind, number>;
+  stats: PlayerStats;
   ownedXinfa: Record<string, number>;
   shopOffers: ShopOffer[];
   muted: boolean;
@@ -84,6 +87,7 @@ export function buildDebugState(input: DebugSnapshotInput): DebugState {
     annihilations: input.annihilations,
     enemies: input.enemies,
     pills: { ...input.pills },
+    stats: { ...input.stats },
     ownedXinfa: { ...input.ownedXinfa },
     shopOffers: input.shopOffers.map((o) => ({ ...o })),
     muted: input.muted,

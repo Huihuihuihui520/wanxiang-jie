@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { createStartingSlots, STARTER_SKILL_IDS } from '../../src/data/skillsData';
+import { ITEM_BY_ID } from '../../src/data/itemsData';
 import { PILL_EFFECTS } from '../../src/data/shop';
-import { XINFA_BY_ID } from '../../src/data/xinfa';
+import { createStartingSlots, STARTER_SKILL_IDS } from '../../src/data/skillsData';
 import { createRng } from '../../src/systems/rng';
 import {
   buyOffer,
   buyPill,
   createShopState,
   formatSlotBuyToast,
-  isXinfaEligible,
+  isItemEligible,
   openWaveShop,
   replaceSlotWithOffer,
   rerollElementCost,
@@ -33,8 +33,8 @@ function makeCtx(): RunShopContext {
   };
 }
 
-describe('v2.0 坊市、A09 覆盖槽位、P17<->P26 互斥与破境三选一', () => {
-  it('开局择法池仅包含 W01–W08，每轮坊市固定 3 招式 + 1 心法', () => {
+describe('v3.0 坊市、覆盖槽位、24 道具叠加与唯一规则校验', () => {
+  it('开局择法池仅包含 W01–W08，每轮坊市固定 3 招式 + 1 道具/心法', () => {
     const rng = createRng(101);
     const starters = rollStarterChoices(rng);
     expect(starters).toHaveLength(3);
@@ -61,7 +61,7 @@ describe('v2.0 坊市、A09 覆盖槽位、P17<->P26 互斥与破境三选一', 
     expect(formatSlotBuyToast(res)).toContain('灵阶');
   });
 
-  it('A09 replaceSlotWithOffer 可直接覆盖已占槽位并自动退还 60% 灵珠', () => {
+  it('replaceSlotWithOffer 可直接覆盖已占槽位并自动退还 60% 灵珠', () => {
     const ctx = makeCtx();
     ctx.orbs = 20;
     ctx.shop.offers[1] = { kind: 'gongfa', defId: 'W05', tier: 1, element: 'fire', price: 12, locked: false, sold: false };
@@ -73,20 +73,20 @@ describe('v2.0 坊市、A09 覆盖槽位、P17<->P26 互斥与破境三选一', 
     expect(ctx.orbs).toBe(20 + res.refunded - 12);
   });
 
-  it('P17 与 P26 严格互斥，破境赐法必出 3 本合法仙品心法且无重复', () => {
-    expect(isXinfaEligible(XINFA_BY_ID.P17, { P26: 1 })).toBe(false);
-    expect(isXinfaEligible(XINFA_BY_ID.P26, { P17: 1 })).toBe(false);
-    expect(isXinfaEligible(XINFA_BY_ID.P17, {})).toBe(true);
+  it('I01–I20 可无限叠层，R01–R04 唯一不可叠层；破境候选无重复且跳过已拥有唯一心法', () => {
+    expect(isItemEligible(ITEM_BY_ID.I01, { I01: 9 })).toBe(true);
+    expect(isItemEligible(ITEM_BY_ID.R01, { R01: 1 })).toBe(false);
+    expect(isItemEligible(ITEM_BY_ID.R02, {})).toBe(true);
 
     const rng = createRng(999);
     const slots = createStartingSlots('W01', 'metal');
-    const picks = rollBreakthroughChoices(rng, slots, { P17: 1 });
+    const picks = rollBreakthroughChoices(rng, slots, { R01: 1 });
     expect(picks).toHaveLength(3);
     expect(new Set(picks.map((p) => p.id)).size).toBe(3);
-    expect(picks.every((p) => p.rarity === 3 && p.id !== 'P26' && p.id !== 'P17')).toBe(true);
+    expect(picks.every((p) => p.id !== 'R01')).toBe(true);
   });
 
-  it('重洗五行与 P31 折扣生效，体魄丹加 15 MaxHP', () => {
+  it('重洗五行与体魄丹正常工作', () => {
     const rng = createRng(55);
     const ctx = makeCtx();
     ctx.slots[1] = { defId: 'W02', tier: 1, element: 'metal' };

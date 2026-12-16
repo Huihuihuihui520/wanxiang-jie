@@ -45,6 +45,12 @@ export const LIMITS = {
   shieldBreakLockMs: 1500,
   /** 单波直接治疗软上限占最大气血比例 */
   waveHealSoftCapRatio: 0.6,
+  /** 噬灵吸血每秒硬上限（血量） */
+  maxLifestealPerSec: 10,
+  /** 噬灵吸血滑动节流窗口（ms） */
+  lifestealWindowMs: 1000,
+  /** 玩家最大气血保底（防止负气血丹药扣至 <= 0） */
+  minPlayerMaxHp: 20,
   /** 碰撞空间网格单元边长（像素） */
   spatialGridCellSize: 64,
   /** 像素技能特效精灵对象池上限 */

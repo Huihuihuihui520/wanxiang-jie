@@ -1,11 +1,11 @@
 // 坊市卡片文案与悬停详表格式化（适配 v3.0 招式 W01–W08 与 5 槽并发阵眼）
 
 import { ELEMENT_META } from '../data/elements';
+import { ITEM_BY_ID, ITEM_RARITY_META } from '../data/itemsData';
 import { SKILL_BY_ID, SKILL_CATEGORY_LABELS, SKILL_TIER_NAMES } from '../data/skillsData';
 import type { SlotArtifact } from '../data/types';
-import { XINFA_BY_ID, XINFA_CATEGORY_LABELS, XINFA_RARITY_META } from '../data/xinfa';
 import { canDirectMerge, canUpgradeHigherTier, type ShopOffer } from '../systems/shop';
-import { countOwnedXinfa } from '../systems/xinfa';
+import { countOwnedItems } from '../systems/stats';
 import { formatElementRelationHint } from './WuXingDiagram';
 
 export interface FormattedOfferCard {
@@ -34,20 +34,21 @@ export function formatOfferCard(
 ): FormattedOfferCard {
   const affordable = orbs >= offer.price;
   if (offer.kind === 'xinfa') {
-    const xf = XINFA_BY_ID[offer.defId];
-    const rMeta = XINFA_RARITY_META[xf.rarity];
-    const mutexBadge = xf.mutuallyExclusiveIds?.length ? '·互斥' : '';
+    const item = ITEM_BY_ID[offer.defId];
+    const rMeta = ITEM_RARITY_META[item.rarity];
+    const kindLabel = item.kind === 'rule' ? '规则心法' : '丹药秘籍';
+    const stackLabel = item.maxStacks === null ? '可无限叠层' : '唯一';
     return {
       fillHex: 0x241b35,
       strokeHex: rMeta.hex,
       strokeWidth: 2,
-      titleText: `[心法] ${xf.name}`,
+      titleText: `[${kindLabel}] ${item.name}`,
       titleColor: rMeta.css,
-      descText: `${rMeta.label}·${XINFA_CATEGORY_LABELS[xf.category]}\n${xf.desc}`,
+      descText: `${rMeta.label}·${kindLabel}\n${item.desc}`,
       descColor: '#f1f5f9',
       priceText: `${offer.price} 灵珠`,
       priceColor: affordable ? '#fbbf24' : '#f87171',
-      tagText: `${xf.maxStacks > 1 ? `可叠×${xf.maxStacks}` : '唯一'}·不占阵眼${mutexBadge}`,
+      tagText: `${stackLabel}·不占阵眼`,
       tagColor: '#c4b5fd',
     };
   }
@@ -82,8 +83,9 @@ export function formatOfferCard(
 
 export function formatOfferHoverDetail(offer: ShopOffer, reverseGen = false): string {
   if (offer.kind === 'xinfa') {
-    const xf = XINFA_BY_ID[offer.defId];
-    return `【${xf.name}】(${XINFA_RARITY_META[xf.rarity].label}·${XINFA_CATEGORY_LABELS[xf.category]})：${xf.desc}`;
+    const item = ITEM_BY_ID[offer.defId];
+    const kindLabel = item.kind === 'rule' ? '规则心法' : '丹药秘籍';
+    return `【${item.name}】(${ITEM_RARITY_META[item.rarity].label}·${kindLabel})：${item.desc}`;
   }
   const def = SKILL_BY_ID[offer.defId];
   const el = offer.element ?? 'metal';
@@ -96,16 +98,16 @@ export function formatSlotHoverDetail(item: SlotArtifact, reverseGen = false): s
 }
 
 export function formatOwnedXinfaSummary(owned: Readonly<Record<string, number>>): string {
-  const total = countOwnedXinfa(owned);
-  if (total === 0) return '已修心法：暂无（购买第4格永久生效，悬停任意招式/阵眼可查看详尽词条与五行生克）';
+  const total = countOwnedItems(owned);
+  if (total === 0) return '已服丹药/心法：暂无（购买第4格立即生效，悬停任意招式/阵眼可查看详尽词条与五行生克）';
   const entries: string[] = [];
   for (const [id, count] of Object.entries(owned)) {
     if (count <= 0) continue;
-    const def = XINFA_BY_ID[id];
+    const def = ITEM_BY_ID[id];
     if (!def) continue;
     entries.push(count > 1 ? `${def.name}×${count}` : def.name);
   }
   const shown = entries.slice(0, 5).join(' · ');
   const tail = entries.length > 5 ? ` 等${entries.length}种` : '';
-  return `已修心法(${total})：${shown}${tail}  （悬停卡片可查 4 阶福利与阵眼生克）`;
+  return `已修丹药/心法(${total})：${shown}${tail}  （悬停卡片可查 4 阶福利与阵眼生克）`;
 }

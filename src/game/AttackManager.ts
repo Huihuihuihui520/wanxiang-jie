@@ -3,9 +3,10 @@
 import Phaser from 'phaser';
 import { DEPTH } from '../config/depth';
 import { ELEMENT_META } from '../data/elements';
+import { RULE_ITEM_PARAMS } from '../data/itemsData';
 import { SKILL_BY_ID } from '../data/skillsData';
 import type { Element } from '../data/types';
-import { calcSkillHitDamage, resolveAnnihilationPair } from '../systems/combat';
+import { calcCloseRangeDamageMul, calcSkillHitDamage, resolveAnnihilationPair } from '../systems/combat';
 import {
   calcAnnihilationBlast,
   canTriggerEngineReaction,
@@ -106,7 +107,7 @@ export class AttackManager {
     });
   }
 
-  /** 预留给 Step 3 心法 R01 等效果发射的派生灵弹（强制 isDerived: true） */
+  /** 规则心法 R01 溢压成锋等效果发射的派生灵弹（强制 isDerived: true） */
   fireDerivedBolt(
     x: number,
     y: number,
@@ -115,6 +116,7 @@ export class AttackManager {
     dmg: number,
     element: Element,
     homing = true,
+    critRate = 0.05,
   ): void {
     const meta = ELEMENT_META[element];
     const cfg: ProjectileSpawn = {
@@ -122,16 +124,17 @@ export class AttackManager {
       y,
       vx: Math.cos(ang) * speed,
       vy: Math.sin(ang) * speed,
-      radius: 6,
+      radius: RULE_ITEM_PARAMS.R01.boltRadiusPx,
       damage: dmg,
       knockback: 50,
-      lifeMs: 950,
+      lifeMs: RULE_ITEM_PARAMS.R01.boltLifeMs,
       pierceLeft: 0,
       homingTurnRad: homing ? 4.0 : 0,
       vfxId: 'proj_needle',
       token: {
         ...DERIVED_TOKEN_BASE,
         element,
+        critRate,
         colorHex: meta.hex,
         colorCss: meta.css,
         isDerived: true,
@@ -141,7 +144,7 @@ export class AttackManager {
     this.projectiles.spawn(cfg, this.batchCounters);
   }
 
-  /** 触发「五行湮灭爆」（95px 圆形 AOE，20 + 1.35 * 灵力，1.5× 暴击，强制 isDerived = true） */
+  /** 触发「五行湮灭爆」（95px 圆形 AOE，20 + 1.35 * 灵力，1.5× 暴击，支持 R02 加成，强制 isDerived = true） */
   triggerAnnihilationBlast(
     ax: number,
     ay: number,
@@ -154,9 +157,12 @@ export class AttackManager {
     juice: JuiceSystem,
     audio: AudioFx,
     onKill: EnemyKillCallback,
+    radiusMul = 1,
+    damageMul = 1,
+    onBlastHit?: () => void,
   ): void {
     const pair = resolveAnnihilationPair(elemA, elemB);
-    const blast = calcAnnihilationBlast(spirit, critRate, rngVal);
+    const blast = calcAnnihilationBlast(spirit, critRate, rngVal, radiusMul, damageMul);
     // blast.isDerived === true：绝不再通过 hitEnemy 走主攻击触发链，从根源杜绝二次湮灭/喂招
     const reactVfx =
       pair === 'water_fire'
@@ -175,6 +181,7 @@ export class AttackManager {
 
     for (const e of enemies.queryCircle(ax, ay, blast.radius)) {
       enemies.damage(e, blast.damage, ax, ay, ENGINE_PARAMS.annihilationKnockback, onKill, false);
+      onBlastHit?.();
     }
   }
 
@@ -217,8 +224,18 @@ export class AttackManager {
       if (!enemy.active) return false;
       const hx = enemy.x;
       const hy = enemy.y;
+      const playerPos = callbacks.getPlayerPos();
+      const closeMul = calcCloseRangeDamageMul(
+        playerPos.x,
+        playerPos.y,
+        hx,
+        hy,
+        token.isDerived,
+        callbacks.closeRangeMul,
+        callbacks.closeRangePx,
+      );
       const crit = Math.random() < token.critRate;
-      const dmg = Math.max(1, Math.round(rawDamage * (crit ? token.critMult : 1)));
+      const dmg = Math.max(1, Math.round(rawDamage * closeMul * (crit ? token.critMult : 1)));
 
       // 先于伤害结算尝试触发相克湮灭爆：即使该击一击秒杀敌人，依然在命中/死亡点正常引爆
       if (canTriggerEngineReaction(token.isDerived) && token.batchId !== null) {

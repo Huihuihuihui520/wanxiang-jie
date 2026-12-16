@@ -33,14 +33,41 @@ export type SkillShape =
   | 'proj_wave'
   | 'aoe_lightning';
 
-/** 功法六大定位（保留供旧心法标签兼容） */
-export type GongfaRole = 'aoe' | 'snipe' | 'control' | 'guard' | 'sustain' | 'tempo';
+/** v3.0 商店道具稀有度：1凡 2灵 3仙 */
+export type ItemRarity = 1 | 2 | 3;
 
-/** 心法四大类别 */
-export type XinfaCategory = 'cycle' | 'physics' | 'reaction' | 'forbidden';
+/** v3.0 商店道具类别：正负属性道具 / 规则心法 */
+export type ItemKind = 'stat' | 'rule';
 
-/** 心法稀有度：1凡 2灵 3仙 */
-export type XinfaRarity = 1 | 2 | 3;
+/** v3.0 24 个冻结商店道具 ID（I01–I20 + R01–R04） */
+export type ItemId =
+  | 'I01' | 'I02' | 'I03' | 'I04' | 'I05' | 'I06' | 'I07' | 'I08' | 'I09' | 'I10'
+  | 'I11' | 'I12' | 'I13' | 'I14' | 'I15' | 'I16' | 'I17' | 'I18' | 'I19' | 'I20'
+  | 'R01' | 'R02' | 'R03' | 'R04';
+
+/** 8 维淬脉主属性键 */
+export type StatKey =
+  | 'maxHp'
+  | 'armor'
+  | 'moveSpeedPct'
+  | 'strength'
+  | 'spirit'
+  | 'atkSpeedPct'
+  | 'critRatePct'
+  | 'lifestealPct';
+
+/** 道具与属性词条增减量（百分比以小数表示，如 0.06 = +6%） */
+export interface StatDelta {
+  readonly maxHp?: number;
+  readonly armor?: number;
+  readonly moveSpeedPct?: number;
+  readonly strength?: number;
+  readonly spirit?: number;
+  readonly atkSpeedPct?: number;
+  readonly critRatePct?: number;
+  readonly lifestealPct?: number;
+  readonly orbDropPct?: number;
+}
 
 /** 构筑流派权重标签 */
 export type BuildTag =
@@ -103,17 +130,19 @@ export interface SlotArtifact {
   element: Element;
 }
 
-/** 心法配置条目 */
-export interface XinfaDef {
-  readonly id: string;
+/** v3.0 商店道具/规则心法配置条目 */
+export interface ItemDef {
+  readonly id: ItemId;
   readonly name: string;
-  readonly category: XinfaCategory;
-  readonly rarity: XinfaRarity;
+  readonly kind: ItemKind;
+  readonly rarity: ItemRarity;
   readonly price: number;
-  readonly maxStacks: number;
-  readonly mutuallyExclusiveIds?: readonly string[];
-  readonly weightTags: readonly BuildTag[];
-  readonly icdMs?: number;
+  /** null 表示可无限叠层；1 表示唯一不可叠层 */
+  readonly maxStacks: number | null;
+  readonly stats: StatDelta;
+  readonly prosText: readonly string[];
+  readonly consText: readonly string[];
+  readonly ruleDesc?: string;
   readonly desc: string;
 }
 

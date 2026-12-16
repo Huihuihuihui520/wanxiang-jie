@@ -2,12 +2,12 @@
 
 import Phaser from 'phaser';
 import { DEPTH } from '../config/depth';
-import { XINFA_CATEGORY_LABELS } from '../data/xinfa';
-import type { XinfaDef } from '../data/types';
+import { ITEM_RARITY_META } from '../data/itemsData';
+import type { ItemDef } from '../data/types';
 import { createLegacyScaledOverlay, LEGACY_HEIGHT, LEGACY_WIDTH, uiText } from './UiTheme';
 
 export interface BreakthroughCallbacks {
-  readonly onPick: (def: XinfaDef) => void;
+  readonly onPick: (def: ItemDef) => void;
 }
 
 const CARD_X = [280, 640, 1000] as const;
@@ -23,7 +23,7 @@ export class BreakthroughOverlay {
     readonly descText: Phaser.GameObjects.Text;
     readonly pickBtn: Phaser.GameObjects.Rectangle;
     readonly pickText: Phaser.GameObjects.Text;
-    def: XinfaDef | null;
+    def: ItemDef | null;
   }[] = [];
 
   constructor(scene: Phaser.Scene, callbacks: BreakthroughCallbacks) {
@@ -56,7 +56,7 @@ export class BreakthroughOverlay {
         .setInteractive({ useHandCursor: true });
       const pickText = uiText(scene, x, y + 114, '择此仙法', { fontSize: '18px', color: '#ffffff', fontStyle: 'bold' }).setOrigin(0.5);
 
-      const card = { bg, nameText, tagText, descText, pickBtn, pickText, def: null as XinfaDef | null };
+      const card = { bg, nameText, tagText, descText, pickBtn, pickText, def: null as ItemDef | null };
       pickBtn.on('pointerdown', () => {
         if (card.def) {
           const picked = card.def;
@@ -69,8 +69,8 @@ export class BreakthroughOverlay {
     }
   }
 
-  show(waveCleared: number, choices: readonly XinfaDef[]): void {
-    this.subtitle.setText(`第 ${waveCleared} 波突破！择一仙品心法铭刻周天，随后前往坊市整备`);
+  show(waveCleared: number, choices: readonly ItemDef[]): void {
+    this.subtitle.setText(`第 ${waveCleared} 波突破！择一丹药或心法铭刻周天，随后前往坊市整备`);
     for (let i = 0; i < this.cards.length; i++) {
       const c = this.cards[i];
       const def = choices[i] ?? null;
@@ -84,9 +84,9 @@ export class BreakthroughOverlay {
       c.pickText.setVisible(vis);
       if (!def) continue;
       c.nameText.setText(def.name);
-      const cat = XINFA_CATEGORY_LABELS[def.category];
-      const mutex = def.mutuallyExclusiveIds?.length ? ' · 互斥路径' : '';
-      c.tagText.setText(`仙品 · ${cat}${mutex}`);
+      const rMeta = ITEM_RARITY_META[def.rarity];
+      const kindTxt = def.kind === 'rule' ? '规则心法' : '丹药秘籍';
+      c.tagText.setText(`${rMeta.label} · ${kindTxt}`);
       c.descText.setText(def.desc);
     }
     this.root.setVisible(true);

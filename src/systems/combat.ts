@@ -1,7 +1,7 @@
-// v3.0 战斗数值计算（招式伤害、护盾破锁、受击与治疗软上限，纯函数）
+// v3.0 战斗数值计算（招式伤害、护体线性 EHP、R01/R03 规则与治疗软上限，纯函数）
 
 import { COUNTERS } from '../data/elements';
-import { PASSIVE_MECHANIC_PARAMS } from '../data/passiveParams';
+import { RULE_ITEM_PARAMS } from '../data/itemsData';
 import { SKILL_TIER_BASE_MUL, SKILL_TIER_SCALE_MUL } from '../data/skillsData';
 import type { AnnihilationPair, ArtifactTier, Element, SkillDef } from '../data/types';
 import { clampToArena, type ArenaBounds } from './arena';
@@ -50,32 +50,23 @@ export function resolveAnnihilationPair(a: Element, b: Element): AnnihilationPai
   return resolveAnnihilationPair(a, COUNTERS[a]);
 }
 
-/** B02: 灵盾化炮单拍消耗护盾并按主投射物数量均摊附加伤害 */
-export function calcShieldCannonBonus(
-  shield: number,
-  projectileCount: number,
-): { nextShield: number; spent: number; perProjFlatDmg: number } {
-  if (shield <= 0) return { nextShield: shield, spent: 0, perProjFlatDmg: 0 };
-  const p = PASSIVE_MECHANIC_PARAMS.P17;
-  const wanted = Math.max(p.minShieldConsume, Math.round(shield * p.shieldConsumeRatio));
-  const spent = Math.min(shield, wanted);
-  const totalFlat = spent * p.flatDmgPerShieldSpent;
-  const count = Math.max(1, projectileCount);
-  return {
-    nextShield: shield - spent,
-    spent,
-    perProjFlatDmg: Math.round(totalFlat / count),
-  };
+/** 护体减伤与负护体增伤倍率（docs/v3-spec.md 第 3 节） */
+export function calcArmorDamageMultiplier(armor: number): number {
+  if (armor >= 0) {
+    return 100 / (100 + armor * 6.67);
+  }
+  return 1 + Math.abs(armor) * 0.05;
 }
 
-/** 结算玩家受击（仅敌方击碎护盾触发 shieldBroken=true -> 1500ms 锁盾） */
+/** 结算玩家受击（先套用护体 EHP 倍率，再先扣护盾、后扣气血） */
 export function resolveIncomingDamage(
   hp: number,
   shield: number,
   rawDamage: number,
+  armor = 0,
 ): IncomingDamageResult {
   if (rawDamage <= 0) return { dodged: false, hp, shield, shieldBroken: false, hpLost: 0 };
-  const adjusted = Math.max(1, Math.round(rawDamage));
+  const adjusted = Math.max(1, Math.round(rawDamage * calcArmorDamageMultiplier(armor)));
   const absorbed = Math.min(shield, adjusted);
   const nextShield = Math.max(0, shield - absorbed);
   const hpLost = Math.max(0, adjusted - absorbed);
@@ -89,7 +80,28 @@ export function resolveIncomingDamage(
   };
 }
 
-/** 单波直接治疗软上限（60% MaxHP 后衰减 75%；满血溢出按 50% 计入满溢化箭） */
+/** R03 近身破甲：距玩家 180px 内造成的非派生伤害 +25%（派生伤害严禁触发） */
+export function calcCloseRangeDamageMul(
+  playerX: number,
+  playerY: number,
+  targetX: number,
+  targetY: number,
+  isDerived: boolean,
+  closeRangeMul: number,
+  closeRangePx: number = RULE_ITEM_PARAMS.R03.closeRangePx,
+): number {
+  if (isDerived || closeRangeMul <= 1) return 1;
+  const dx = targetX - playerX;
+  const dy = targetY - playerY;
+  return dx * dx + dy * dy <= closeRangePx * closeRangePx ? closeRangeMul : 1;
+}
+
+/** R01 溢压成锋：相生灵压溢出派生灵弹伤害（60% 灵力） */
+export function calcOverflowBoltDamage(spirit: number): number {
+  return Math.max(1, Math.round(Math.max(0, spirit) * RULE_ITEM_PARAMS.R01.boltSpiritRatio));
+}
+
+/** 单波直接治疗软上限（60% MaxHP 后衰减 75%） */
 export function resolveWaveHeal(
   hp: number,
   maxHp: number,

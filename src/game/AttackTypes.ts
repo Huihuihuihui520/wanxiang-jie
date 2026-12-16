@@ -33,6 +33,9 @@ export interface HitTelemetry {
 }
 
 export interface AttackCallbacks {
+  readonly getPlayerPos: () => { x: number; y: number };
+  readonly closeRangeMul: number;
+  readonly closeRangePx: number;
   readonly onHit: (hit: HitTelemetry) => void;
   readonly onKill: EnemyKillCallback;
   readonly onTryAnnihilate: (batchId: number, hitX: number, hitY: number) => void;

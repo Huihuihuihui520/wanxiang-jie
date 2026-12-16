@@ -1,6 +1,5 @@
 // v3.0 撞墙晕眩与商店回调辅助（保持 GameScene 精简）
 
-import { PASSIVE_MECHANIC_PARAMS } from '../data/passiveParams';
 import type { PillKind } from '../data/types';
 import { applyWallStun } from '../systems/enemyStatus';
 import type { Rng } from '../systems/rng';
@@ -16,42 +15,19 @@ import {
   toggleLockOffer,
   type RunShopContext,
 } from '../systems/shop';
-import type { XinfaModifiers } from '../systems/xinfa';
-import type { AttackManager } from './AttackManager';
 import type { AudioFx } from './AudioFx';
-import type { EnemyInstance, EnemyKillCallback, EnemyManager } from './EnemyManager';
+import type { EnemyInstance } from './EnemyManager';
 import type { ShopCallbacks } from './ShopOverlay';
 
-/** 撞壁晕眩与心法震壁震波 */
-export function handleWallCrash(
-  enemy: EnemyInstance,
-  spiritPower: number,
-  mods: XinfaModifiers,
-  enemies: EnemyManager,
-  attacks: AttackManager,
-  onKill: EnemyKillCallback,
-  onSpawnOrb: (x: number, y: number, val: number) => void,
-): void {
-  if (!applyWallStun(enemy.status, 500, 1500)) return;
-  if (mods.wallCrashStacks <= 0) return;
-  const p12 = PASSIVE_MECHANIC_PARAMS.P12;
-  const pct = enemy.def.isBoss ? p12.bossMaxHpPctPerStack : p12.normalMaxHpPctPerStack;
-  const shockDmg = Math.round((enemy.maxHp * pct + spiritPower * p12.spiritRatioPerStack) * mods.wallCrashStacks);
-  attacks.pixelVfx.playArea('fx_react_earth_water', enemy.x, enemy.y, p12.shockRadiusPx);
-  for (const near of enemies.queryCircle(enemy.x, enemy.y, p12.shockRadiusPx)) {
-    enemies.damage(near, shockDmg, enemy.x, enemy.y, 130, onKill, false);
-  }
-  if (!enemy.bonusOrbDroppedThisWave) {
-    enemy.bonusOrbDroppedThisWave = true;
-    onSpawnOrb(enemy.x, enemy.y, p12.bonusOrbsPerEnemyPerWave);
-  }
+/** 撞壁晕眩（500ms 晕眩，1500ms 单怪冷却） */
+export function handleWallCrash(enemy: EnemyInstance): void {
+  applyWallStun(enemy.status, 500, 1500);
 }
 
 export interface ShopCallbackDeps {
   readonly getCtx: () => RunShopContext;
   readonly getWave: () => number;
   readonly getRng: () => Rng;
-  readonly getRerollDiscount: () => number;
   readonly audio: AudioFx;
   readonly onApply: (ctx: RunShopContext, toast?: string, pulseSlotIdx?: number) => void;
   readonly onRefreshOnly: (ctx: RunShopContext, toast?: string, pulseSlotIdx?: number) => void;
@@ -81,7 +57,7 @@ export function createShopCallbacks(deps: ShopCallbackDeps): ShopCallbacks {
     },
     onRerollElement: (slotIdx) => {
       const ctx = deps.getCtx();
-      const res = rerollSlotElement(ctx, slotIdx, deps.getRng(), deps.getRerollDiscount());
+      const res = rerollSlotElement(ctx, slotIdx, deps.getRng(), 0);
       playTone(res.ok ? 'buy' : 'fail');
       if (res.ok) deps.onApply(ctx, `已重铸 ${slotIdx + 1} 号阵眼五行`, slotIdx);
       else deps.onRefreshOnly(ctx, '灵珠不足，无法重铸五行');
