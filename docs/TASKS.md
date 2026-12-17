@@ -54,7 +54,7 @@
   - 新增 `tri_shooter`（三矢妖巫，W6 起）、`bomber`（赤炎自爆煞，W8 起，700ms 红圈预警自爆）、`warden`（玄盾石傀，W10 起，180px 友军加速减伤光环）。
   - 验收：纯逻辑单测覆盖移速曲线、妖潮触发、自爆预警 `>= 700ms` 与石傀减伤光环（含不自加成），CI 全绿。
 
-- [ ] **Step 9：W4/W9/W14 三大特色渡劫 Boss + W20 校准与 Pages 部署**
+- [x] **Step 9：W4/W9/W14 三大特色渡劫 Boss + W20 校准与 Pages 部署**
   - W4/W9/W14 分别实装 `boss_horn_king`（赤角妖王：三连冲锋撞墙晕眩+8 向碎石）、`boss_thunder_lord`（天雷阵主：旋转法柱+红圈瞬移）、`boss_twin_fiends`（阴阳双煞：双体联动+残血狂暴），并校准 W20 `boss_ascension` 至 `22000` HP。
   - 同步优化波末结算与 HUD Boss 血条（兼容双体双煞状态），全流程 CI 绿灯后重新发布 GitHub Pages 试玩版。
   - 验收：单测覆盖三大渡劫 Boss 状态机与预警 `>= 700ms`，E2E 覆盖至少 W4/W14 Boss 登场与双杀/过波流程，CI 全绿。
@@ -97,3 +97,7 @@
 ### Step 8（分支 `refactor/v3-portrait-mvp`，CI 全绿：[Run #50058299465](https://github.com/Huihuihuihui520/wanxiang-jie/actions/runs/50058299465)）
 - 新增：`src/systems/enemyMechanics.ts`、`src/game/EnemyMechanicsView.ts`、`tests/unit/enemyMechanics.test.ts`
 - 修改：`src/config/limits.ts`、`src/data/types.ts`、`src/data/wavesData.ts`、`src/systems/wave.ts`、`src/systems/xp.ts`、`src/game/EnemyAux.ts`、`src/game/EnemyManager.ts`、`src/game/JuiceSystem.ts`、`src/game/Hud.ts`、`src/game/CombatRuntime.ts`、`src/game/CombatHelper.ts`、`src/game/RunDebug.ts`、`src/scenes/GameScene.ts`、`tests/unit/waves.test.ts`、`tests/unit/xp.test.ts`
+
+### Step 9（分支 `refactor/v3-portrait-mvp`，CI 全绿：[Run #50061059844](https://github.com/Huihuihuihui520/wanxiang-jie/actions/runs/50061059844)）
+- 新增：`src/systems/tribulationCommon.ts`、`src/systems/tribulationBoss.ts`、`src/game/TribulationBossView.ts`、`tests/unit/tribulationBoss.test.ts`、`e2e/step9.spec.ts`
+- 修改：`src/config/limits.ts`、`src/data/types.ts`、`src/data/wavesData.ts`、`src/systems/wave.ts`、`src/game/EnemyMechanicsView.ts`、`src/game/EnemyManager.ts`、`src/game/Hud.ts`、`src/scenes/GameScene.ts`、`tests/unit/waves.test.ts`、`tests/unit/bossLogic.test.ts`、`tests/unit/xp.test.ts`、`e2e/smoke.spec.ts`、`e2e/step6.spec.ts`
