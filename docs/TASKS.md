@@ -42,7 +42,7 @@
   - 将 `CodexModal.ts` 重写为 `540×960` 竖屏原生清晰大字布局（招式/丹药单列 4 条分页 + 五行上下结构罗盘）。
   - 验收：`tsc --noEmit` & `build` & CI 全绿；E2E 验证连续重开 2 次以上、`?seed=` 可控与无 `?seed=` 动态随机。
 
-- [ ] **Step 7：修为经验升级 + 坊市经济通胀与「灵珠淬脉」闭环**
+- [x] **Step 7：修为经验升级 + 坊市经济通胀与「灵珠淬脉」闭环**
   - 新增 `src/systems/xp.ts`：杀怪获修为经验（`10/22/60/150`）、顶部 HUD 修为条、每升 1 级波末多 1 次 8 维淬脉升级（保底 1 次、单波上限 3 次）。
   - 道具售价随波次通胀 `1 + (wave - 1) * 0.08`、`I16` 叠层上限改为 `3`、「扫空 4 格送免刷」改为每波限 1 次。
   - 满阶招式智能降权（5 槽有 4 阶降为 `20%`、全 4 阶降为 `0%`，且跳过已满 4 阶同名招式）。
@@ -89,3 +89,7 @@
 ### Step 6（分支 `refactor/v3-portrait-mvp`，CI 全绿：[Run #50053951866](https://github.com/Huihuihuihui520/wanxiang-jie/actions/runs/50053951866)）
 - 新增：`e2e/step6.spec.ts`
 - 修改：`src/systems/rng.ts`、`src/game/RunDebug.ts`、`src/game/PentagonNodesView.ts`、`src/game/PlayerView.ts`、`src/game/PlayerInput.ts`、`src/game/StartOverlay.ts`、`src/game/ResultOverlay.ts`、`src/game/WuXingDiagram.ts`、`src/game/CombatHelper.ts`、`src/scenes/GameScene.ts`、`src/game/UiTheme.ts`、`src/game/CodexModal.ts`、`tests/unit/rng.test.ts`、`e2e/helpers.ts`、`e2e/smoke.spec.ts`
+
+### Step 7（分支 `refactor/v3-portrait-mvp`，CI 全绿：[Run #50056093039](https://github.com/Huihuihuihui520/wanxiang-jie/actions/runs/50056093039)）
+- 新增：`src/systems/xp.ts`、`tests/unit/xp.test.ts`、`e2e/step7.spec.ts`
+- 修改：`src/data/types.ts`、`src/data/itemsData.ts`、`src/data/shop.ts`、`src/data/wavesData.ts`、`src/systems/upgrade.ts`、`src/systems/shop.ts`、`src/game/Hud.ts`、`src/game/UpgradeOverlay.ts`、`src/game/ShopCardFormatter.ts`、`src/game/CodexModal.ts`、`src/game/ShopOverlay.ts`、`src/game/CombatRuntime.ts`、`src/game/CombatHelper.ts`、`src/game/RunDebug.ts`、`src/scenes/GameScene.ts`、`tests/unit/statsAndItems.test.ts`、`tests/unit/shop.test.ts`、`tests/unit/upgrade.test.ts`、`e2e/step6.spec.ts`
