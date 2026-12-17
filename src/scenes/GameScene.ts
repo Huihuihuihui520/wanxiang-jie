@@ -4,7 +4,7 @@ import { CAMERA_CONFIG } from '../config/display';
 import { getBreakthroughChoicesForWave } from '../data/breakthroughData';
 import { SHOP_PARAMS, STAT_LABELS } from '../data/shop';
 import { createStartingSlots } from '../data/skillsData';
-import type { BreakthroughDef, BreakthroughId, Element, GamePhase, PillKind, SkillDef, SlotArtifact } from '../data/types';
+import type { BreakthroughDef, BreakthroughId, Element, EnemyKind, GamePhase, PillKind, SkillDef, SlotArtifact } from '../data/types';
 import { BREAKTHROUGH_WAVES, V3_WAVES } from '../data/wavesData';
 import { AttackManager } from '../game/AttackManager';
 import { AudioFx } from '../game/AudioFx';
@@ -204,12 +204,12 @@ export class GameScene extends Phaser.Scene {
     this.phase = 'combat'; this.ui?.joystick.setEnabled(true); this.syncVisualsAndHud(0, 0, 0);
   }
   debugGrantXp(amount: number): void { addXp(this.xpState, amount); this.syncVisualsAndHud(0, 0, 0); }
-  debugDamageBoss(amount: number): void {
+  debugDamageBoss(amount: number, kind?: EnemyKind): void {
     const waveDef = V3_WAVES[this.waveIndex];
     const onKill = this.makeKillCallback(waveDef.orbMultiplier, this.currentStats().orbDropMul);
-    if (this.enemies.damageBossForDebug(amount, onKill)) {
+    if (this.enemies.damageBossForDebug(amount, onKill, kind)) {
       const waveEnd = isWaveFinished(this.waveState, waveDef);
-      if (waveEnd.finished && waveEnd.victory) this.beginWaveClear(true);
+      if (waveEnd.finished && waveEnd.victory) this.beginWaveClear(Boolean(waveDef.isBossWave));
     }
     this.syncVisualsAndHud(0, 0, 0);
   }
@@ -228,8 +228,15 @@ export class GameScene extends Phaser.Scene {
     return (kx, ky, orbVal, colorHex, isElite, _wasBurning, enemy) => {
       this.kills += 1; this.audio.playKill(isElite); this.juice.onKill(kx, ky, colorHex, isElite);
       addXp(this.xpState, getEnemyXp(enemy.def));
-      if (enemy.def.isBoss) markBossKilled(this.waveState);
-      spawnEnemyOrbDrop(this.orbManager, kx, ky, orbVal, waveOrbMul, statsOrbMul, this.rng);
+      if (enemy.def.isBoss) {
+        markBossKilled(this.waveState);
+        const bossHud = this.enemies.getBossStatus();
+        if (bossHud?.enraged && bossHud.totalCount === 2) {
+          this.ui?.hud.showBanner('⚠ 阴阳双煞 · 独存狂暴!', 1800);
+          this.juice.onBossPhase2(kx, ky); this.audio.play('annihilate');
+        }
+      }
+      spawnEnemyOrbDrop(this.orbManager, kx, ky, orbVal, enemy.def.isBoss ? 1 : waveOrbMul, statsOrbMul, this.rng);
     };
   }
 

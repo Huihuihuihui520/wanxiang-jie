@@ -73,6 +73,32 @@ export const ENEMY_DEFS: Record<EnemyKind, EnemyDef> = {
     contactDamage: 14, orbDrop: 3, xpDrop: 22, color: 0x0284c7, isElite: false, knockbackResist: 0.2,
     auraRadius: 180, auraSpeedBonus: 0.2, auraDamageReduction: 0.25,
   },
+  boss_horn_king: {
+    kind: 'boss_horn_king', name: '赤角妖王', hp: 1100, speed: 96, radius: 28,
+    contactDamage: 18, orbDrop: 16, xpDrop: 150, color: 0xdc2626, isElite: true, isBoss: true, knockbackResist: 0.15,
+    initialAiTimerMs: 1200, telegraphMs: 700, chargeWidth: 58,
+    chargeTriggerRange: 700, chargeDistance: 460, chargeSpeed: 540, chargeCooldownMs: 2400,
+    bulletSpeed: 215, bulletRadius: 7, bulletDamage: 12,
+  },
+  boss_thunder_lord: {
+    kind: 'boss_thunder_lord', name: '天雷阵主', hp: 4200, speed: 84, radius: 30,
+    contactDamage: 22, orbDrop: 22, xpDrop: 150, color: 0x6366f1, isElite: true, isBoss: true, knockbackResist: 0.1,
+    initialAiTimerMs: 1200, telegraphMs: 750, teleportRange: 210, teleportCooldownMs: 3800,
+    bulletSpeed: 220, bulletRadius: 7, bulletDamage: 14,
+  },
+  boss_twin_yang: {
+    kind: 'boss_twin_yang', name: '阳煞·裂岳', hp: 5800, speed: 98, radius: 26,
+    contactDamage: 24, orbDrop: 15, xpDrop: 100, color: 0xf97316, isElite: true, isBoss: true, knockbackResist: 0.1,
+    initialAiTimerMs: 1000, telegraphMs: 750, chargeWidth: 62,
+    chargeTriggerRange: 700, chargeDistance: 440, chargeSpeed: 540, chargeCooldownMs: 3200,
+    explodeRadius: 110, explodeDamage: 22, bulletSpeed: 220, bulletRadius: 7, bulletDamage: 14,
+  },
+  boss_twin_yin: {
+    kind: 'boss_twin_yin', name: '阴煞·蚀魂', hp: 5800, speed: 90, radius: 26,
+    contactDamage: 20, orbDrop: 15, xpDrop: 100, color: 0x818cf8, isElite: true, isBoss: true, knockbackResist: 0.1,
+    initialAiTimerMs: 1000, telegraphMs: 750, teleportRange: 260, teleportCooldownMs: 3800,
+    shootCooldownMs: 2200, fanCount: 5, fanSpreadDeg: 64, bulletSpeed: 230, bulletRadius: 7, bulletDamage: 14,
+  },
   /** Step 2 临时占位 Boss（复用狂牛精英行为，抗击退 90% => knockbackResist = 0.1） */
   boss_placeholder: {
     kind: 'boss_placeholder', name: '飞升劫主·占位', hp: 6000, speed: 120, radius: 32,
@@ -81,7 +107,7 @@ export const ENEMY_DEFS: Record<EnemyKind, EnemyDef> = {
     chargeTriggerRange: 560, chargeDistance: 400, chargeSpeed: 500, chargeCooldownMs: 3600,
   },
   boss_ascension: {
-    kind: 'boss_ascension', name: '飞升劫主', hp: 15000, speed: 80, radius: 34,
+    kind: 'boss_ascension', name: '飞升劫主', hp: 22000, speed: 80, radius: 34,
     contactDamage: 26, orbDrop: 30, xpDrop: 150, color: 0xf43f5e, isElite: true, isBoss: true, knockbackResist: 0,
     initialAiTimerMs: 1500, telegraphMs: 750, chargeWidth: 68,
     chargeTriggerRange: 640, chargeDistance: 440, chargeSpeed: 520, chargeCooldownMs: 4000,
@@ -89,13 +115,22 @@ export const ENEMY_DEFS: Record<EnemyKind, EnemyDef> = {
   },
 };
 
+export const BOSS_TWIN_FIENDS_KINDS = ['boss_twin_yang', 'boss_twin_yin'] as const;
+
 const WAVE_DURATIONS_SEC = [
   25, 28, 32,
-  35, 38, 40, 42, 45,
-  45, 48, 48, 50, 50,
-  52, 52, 55, 55, 55, 55,
+  45, 38, 40, 42, 45,
+  55, 48, 48, 50, 50,
+  60, 52, 55, 55, 55, 55,
   120,
 ] as const;
+
+function tribulationBossesForWave(w: number): readonly EnemyKind[] | undefined {
+  if (w === 4) return ['boss_horn_king'];
+  if (w === 9) return ['boss_thunder_lord'];
+  if (w === 14) return BOSS_TWIN_FIENDS_KINDS;
+  return undefined;
+}
 
 function realmForWave(w: number): string {
   if (w <= 3) return '炼气期';
@@ -171,8 +206,8 @@ function spawnPaceForWave(w: number): {
       maxConcurrent: 32,
       batchMin: 2,
       batchMax: 4,
-      eliteKind: w === 4 || w >= 7 ? 'charger_elite' : undefined,
-      eliteIntervalMs: w === 4 ? 9500 : 12000,
+      eliteKind: w >= 7 ? 'charger_elite' : undefined,
+      eliteIntervalMs: w >= 7 ? 12000 : undefined,
     };
   }
   if (w <= 13) {
@@ -181,8 +216,8 @@ function spawnPaceForWave(w: number): {
       maxConcurrent: 42,
       batchMin: 3,
       batchMax: 4,
-      eliteKind: w === 9 || w === 13 ? 'charger_elite' : undefined,
-      eliteIntervalMs: w === 9 ? 9000 : 11000,
+      eliteKind: w === 13 ? 'charger_elite' : undefined,
+      eliteIntervalMs: w === 13 ? 11000 : undefined,
     };
   }
   if (w <= 19) {
@@ -191,8 +226,8 @@ function spawnPaceForWave(w: number): {
       maxConcurrent: 52,
       batchMin: 3,
       batchMax: 4,
-      eliteKind: w % 2 === 0 ? 'teleporter_elite' : 'charger_elite',
-      eliteIntervalMs: 9500,
+      eliteKind: w === 14 ? undefined : (w % 2 === 0 ? 'teleporter_elite' : 'charger_elite'),
+      eliteIntervalMs: w === 14 ? undefined : 9500,
     };
   }
   return { spawnIntervalMs: 12000, maxConcurrent: 24, batchMin: 3, batchMax: 3 };
@@ -223,6 +258,7 @@ export const V3_WAVES: readonly WaveDef[] = WAVE_DURATIONS_SEC.map((durationSec,
     wave,
     realmName: realmForWave(wave),
     durationSec,
+    tribulationBosses: tribulationBossesForWave(wave),
     hpMultiplier: calcWaveHpMultiplier(wave),
     damageMultiplier: calcWaveAtkMultiplier(wave),
     speedMultiplier: enemyWaveSpeedMul(wave),

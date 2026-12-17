@@ -6,8 +6,8 @@ function makeBossInput(overrides: Partial<BossStepInput> = {}): BossStepInput {
   return {
     x: ARENA.centerX,
     y: ARENA.top + 120,
-    hp: 15000,
-    maxHp: 15000,
+    hp: 22000,
+    maxHp: 22000,
     radius: 34,
     speed: 80,
     telegraphMs: BOSS_PARAMS.telegraphMs,
@@ -70,12 +70,12 @@ describe('v3.0 第 20 波「飞升大劫」双阶段 Boss 纯逻辑', () => {
   it('严格在血量 < 50% 时切入 P2，伴生召唤瘴妖并触发 >= 0.65s 预警的激光扫射与命中节流', () => {
     const boss = createBossRuntime();
     // 恰好 50% 不触发 P2
-    const exactHalf = stepBossBrain(makeBossInput({ boss, hp: 7500, maxHp: 15000 }));
+    const exactHalf = stepBossBrain(makeBossInput({ boss, hp: 11000, maxHp: 22000 }));
     expect(boss.phase).toBe(1);
     expect(exactHalf.phaseChangedTo2).toBe(false);
 
     // 低于 50% 触发 P2，立即召唤瘴妖并切为 laser pending
-    const enterP2 = stepBossBrain(makeBossInput({ boss, hp: 7400, maxHp: 15000, aiTimerMs: BOSS_PARAMS.p2SkillCdMs - 10 }));
+    const enterP2 = stepBossBrain(makeBossInput({ boss, hp: 10900, maxHp: 22000, aiTimerMs: BOSS_PARAMS.p2SkillCdMs - 10 }));
     expect(boss.phase).toBe(2);
     expect(enterP2.phaseChangedTo2).toBe(true);
     expect(enterP2.summonShooterCount).toBe(BOSS_PARAMS.summonCount);

@@ -89,6 +89,10 @@ export interface BossHudInfo {
   readonly hp: number;
   readonly maxHp: number;
   readonly phase: 1 | 2;
+  readonly detail?: string;
+  readonly aliveCount?: number;
+  readonly totalCount?: number;
+  readonly enraged?: boolean;
 }
 
 /** 道具与属性词条增减量（百分比以小数表示，如 0.06 = +6%） */
@@ -133,6 +137,10 @@ export type EnemyKind =
   | 'tri_shooter'
   | 'bomber'
   | 'warden'
+  | 'boss_horn_king'
+  | 'boss_thunder_lord'
+  | 'boss_twin_yang'
+  | 'boss_twin_yin'
   | 'boss_placeholder'
   | 'boss_ascension';
 
@@ -244,6 +252,7 @@ export interface WaveDef {
   readonly realmName: string;
   readonly durationSec: number;
   readonly isBossWave?: boolean;
+  readonly tribulationBosses?: readonly EnemyKind[];
   readonly hpMultiplier: number;
   readonly damageMultiplier: number;
   readonly speedMultiplier: number;

@@ -33,6 +33,8 @@ export const LIMITS = {
   maxTelegraphs: 24,
   /** 赤炎自爆煞 700ms 红圈引爆池上限 */
   maxBomberHazards: 16,
+  /** 天雷阵主（W9）同屏雷纹法柱上限 */
+  maxThunderPillars: 3,
   /** 周天法宝槽位数量 */
   maxCycleSlots: 5,
   /** 灵压叠加层数上限 */

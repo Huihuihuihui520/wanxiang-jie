@@ -31,6 +31,10 @@ describe('v3.1 Step 7：修为经验升级与波末淬脉升级次数', () => {
     expect(getEnemyXp(ENEMY_DEFS.warden)).toBe(22);
     expect(getEnemyXp(ENEMY_DEFS.charger_elite)).toBe(60);
     expect(getEnemyXp(ENEMY_DEFS.teleporter_elite)).toBe(60);
+    expect(getEnemyXp(ENEMY_DEFS.boss_horn_king)).toBe(150);
+    expect(getEnemyXp(ENEMY_DEFS.boss_thunder_lord)).toBe(150);
+    expect(getEnemyXp(ENEMY_DEFS.boss_twin_yang)).toBe(100);
+    expect(getEnemyXp(ENEMY_DEFS.boss_twin_yin)).toBe(100);
     expect(getEnemyXp(ENEMY_DEFS.boss_placeholder)).toBe(150);
     expect(getEnemyXp(ENEMY_DEFS.boss_ascension)).toBe(150);
   });

@@ -10,9 +10,9 @@ describe('v3.0 20波限时生存配置、占位Boss与红光走位可达性', ()
     expect(V3_WAVES.map((w) => w.wave)).toEqual(Array.from({ length: 20 }, (_, i) => i + 1));
     expect(V3_WAVES.map((w) => w.durationSec)).toEqual([
       25, 28, 32,
-      35, 38, 40, 42, 45,
-      45, 48, 48, 50, 50,
-      52, 52, 55, 55, 55, 55,
+      45, 38, 40, 42, 45,
+      55, 48, 48, 50, 50,
+      60, 52, 55, 55, 55, 55,
       120,
     ]);
     expect(Array.from(BREAKTHROUGH_WAVES).sort((a, b) => a - b)).toEqual([4, 9, 14]);
@@ -31,7 +31,7 @@ describe('v3.0 20波限时生存配置、占位Boss与红光走位可达性', ()
     expect(V3_WAVES[13].maxConcurrent).toBe(52);
 
     expect(ENEMY_DEFS.boss_ascension.name).toBe('飞升劫主');
-    expect(ENEMY_DEFS.boss_ascension.hp).toBe(15000);
+    expect(ENEMY_DEFS.boss_ascension.hp).toBe(22000);
     expect(ENEMY_DEFS.boss_ascension.telegraphMs).toBeGreaterThanOrEqual(650);
   });
 
@@ -40,12 +40,19 @@ describe('v3.0 20波限时生存配置、占位Boss与红光走位可达性', ()
       ENEMY_DEFS.charger_elite,
       ENEMY_DEFS.teleporter_elite,
       ENEMY_DEFS.bomber,
+      ENEMY_DEFS.boss_horn_king,
+      ENEMY_DEFS.boss_thunder_lord,
+      ENEMY_DEFS.boss_twin_yang,
+      ENEMY_DEFS.boss_twin_yin,
       ENEMY_DEFS.boss_placeholder,
       ENEMY_DEFS.boss_ascension,
     ];
     for (const def of timedKinds) {
       const warnMs = def.telegraphMs ?? 0;
       expect(warnMs).toBeGreaterThanOrEqual(650);
+      if (def.isBoss && def.kind !== 'boss_placeholder') {
+        expect(warnMs).toBeGreaterThanOrEqual(700);
+      }
       const moveDist = (warnMs / 1000) * PLAYER_BASE.speed;
       if (def.chargeWidth) {
         expect(moveDist).toBeGreaterThan(def.chargeWidth / 2 + PLAYER_BASE.radius + 20);
@@ -77,5 +84,31 @@ describe('v3.0 20波限时生存配置、占位Boss与红光走位可达性', ()
     const s20Timeout = createWaveState(w20);
     for (let i = 0; i < 120; i++) stepWaveSpawns(s20Timeout, w20, 1000, 1, 50, rng);
     expect(isWaveFinished(s20Timeout, w20)).toEqual({ finished: true, victory: false });
+  });
+
+  it('W4/W9/W14 渡劫波开场生成对应 Boss，击杀立即清屏过波，超时亦可渡过', () => {
+    const rng = createRng(99);
+    const w4 = V3_WAVES[3];
+    const s4 = createWaveState(w4);
+    expect(stepWaveSpawns(s4, w4, 16, 0, 50, rng)).toContain('boss_horn_king');
+    expect(isWaveFinished(s4, w4)).toEqual({ finished: false, victory: false });
+    markBossKilled(s4);
+    expect(isWaveFinished(s4, w4)).toEqual({ finished: true, victory: true });
+
+    const w9 = V3_WAVES[8];
+    const s9 = createWaveState(w9);
+    expect(stepWaveSpawns(s9, w9, 16, 0, 50, rng)).toContain('boss_thunder_lord');
+    for (let i = 0; i < 55; i++) stepWaveSpawns(s9, w9, 1000, 1, 50, rng);
+    expect(isWaveFinished(s9, w9)).toEqual({ finished: true, victory: true });
+
+    const w14 = V3_WAVES[13];
+    const s14 = createWaveState(w14);
+    const w14Spawns = stepWaveSpawns(s14, w14, 16, 0, 50, rng);
+    expect(w14Spawns).toContain('boss_twin_yang');
+    expect(w14Spawns).toContain('boss_twin_yin');
+    markBossKilled(s14);
+    expect(isWaveFinished(s14, w14)).toEqual({ finished: false, victory: false });
+    markBossKilled(s14);
+    expect(isWaveFinished(s14, w14)).toEqual({ finished: true, victory: true });
   });
 });

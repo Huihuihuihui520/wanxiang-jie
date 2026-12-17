@@ -17,6 +17,8 @@ export interface WaveState {
   eliteTimerMs: number;
   bossSpawned: boolean;
   bossKilled: boolean;
+  readonly bossTotalCount: number;
+  bossKilledCount: number;
   surgeTriggered: boolean;
   spawnedTotal: number;
 }
@@ -28,6 +30,7 @@ export interface WaveStepResult {
 }
 
 export function createWaveState(waveDef: WaveDef): WaveState {
+  const bossTotalCount = waveDef.isBossWave ? 1 : (waveDef.tribulationBosses?.length ?? 0);
   return {
     waveNumber: waveDef.wave,
     durationMs: waveDef.durationSec * 1000,
@@ -36,6 +39,8 @@ export function createWaveState(waveDef: WaveDef): WaveState {
     eliteTimerMs: 0,
     bossSpawned: false,
     bossKilled: false,
+    bossTotalCount,
+    bossKilledCount: 0,
     surgeTriggered: false,
     spawnedTotal: 0,
   };
@@ -80,7 +85,10 @@ export function isWaveTimedOut(state: WaveState): boolean {
 }
 
 export function markBossKilled(state: WaveState): void {
-  state.bossKilled = true;
+  state.bossKilledCount += 1;
+  if (state.bossTotalCount <= 1 || state.bossKilledCount >= state.bossTotalCount) {
+    state.bossKilled = true;
+  }
 }
 
 export function isWaveFinished(
@@ -92,6 +100,7 @@ export function isWaveFinished(
     if (isWaveTimedOut(state)) return { finished: true, victory: false };
     return { finished: false, victory: false };
   }
+  if (state.bossTotalCount > 0 && state.bossKilled) return { finished: true, victory: true };
   if (isWaveTimedOut(state)) return { finished: true, victory: true };
   return { finished: false, victory: false };
 }
@@ -121,17 +130,22 @@ export function stepWaveSpawnsDetailed(
   const surgeSpawns: EnemyKind[] = [];
   let surgeTriggered = false;
   if (dtMs <= 0 || isWaveTimedOut(state)) return { spawns, surgeTriggered, surgeSpawns };
-  if (waveDef.isBossWave && state.bossKilled) return { spawns, surgeTriggered, surgeSpawns };
+  if (state.bossTotalCount > 0 && state.bossKilled) return { spawns, surgeTriggered, surgeSpawns };
 
   state.elapsedMs = Math.min(state.durationMs, state.elapsedMs + dtMs);
   const cap = Math.min(waveDef.maxConcurrent, maxEnemies);
   let room = Math.max(0, cap - currentEnemyCount);
 
-  if (waveDef.isBossWave && !state.bossSpawned && room > 0) {
-    state.bossSpawned = true;
-    state.spawnedTotal += 1;
-    spawns.push('boss_ascension');
-    room -= 1;
+  if (state.bossTotalCount > 0 && !state.bossSpawned) {
+    const bossList: readonly EnemyKind[] = waveDef.isBossWave ? ['boss_ascension'] : (waveDef.tribulationBosses ?? []);
+    if (room >= bossList.length) {
+      state.bossSpawned = true;
+      for (const bossKind of bossList) {
+        spawns.push(bossKind);
+        state.spawnedTotal += 1;
+        room -= 1;
+      }
+    }
   }
 
   if (!waveDef.isBossWave && !state.surgeTriggered && remainingWaveMs(state) <= SURGE_THRESHOLD_MS && !isWaveTimedOut(state)) {

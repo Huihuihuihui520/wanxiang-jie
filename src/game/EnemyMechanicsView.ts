@@ -18,6 +18,7 @@ import {
 import { stepAscensionBoss, stepCharger, stepTeleporter } from './BossController';
 import type { EnemyAux, TelegraphHandle } from './EnemyAux';
 import type { EnemyInstance } from './EnemyManager';
+import { isTribulationBossKind, stepTribulationBoss, type TribulationBossView } from './TribulationBossView';
 
 interface BomberHazardSlot {
   state: BomberHazardState;
@@ -198,9 +199,15 @@ export function stepEnemyBehavior(
   waveDmgMul: number,
   aux: EnemyAux,
   mechanics: EnemyMechanicsView,
+  tribView: TribulationBossView,
   enemyCount: number,
   onBossPhase2?: (x: number, y: number) => void,
+  onSlamExplode?: (x: number, y: number, radius: number) => void,
 ): EnemyBehaviorTick {
+  if (isTribulationBossKind(e.kind)) {
+    const directDmg = stepTribulationBoss(e, dtMs, dt, px, py, playerRadius, moveScale, aux, tribView, onSlamExplode);
+    return { beamHitDamage: directDmg, bomberDetonated: false };
+  }
   if (e.kind === 'boss_ascension') {
     const b = stepAscensionBoss(e, dtMs, dt, px, py, playerRadius, moveScale, aux, enemyCount);
     if (b.phaseChangedTo2) {

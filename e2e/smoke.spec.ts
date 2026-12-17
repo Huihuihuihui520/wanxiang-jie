@@ -213,18 +213,18 @@ test('第 4 波筑基破境三选一、第 20 波双阶段 Boss 通关结算与�
   await expect.poll(async () => (await readState(page)).boss?.phase ?? 0).toBe(1);
   const bossP1 = await readState(page);
   expect(bossP1.boss?.name).toBe('飞升劫主');
-  expect(bossP1.boss?.maxHp).toBe(15000);
+  expect(bossP1.boss?.maxHp).toBe(22000);
 
   await page.evaluate(() => {
     const scene = window.__GAME__!.scene.getScene('GameScene') as GameScene;
-    scene.debugDamageBoss(8000);
+    scene.debugDamageBoss(12000);
   });
   await expect.poll(async () => (await readState(page)).boss?.phase ?? 0).toBe(2);
   await page.screenshot({ path: 'test-results/boss-p2.png' });
 
   await page.evaluate(() => {
     const scene = window.__GAME__!.scene.getScene('GameScene') as GameScene;
-    scene.debugDamageBoss(10000);
+    scene.debugDamageBoss(12000);
   });
   await expect.poll(async () => (await readState(page)).phase).toBe('victory');
   await page.screenshot({ path: 'test-results/victory.png' });

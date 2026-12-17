@@ -195,9 +195,10 @@ export class Hud {
   update(snap: HudSnapshot): void {
     this.waveText.setText(`第 ${snap.wave}/${snap.totalWaves} 波 · ${snap.realmName}`);
     const sec = Math.max(0, Math.ceil(snap.remainingWaveMs / 1000));
+    const hasBoss = Boolean(snap.boss);
     this.timerText
-      .setText(snap.isBossWave ? `劫限 ${sec}s · 斩首` : snap.isSurge ? `妖潮 ${sec}s` : `剩余 ${sec}s`)
-      .setColor(sec <= 5 || snap.isSurge ? '#ff4d6d' : snap.isBossWave ? '#fbbf24' : '#38bdf8');
+      .setText(snap.isBossWave ? `劫限 ${sec}s · 斩首` : hasBoss && !snap.isSurge ? `渡劫 ${sec}s` : snap.isSurge ? `妖潮 ${sec}s` : `剩余 ${sec}s`)
+      .setColor(sec <= 5 || snap.isSurge ? '#ff4d6d' : snap.isBossWave || hasBoss ? '#fbbf24' : '#38bdf8');
     if (this.bannerRemainingMs > 0) {
       this.bannerRemainingMs = Math.max(0, this.bannerRemainingMs - (snap.dtMs ?? 0));
       const alpha = this.bannerRemainingMs < 350 ? this.bannerRemainingMs / 350 : 1;
@@ -254,8 +255,8 @@ export class Hud {
     if (boss && boss.maxHp > 0) {
       const bRatio = Math.max(0, Math.min(1, boss.hp / boss.maxHp));
       this.bossHpFill.width = Math.max(0, (BOSS_BAR_W - 2) * bRatio);
-      this.bossHpFill.fillColor = boss.phase === 2 ? 0xff1e3c : 0xe11d48;
-      const phaseTag = boss.phase === 2 ? '二阶段·狂暴' : '一阶段';
+      this.bossHpFill.fillColor = boss.enraged || boss.phase === 2 ? 0xff1e3c : 0xe11d48;
+      const phaseTag = boss.detail ?? (boss.phase === 2 ? '二阶段·狂暴' : '一阶段');
       this.bossHpText.setText(`${boss.name}（${phaseTag}） ${Math.max(0, Math.ceil(boss.hp))}/${boss.maxHp}`);
       this.bossBarGroup.setVisible(true);
     } else {
