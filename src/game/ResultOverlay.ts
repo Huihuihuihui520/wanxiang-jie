@@ -19,6 +19,7 @@ export class ResultOverlay {
   private readonly summaryText: Phaser.GameObjects.Text;
   private readonly buildText: Phaser.GameObjects.Text;
   private readonly formationText: Phaser.GameObjects.Text;
+  private readonly btnBg: Phaser.GameObjects.Rectangle;
   private visibleFlag = false;
 
   constructor(scene: Phaser.Scene, onRestart: () => void) {
@@ -65,7 +66,7 @@ export class ResultOverlay {
       fontSize: '13.5px', color: '#cbd5e1', lineSpacing: 7, wordWrap: { width: 424 },
     }).setOrigin(0, 0);
 
-    const btnBg = scene.add
+    this.btnBg = scene.add
       .rectangle(RESULT_RESTART_BTN_POS.x, RESULT_RESTART_BTN_POS.y, 280, 60, 0x0284c7, 1)
       .setStrokeStyle(2, 0x7dd3fc, 1)
       .setInteractive({ useHandCursor: true });
@@ -73,9 +74,9 @@ export class ResultOverlay {
       fontSize: '24px', color: '#ffffff', fontStyle: 'bold',
     }).setOrigin(0.5);
 
-    btnBg.on('pointerover', () => btnBg.setFillStyle(0x0ea5e9, 1));
-    btnBg.on('pointerout', () => btnBg.setFillStyle(0x0284c7, 1));
-    btnBg.on('pointerdown', () => {
+    this.btnBg.on('pointerover', () => this.btnBg.setFillStyle(0x0ea5e9, 1));
+    this.btnBg.on('pointerout', () => this.btnBg.setFillStyle(0x0284c7, 1));
+    this.btnBg.on('pointerdown', () => {
       if (!this.visibleFlag) return;
       this.hide();
       onRestart();
@@ -84,7 +85,7 @@ export class ResultOverlay {
     this.container.add([
       backdrop, panel, this.titleText, this.subtitleText,
       statBox, this.summaryText, buildBox, this.buildText, formBox, this.formationText,
-      btnBg, btnLabel,
+      this.btnBg, btnLabel,
     ]);
   }
 
@@ -126,6 +127,7 @@ export class ResultOverlay {
 
   hide(): void {
     this.visibleFlag = false;
+    this.btnBg.setFillStyle(0x0284c7, 1);
     this.container.setVisible(false);
   }
 }

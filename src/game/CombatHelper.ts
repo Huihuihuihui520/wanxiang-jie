@@ -2,8 +2,10 @@
 
 import type Phaser from 'phaser';
 import { LIMITS } from '../config/limits';
+import { ELEMENTS_ORDER } from '../data/elements';
 import { PLAYER_BASE } from '../data/shop';
-import type { BreakthroughId, Element, RunStatsSummary, SlotArtifact } from '../data/types';
+import { createDefaultSlotElements } from '../data/skillsData';
+import type { BreakthroughId, Element, PillKind, RunStatsSummary, SkillDef, SlotArtifact } from '../data/types';
 import { V3_WAVES } from '../data/wavesData';
 import type { UiScene } from '../scenes/UiScene';
 import {
@@ -12,30 +14,35 @@ import {
   type BreakthroughModifiers,
 } from '../systems/breakthrough';
 import { applyWallStun } from '../systems/enemyStatus';
-import type { Rng } from '../systems/rng';
+import { createRng, resolveRunSeed, type Rng } from '../systems/rng';
 import {
   analyzePentagonEdges,
+  createFiveElementState,
   releaseAnnihilationBatch,
   toFormationConfigs,
   tryConsumeAnnihilation,
   type FiveElementEngineState,
   type PentagonEdgeInfo,
 } from '../systems/fiveElementEngine';
-import { countOwnedItems, tryTriggerLifesteal, type PlayerStats, type RuleModifiers } from '../systems/stats';
-import { isWaveFinished, stepWaveSpawns, type WaveState } from '../systems/wave';
+import { computePlayerStats, countOwnedItems, createPillCounts, createStatUpgrades, tryTriggerLifesteal, type PlayerStats, type RuleModifiers, type StatUpgrades } from '../systems/stats';
+import type { UpgradeState } from '../systems/upgrade';
+import { createWaveState, isWaveFinished, stepWaveSpawns, type WaveState } from '../systems/wave';
 import {
   buyOffer,
   buyOfferIntoSlot,
   changeElementCost,
+  createShopState,
   formatElementChangeToast,
   formatSlotBuyToast,
   formatSlotInteractToast,
   interactSlots,
   refreshShop,
+  rollStarterChoices,
   sellSlot,
   setSlotElement,
   toggleLockOffer,
   type RunShopContext,
+  type ShopState,
 } from '../systems/shop';
 import type { AttackManager } from './AttackManager';
 import type { AttackCallbacks } from './AttackTypes';
@@ -205,6 +212,24 @@ export function hideAllUiOverlays(ui: UiScene | null): void {
   ui.breakthroughOverlay.hide();
   ui.shopOverlay.hide();
   ui.codexModal.hide();
+  ui.resultOverlay.hide();
+}
+
+export function clearRunEntities(deps: {
+  enemies: EnemyManager;
+  attacks: AttackManager;
+  orbManager: OrbManager;
+  juice: JuiceSystem;
+  ui: UiScene | null;
+  telegraphScratch: { x: number; y: number }[];
+}): void {
+  deps.telegraphScratch.length = 0;
+  deps.juice.clear();
+  deps.enemies.clearAll();
+  deps.attacks.clearAll();
+  deps.orbManager.clear();
+  deps.ui?.offscreenWarnings.clear();
+  deps.ui?.setHurtAlpha(0);
 }
 
 export interface CombatFrameInput {
@@ -318,5 +343,41 @@ export function stepCombatFrame(p: CombatFrameInput): CombatFrameResult {
   return {
     hp, shield: dmgRes.shield, invulnMs: nextInvuln, gainedOrbs, annihilationsAdded,
     dead: false, waveFinished: waveEnd.finished, waveVictory: waveEnd.victory, isBossWave: Boolean(waveDef.isBossWave),
+  };
+}
+
+export interface InitialRunBundle {
+  seed: number;
+  rng: Rng;
+  starterChoices: SkillDef[];
+  randomStarterElement: Element;
+  slotElements: Element[];
+  slots: (SlotArtifact | null)[];
+  pills: Record<PillKind, number>;
+  statUpgrades: StatUpgrades;
+  maxHp: number;
+  engine: FiveElementEngineState;
+  waveState: WaveState;
+  upgradeState: UpgradeState;
+  shop: ShopState;
+}
+
+export function createRunInitState(explicitSeed?: number, previousSeed?: number): InitialRunBundle {
+  const search = typeof window !== 'undefined' ? window.location.search : '';
+  const seed = resolveRunSeed({ explicitSeed, search, previousSeed });
+  const rng = createRng(seed);
+  const slotElements = createDefaultSlotElements();
+  const slots: (SlotArtifact | null)[] = [null, null, null, null, null];
+  const pills = createPillCounts();
+  const statUpgrades = createStatUpgrades();
+  return {
+    seed, rng, slotElements, slots, pills, statUpgrades,
+    maxHp: computePlayerStats({}, statUpgrades, pills).maxHp,
+    starterChoices: rollStarterChoices(rng),
+    randomStarterElement: ELEMENTS_ORDER[Math.floor(rng() * ELEMENTS_ORDER.length)],
+    engine: createFiveElementState(toFormationConfigs(slots, slotElements)),
+    waveState: createWaveState(V3_WAVES[0]),
+    upgradeState: { choices: [], refreshCount: 0 },
+    shop: createShopState(rng, 1, slots),
   };
 }

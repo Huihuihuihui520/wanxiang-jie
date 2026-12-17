@@ -9,6 +9,8 @@ import type { StatUpgradeChoice } from '../systems/upgrade';
 
 export interface DebugState {
   scene: 'GameScene';
+  seed: number;
+  randomStarterElement: Element;
   phase: GamePhase;
   wave: number;
   remainingWaveMs: number;
@@ -46,6 +48,8 @@ export interface DebugState {
 }
 
 export interface DebugSnapshotInput {
+  seed: number;
+  randomStarterElement: Element;
   phase: GamePhase;
   wave: number;
   remainingWaveMs: number;
@@ -83,6 +87,8 @@ export interface DebugSnapshotInput {
 export function buildDebugState(input: DebugSnapshotInput): DebugState {
   return {
     scene: 'GameScene',
+    seed: input.seed,
+    randomStarterElement: input.randomStarterElement,
     phase: input.phase,
     wave: input.wave,
     remainingWaveMs: input.remainingWaveMs,

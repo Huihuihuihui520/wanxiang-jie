@@ -27,8 +27,9 @@ export function collectErrors(page: Page): string[] {
   return errors;
 }
 
-export async function openGame(page: Page): Promise<void> {
-  await page.goto('/');
+export async function openGame(page: Page, query = ''): Promise<void> {
+  const suffix = query ? (query.startsWith('?') ? query : `?${query}`) : '';
+  await page.goto(`/${suffix}`);
   await expect(page.locator('#game canvas')).toBeVisible();
   await page.waitForFunction(
     () => window.__GAME__?.scene.isActive('GameScene') === true && window.__GAME__?.scene.isActive('UiScene') === true,

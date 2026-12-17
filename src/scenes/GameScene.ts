@@ -2,15 +2,14 @@ import Phaser from 'phaser';
 import { ARENA, WORLD_HEIGHT, WORLD_WIDTH } from '../config/arena';
 import { CAMERA_CONFIG } from '../config/display';
 import { getBreakthroughChoicesForWave } from '../data/breakthroughData';
-import { ELEMENTS_ORDER } from '../data/elements';
-import { PLAYER_BASE, SHOP_PARAMS } from '../data/shop';
-import { createDefaultSlotElements, createStartingSlots } from '../data/skillsData';
+import { SHOP_PARAMS } from '../data/shop';
+import { createStartingSlots } from '../data/skillsData';
 import type { BreakthroughDef, BreakthroughId, Element, GamePhase, PillKind, SkillDef, SlotArtifact } from '../data/types';
 import { BREAKTHROUGH_WAVES, V3_WAVES } from '../data/wavesData';
 import { AttackManager } from '../game/AttackManager';
 import { AudioFx } from '../game/AudioFx';
 import { BgmPlayer } from '../game/BgmPlayer';
-import { buildRunStatsSummary, createShopCallbacks, hideAllUiOverlays, stepCombatFrame } from '../game/CombatHelper';
+import { buildRunStatsSummary, clearRunEntities, createRunInitState, createShopCallbacks, hideAllUiOverlays, stepCombatFrame } from '../game/CombatHelper';
 import {
   computeSyncedHp, createWaveCounters, resetWaveCounters,
   spawnEnemyOrbDrop, stepPlayerMoveAndAim, stepWaveVacuumOrbs, syncPlayerAndHud, type WaveCombatCounters,
@@ -22,16 +21,10 @@ import { PlayerInput } from '../game/PlayerInput';
 import { PlayerView } from '../game/PlayerView';
 import { buildDebugState, type DebugState } from '../game/RunDebug';
 import { computeBreakthroughModifiers, type BreakthroughModifiers } from '../systems/breakthrough';
-import {
-  analyzePentagonEdges, createFiveElementState, resetWaveEngine,
-  toFormationConfigs, type FiveElementEngineState,
-} from '../systems/fiveElementEngine';
-import { createRng, type Rng } from '../systems/rng';
-import { createShopState, openWaveShop, rollStarterChoices, type RunShopContext, type ShopState } from '../systems/shop';
-import {
-  applyStatUpgrade, computePlayerStats, computeRuleModifiers, createPillCounts, createStatUpgrades,
-  type PlayerStats, type StatUpgrades,
-} from '../systems/stats';
+import { analyzePentagonEdges, resetWaveEngine, toFormationConfigs, type FiveElementEngineState } from '../systems/fiveElementEngine';
+import type { Rng } from '../systems/rng';
+import { createShopState, openWaveShop, type RunShopContext, type ShopState } from '../systems/shop';
+import { applyStatUpgrade, computePlayerStats, computeRuleModifiers, type PlayerStats, type StatUpgrades } from '../systems/stats';
 import { createUpgradeState, rerollUpgradeChoices, type UpgradeState } from '../systems/upgrade';
 import { createWaveState, isWaveFinished, markBossKilled, remainingWaveMs, type WaveState } from '../systems/wave';
 import type { UiScene, UiSceneInitData } from './UiScene';
@@ -40,84 +33,80 @@ const MAX_DELTA_MS = 50;
 export type { DebugState };
 
 export class GameScene extends Phaser.Scene {
-  private rng!: Rng;
-  private phase: GamePhase = 'starter';
-  private waveIndex = 0;
-  private playerX: number = ARENA.centerX;
-  private playerY: number = ARENA.centerY;
-  private cursorAngle = 0;
-  private hp: number = PLAYER_BASE.maxHp;
-  private maxHp: number = PLAYER_BASE.maxHp;
-  private shield = 0;
-  private orbs: number = SHOP_PARAMS.startingOrbs;
-  private invulnMs = 0;
-  private kills = 0;
-  private annihilations = 0;
-  private totalOrbsEarned: number = SHOP_PARAMS.startingOrbs;
-  private waveVacuumMs = 0;
+  private seed = 0; private hasSeed = false; private rng!: Rng;
+  private randomStarterElement: Element = 'metal'; private phase: GamePhase = 'starter';
+  private waveIndex = 0; private playerX = ARENA.centerX; private playerY = ARENA.centerY; private cursorAngle = 0;
+  private hp = 0; private maxHp = 0; private shield = 0; private orbs = 0; private invulnMs = 0;
+  private kills = 0; private annihilations = 0; private totalOrbsEarned = 0; private waveVacuumMs = 0;
   private counters: WaveCombatCounters = createWaveCounters();
   private readonly telegraphOriginScratch: { x: number; y: number }[] = [];
 
-  private starterChoices: SkillDef[] = [];
-  private slots: (SlotArtifact | null)[] = [];
-  private slotElements: Element[] = createDefaultSlotElements();
-  private pills: Record<PillKind, number> = createPillCounts();
-  private statUpgrades: StatUpgrades = createStatUpgrades();
-  private ownedXinfa: Record<string, number> = {};
-  private breakthroughs: BreakthroughId[] = [];
-  private breakthroughChoices: BreakthroughDef[] = [];
-  private engine!: FiveElementEngineState;
-  private waveState!: WaveState;
-  private upgradeState: UpgradeState = { choices: [], refreshCount: 0 };
-  private shop!: ShopState;
+  private starterChoices: SkillDef[] = []; private slots: (SlotArtifact | null)[] = []; private slotElements: Element[] = [];
+  private pills!: Record<PillKind, number>; private statUpgrades!: StatUpgrades;
+  private ownedXinfa: Record<string, number> = {}; private breakthroughs: BreakthroughId[] = []; private breakthroughChoices: BreakthroughDef[] = [];
+  private engine!: FiveElementEngineState; private waveState!: WaveState;
+  private upgradeState: UpgradeState = { choices: [], refreshCount: 0 }; private shop!: ShopState;
 
-  private playerView!: PlayerView;
-  private audio!: AudioFx;
-  private bgm!: BgmPlayer;
-  private juice!: JuiceSystem;
-  private orbManager!: OrbManager;
-  private enemies!: EnemyManager;
-  private attacks!: AttackManager;
-  private controls: PlayerInput | null = null;
-  private ui: UiScene | null = null;
+  private playerView!: PlayerView; private audio!: AudioFx; private bgm!: BgmPlayer; private juice!: JuiceSystem;
+  private orbManager!: OrbManager; private enemies!: EnemyManager; private attacks!: AttackManager;
+  private controls: PlayerInput | null = null; private ui: UiScene | null = null;
 
   constructor() { super('GameScene'); }
 
-  init(): void {
-    this.rng = createRng(20261213); this.phase = 'starter'; this.waveIndex = 0;
-    this.playerX = ARENA.centerX; this.playerY = ARENA.centerY; this.cursorAngle = 0;
-    this.pills = createPillCounts(); this.statUpgrades = createStatUpgrades();
+  init(): void { this.resetRunState(); this.controls = null; this.ui = null; }
+
+  restartRun(explicitSeed?: number): void {
+    this.time.removeAllEvents();
+    this.clearEntities();
+    hideAllUiOverlays(this.ui);
+    this.ui?.joystick.setEnabled(false);
+    this.controls?.reset();
+    this.resetRunState(explicitSeed);
+    this.playerView.reset(this.playerX, this.playerY);
+    this.resetCamera(false);
+    this.bgm.playMode('shop');
+    this.ui?.hud.setMuted(this.audio.isMuted);
+    this.ui?.startOverlay.show(this.starterChoices, this.randomStarterElement);
+    this.syncVisualsAndHud(0, 0, 0);
+  }
+
+  private resetCamera(initBounds: boolean): void {
+    const cam = this.cameras.main;
+    if (initBounds) {
+      cam.setBounds(0, 0, WORLD_WIDTH, WORLD_HEIGHT).setZoom(CAMERA_CONFIG.zoom);
+      cam.roundPixels = true;
+      cam.startFollow(this.playerView.followTarget, true, CAMERA_CONFIG.followLerp, CAMERA_CONFIG.followLerp);
+    }
+    cam.setFollowOffset(0, CAMERA_CONFIG.followOffsetY);
+    cam.centerOn(this.playerX, this.playerY - CAMERA_CONFIG.followOffsetY);
+  }
+
+  private resetRunState(explicitSeed?: number): void {
+    const b = createRunInitState(explicitSeed, this.hasSeed ? this.seed : undefined);
+    this.seed = b.seed; this.hasSeed = true; this.rng = b.rng;
+    this.starterChoices = b.starterChoices; this.randomStarterElement = b.randomStarterElement;
+    this.slotElements = b.slotElements; this.slots = b.slots;
+    this.pills = b.pills; this.statUpgrades = b.statUpgrades;
     this.ownedXinfa = {}; this.breakthroughs = []; this.breakthroughChoices = [];
-    this.slotElements = createDefaultSlotElements(); this.slots = [null, null, null, null, null];
-    const stats = this.currentStats();
-    this.maxHp = stats.maxHp; this.hp = stats.maxHp; this.shield = 0;
+    this.phase = 'starter'; this.waveIndex = 0;
+    this.playerX = ARENA.centerX; this.playerY = ARENA.centerY; this.cursorAngle = 0;
+    this.maxHp = b.maxHp; this.hp = b.maxHp; this.shield = 0;
     this.orbs = SHOP_PARAMS.startingOrbs; this.invulnMs = 0;
     this.kills = 0; this.annihilations = 0; this.totalOrbsEarned = SHOP_PARAMS.startingOrbs; this.waveVacuumMs = 0;
     resetWaveCounters(this.counters);
-    this.starterChoices = rollStarterChoices(this.rng);
-    this.engine = createFiveElementState(toFormationConfigs(this.slots, this.slotElements));
-    this.waveState = createWaveState(V3_WAVES[0]);
-    this.upgradeState = { choices: [], refreshCount: 0 };
-    this.shop = createShopState(this.rng, 1, this.slots);
-    this.controls = null; this.ui = null;
+    this.engine = b.engine; this.waveState = b.waveState; this.upgradeState = b.upgradeState; this.shop = b.shop;
+  }
+
+  private clearEntities(): void {
+    clearRunEntities({ enemies: this.enemies, attacks: this.attacks, orbManager: this.orbManager, juice: this.juice, ui: this.ui, telegraphScratch: this.telegraphOriginScratch });
   }
 
   create(): void {
-    this.playerView = new PlayerView(this);
-    this.audio = new AudioFx();
-    this.bgm = new BgmPlayer(this);
+    this.playerView = new PlayerView(this); this.audio = new AudioFx(); this.bgm = new BgmPlayer(this);
     this.juice = new JuiceSystem(this, (alpha) => this.ui?.setHurtAlpha(alpha));
-    this.orbManager = new OrbManager(this);
-    this.enemies = new EnemyManager(this);
-    this.attacks = new AttackManager(this);
+    this.orbManager = new OrbManager(this); this.enemies = new EnemyManager(this); this.attacks = new AttackManager(this);
 
-    const cam = this.cameras.main;
-    cam.setBounds(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
-    cam.setZoom(CAMERA_CONFIG.zoom);
-    cam.roundPixels = true;
-    cam.startFollow(this.playerView.followTarget, true, CAMERA_CONFIG.followLerp, CAMERA_CONFIG.followLerp);
-    cam.setFollowOffset(0, CAMERA_CONFIG.followOffsetY);
-    cam.centerOn(this.playerX, this.playerY - CAMERA_CONFIG.followOffsetY);
+    this.resetCamera(true);
 
     if (this.scene.isActive('UiScene')) this.scene.stop('UiScene');
     const uiInit: UiSceneInitData = {
@@ -132,14 +121,14 @@ export class GameScene extends Phaser.Scene {
         onNextWave: () => this.startNextWave(),
         onOpenCodex: (tab) => this.ui?.codexModal.open(tab, false),
       }),
-      onRestart: () => this.scene.restart(), onReady: (ui) => this.attachUi(ui),
+      onRestart: () => this.restartRun(), onReady: (ui) => this.attachUi(ui),
     };
     this.scene.launch('UiScene', uiInit);
 
     this.events.once('shutdown', () => {
-      this.scene.stop('UiScene'); this.ui = null; this.controls?.destroy(); this.controls = null;
-      this.bgm?.destroy(); this.audio?.destroy(); this.juice?.clear();
-      this.enemies?.clearAll(); this.attacks?.clearAll(); this.orbManager?.clear();
+      this.scene.stop('UiScene'); this.controls?.destroy(); this.controls = null;
+      this.bgm?.destroy(); this.audio?.destroy();
+      this.clearEntities(); this.ui = null;
     });
   }
 
@@ -189,7 +178,7 @@ export class GameScene extends Phaser.Scene {
   debugState(): DebugState {
     const formation = toFormationConfigs(this.slots, this.slotElements);
     return buildDebugState({
-      phase: this.phase, wave: this.waveIndex + 1,
+      seed: this.seed, randomStarterElement: this.randomStarterElement, phase: this.phase, wave: this.waveIndex + 1,
       remainingWaveMs: remainingWaveMs(this.waveState), waveDurationMs: this.waveState.durationMs,
       isBossWave: Boolean(V3_WAVES[this.waveIndex]?.isBossWave), starterChoices: this.starterChoices.map((c) => c.id),
       upgradeChoices: this.upgradeState.choices, breakthroughs: this.breakthroughs, breakthroughChoices: this.breakthroughChoices.map((b) => b.id),
@@ -215,7 +204,7 @@ export class GameScene extends Phaser.Scene {
   debugJumpToWave(waveNumber: number): void {
     const idx = Math.max(0, Math.min(V3_WAVES.length - 1, Math.floor(waveNumber) - 1));
     this.waveIndex = idx; this.waveVacuumMs = 0;
-    this.enemies.clearAll(); this.attacks.clearAll(); this.orbManager.clear(); this.ui?.offscreenWarnings.clear();
+    this.clearEntities();
     hideAllUiOverlays(this.ui);
     this.waveState = createWaveState(V3_WAVES[idx]); resetWaveCounters(this.counters);
     resetWaveEngine(this.engine, toFormationConfigs(this.slots, this.slotElements), 0.15, this.currentStats().atkSpeedPct, this.currentBreakthroughs().slot0CdMul);
@@ -252,7 +241,7 @@ export class GameScene extends Phaser.Scene {
   private attachUi(ui: UiScene): void {
     this.ui = ui; this.controls = new PlayerInput(this, ui.joystick);
     ui.hud.setMuted(this.audio.isMuted);
-    ui.startOverlay.show(this.starterChoices, ELEMENTS_ORDER[Math.floor(this.rng() * ELEMENTS_ORDER.length)]);
+    ui.startOverlay.show(this.starterChoices, this.randomStarterElement);
     this.syncVisualsAndHud(0, 0, 0);
   }
 
@@ -349,13 +338,13 @@ export class GameScene extends Phaser.Scene {
     resetWaveEngine(this.engine, toFormationConfigs(this.slots, this.slotElements), 0.15, this.currentStats().atkSpeedPct, this.currentBreakthroughs().slot0CdMul);
     resetWaveCounters(this.counters);
     this.playerX = ARENA.centerX; this.playerY = ARENA.centerY; this.shield = 0;
-    this.playerView.setFollowPosition(this.playerX, this.playerY);
-    this.cameras.main.centerOn(this.playerX, this.playerY - CAMERA_CONFIG.followOffsetY);
+    this.playerView.setFollowPosition(this.playerX, this.playerY); this.resetCamera(false);
     this.phase = 'combat'; this.ui.joystick.setEnabled(true); this.bgm.playMode('battle'); this.syncVisualsAndHud(0, 0, 0);
   }
   private enterResult(victory: boolean): void {
     this.phase = victory ? 'victory' : 'defeat'; this.ui?.joystick.setEnabled(false); this.bgm.playMode('shop');
-    this.waveVacuumMs = 0; this.juice.clear(); this.enemies.clearAll(); this.attacks.clearAll(); this.orbManager.clear(); this.ui?.offscreenWarnings.clear();
+    this.waveVacuumMs = 0;
+    this.clearEntities();
     hideAllUiOverlays(this.ui);
     this.ui?.resultOverlay.show(victory, buildRunStatsSummary({
       victory, waveIndex: this.waveIndex, kills: this.kills, annihilations: this.annihilations,

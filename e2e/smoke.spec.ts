@@ -174,11 +174,8 @@ test('战败后弹出竖屏结算面板，点击再来一局完整重置回到�
     scene.debugKillPlayer();
   });
   await expect.poll(async () => (await readState(page)).phase).toBe('defeat');
-  await expect.poll(async () => {
-    if ((await readState(page)).phase === 'starter') return 'starter';
-    await clickLogic(page, RESULT_RESTART_BTN_POS.x, RESULT_RESTART_BTN_POS.y);
-    return (await readState(page)).phase;
-  }).toBe('starter');
+  await clickLogic(page, RESULT_RESTART_BTN_POS.x, RESULT_RESTART_BTN_POS.y);
+  await expect.poll(async () => (await readState(page)).phase).toBe('starter');
   const reset = await readState(page);
   expect(reset.wave).toBe(1);
   expect(reset.hp).toBe(100);

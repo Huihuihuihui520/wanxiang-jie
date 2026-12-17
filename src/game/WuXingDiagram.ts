@@ -48,6 +48,7 @@ export class WuXingDiagram {
       const bg = scene.add.circle(px, py, nodeR, 0x0f172a, 0.96).setStrokeStyle(2.2, meta.hex, 1).setInteractive({ useHandCursor: true });
       const txt = uiText(scene, px, py, meta.label, { fontSize: fontPx, color: meta.css, fontStyle: 'bold' }).setOrigin(0.5);
       bg.on('pointerover', () => this.update(el, this.reverseGen));
+      bg.on('pointerdown', () => this.update(el, this.reverseGen));
       this.container.add([bg, txt]);
       this.nodes.set(el, { bg, txt, px, py });
     });

@@ -88,6 +88,22 @@ export class PentagonNodesView {
     if (this.flashes.length > 16) this.flashes.shift();
   }
 
+  reset(): void {
+    this.flashes.length = 0;
+    this.animTime = 0;
+    this.arcJitterSeed = 0;
+    this.arcJitterTimerMs = 0;
+    for (const node of this.nodes) {
+      node.spring.x = 1;
+      node.spring.v = 0;
+      node.outer.setScale(1);
+      node.core.setScale(1);
+      node.loadRing.setVisible(false);
+      node.pressureBadge.setVisible(false);
+    }
+    this.edgeGfx.clear();
+  }
+
   sync(
     cx: number,
     cy: number,

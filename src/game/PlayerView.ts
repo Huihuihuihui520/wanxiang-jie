@@ -75,6 +75,25 @@ export class PlayerView {
     pullSpring(this.bodySpring, -0.32);
   }
 
+  reset(x: number, y: number): void {
+    this.facing = 'S';
+    this.bodySpring.x = 1;
+    this.bodySpring.v = 0;
+    this.followTarget.setPosition(x, y);
+    this.shadow.setPosition(x, y + 8);
+    if (this.heroSprite) {
+      this.heroSprite.stop();
+      this.heroSprite.clearTint();
+      this.heroSprite.setPosition(x, y + 10).setScale(1, 1);
+      const idleFrame = HERO_SPRITE_SPEC.rowOrder.indexOf('S') * HERO_SPRITE_SPEC.framesPerRow;
+      this.heroSprite.setFrame(idleFrame >= 0 ? idleFrame : 0);
+    }
+    this.marker.setPosition(x, y).setScale(1, 1).setFillStyle(0xe2e8f0, 1);
+    this.aura.setPosition(x, y).setRadius(PLAYER_BASE.radius + 6).setFillStyle(0xf5d061, 0).setStrokeStyle(2, 0xf5d061, 0);
+    this.shieldHalo.setVisible(false);
+    this.pentagon.reset();
+  }
+
   sync(
     x: number,
     y: number,

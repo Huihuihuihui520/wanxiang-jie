@@ -25,6 +25,7 @@ interface StarterCardView {
 
 const ELEM_X = [50, 138, 226, 314, 402, 490] as const;
 const CARD_Y = [294, 484, 674] as const;
+export const START_CODEX_BTN_POS = { x: 154, y: 858 } as const;
 
 export class StartOverlay {
   private readonly container: Phaser.GameObjects.Container;
@@ -98,8 +99,8 @@ export class StartOverlay {
       this.cards.push({ bg, title: titleText, trait, desc, cta });
     }
 
-    const codexBg = scene.add.rectangle(154, 858, 240, 46, 0x1e3a8a, 1).setStrokeStyle(2, 0x60a5fa, 1).setInteractive({ useHandCursor: true });
-    const codexLbl = uiText(scene, 154, 858, '📖 招式 / 心法 / 五行图鉴', { fontSize: '14px', color: '#ffffff', fontStyle: 'bold' }).setOrigin(0.5);
+    const codexBg = scene.add.rectangle(START_CODEX_BTN_POS.x, START_CODEX_BTN_POS.y, 240, 46, 0x1e3a8a, 1).setStrokeStyle(2, 0x60a5fa, 1).setInteractive({ useHandCursor: true });
+    const codexLbl = uiText(scene, START_CODEX_BTN_POS.x, START_CODEX_BTN_POS.y, '📖 招式 / 心法 / 五行图鉴', { fontSize: '14px', color: '#ffffff', fontStyle: 'bold' }).setOrigin(0.5);
     codexBg.on('pointerdown', () => onOpenCodex?.('wuxing'));
     this.container.add([codexBg, codexLbl]);
 
@@ -112,6 +113,7 @@ export class StartOverlay {
     this.choices = choices;
     this.defaultRandomElement = randomElement;
     this.selectedElement = null;
+    for (const card of this.cards) card.bg.setScale(1);
     this.container.setVisible(true);
     this.render();
   }
@@ -132,7 +134,8 @@ export class StartOverlay {
       btn.label.setColor(active ? css : '#cbd5e1');
     }
 
-    this.elemHintText.setText(formatElementRelationHint(previewEl, false));
+    const hint = formatElementRelationHint(previewEl, false);
+    this.elemHintText.setText(this.selectedElement === null ? `随机(${meta.label}) · ${hint}` : hint);
     this.wuxingDiagram.update(previewEl, false);
 
     for (let i = 0; i < 3; i++) {

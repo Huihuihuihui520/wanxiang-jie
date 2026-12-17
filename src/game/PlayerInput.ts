@@ -29,6 +29,12 @@ export class PlayerInput {
     return { x: vx, y: vy };
   }
 
+  reset(): void {
+    for (const key of Object.values(this.keys)) {
+      key.reset();
+    }
+  }
+
   destroy(): void {
     const kb = this.scene.input.keyboard;
     if (!kb) return;
