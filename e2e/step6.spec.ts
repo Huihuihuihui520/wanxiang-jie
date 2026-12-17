@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { ARENA } from '../src/config/arena';
 import { GAME_HEIGHT, GAME_WIDTH } from '../src/config/display';
+import { SHOP_PARAMS } from '../src/data/shop';
 import {
   CODEX_CLOSE_BTN_POS,
   CODEX_NEXT_BTN_POS,
@@ -98,7 +99,7 @@ test('连续点击再来一局 3 次原地重开，状态、对象池、Boss 与
     expect(reset.shield).toBe(0);
     expect(reset.kills).toBe(0);
     expect(reset.annihilations).toBe(0);
-    expect(reset.orbs).toBe(0);
+    expect(reset.orbs).toBe(SHOP_PARAMS.startingOrbs);
     expect(reset.enemies).toBe(0);
     expect(reset.activeProjectiles).toBe(0);
     expect(reset.activeEnemyBullets).toBe(0);
