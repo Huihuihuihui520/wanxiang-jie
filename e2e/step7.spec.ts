@@ -76,6 +76,12 @@ test('坊市「灵珠淬脉」30/50 递增返回坊市、第 5 波道具通胀�
   await clickLogic(page, 270, UPGRADE_CARD_Y[0]);
   await expect.poll(async () => (await readState(page)).phase).toBe('shop');
 
+  while ((await readState(page)).shopOffers.filter((o) => o.kind === 'xinfa').length === 0) {
+    const beforeRefresh = await readState(page);
+    await clickLogic(page, SHOP_REFRESH_POS.x, SHOP_REFRESH_POS.y);
+    await expect.poll(async () => (await readState(page)).shopRefreshCount).toBe(beforeRefresh.shopRefreshCount + 1);
+  }
+
   const shopBefore = await readState(page);
   expect(shopBefore.wave).toBe(5);
   expect(shopBefore.shopQuenchCount).toBe(0);
