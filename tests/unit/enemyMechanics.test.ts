@@ -193,9 +193,9 @@ describe('v3.1 Step 8：怪物移速曲线、波末妖潮合围与 3 种新机�
     }
 
     const wardenA: AuraUnit = { id: 1, active: true, kind: 'warden', x: 300, y: 300, def };
-    const wardenB: AuraUnit = { id: 2, active: true, kind: 'warden', x: 340, y: 300, def };
+    const wardenB: AuraUnit = { id: 2, active: true, kind: 'warden', x: 320, y: 300, def };
     const allyIn: AuraUnit = { id: 3, active: true, kind: 'grunt', x: 480, y: 300 };
-    const allyOut: AuraUnit = { id: 4, active: true, kind: 'rusher', x: 481, y: 300 };
+    const allyOut: AuraUnit = { id: 4, active: true, kind: 'rusher', x: 501, y: 300 };
     const units = [wardenA, wardenB, allyIn, allyOut];
 
     // 180px 内友军享受 +20% 移速与 -25% 受伤（不因双石傀叠加）
