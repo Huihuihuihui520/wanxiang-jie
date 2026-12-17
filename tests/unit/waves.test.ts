@@ -39,15 +39,19 @@ describe('v3.0 20波限时生存配置、占位Boss与红光走位可达性', ()
     const timedKinds = [
       ENEMY_DEFS.charger_elite,
       ENEMY_DEFS.teleporter_elite,
+      ENEMY_DEFS.bomber,
       ENEMY_DEFS.boss_placeholder,
       ENEMY_DEFS.boss_ascension,
     ];
     for (const def of timedKinds) {
       const warnMs = def.telegraphMs ?? 0;
-      expect(warnMs).toBeGreaterThanOrEqual(600);
+      expect(warnMs).toBeGreaterThanOrEqual(650);
+      const moveDist = (warnMs / 1000) * PLAYER_BASE.speed;
       if (def.chargeWidth) {
-        const moveDist = (warnMs / 1000) * PLAYER_BASE.speed;
         expect(moveDist).toBeGreaterThan(def.chargeWidth / 2 + PLAYER_BASE.radius + 20);
+      }
+      if (def.explodeRadius) {
+        expect(moveDist).toBeGreaterThan(def.explodeRadius + PLAYER_BASE.radius + 20);
       }
     }
   });

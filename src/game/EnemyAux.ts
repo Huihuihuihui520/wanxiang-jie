@@ -58,7 +58,7 @@ interface SpawnMarkerSlot {
   readonly barB: Phaser.GameObjects.Rectangle;
 }
 
-const MAX_SPAWN_MARKERS = 30;
+const MAX_SPAWN_MARKERS = 36;
 const SPAWN_MARKER_MS = 600;
 
 export class EnemyAux {

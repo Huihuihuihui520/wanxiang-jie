@@ -1,6 +1,7 @@
 // v3.0 撞墙晕眩与竖屏坊市回调辅助（保持 GameScene 精简）
 
 import type Phaser from 'phaser';
+import { ARENA } from '../config/arena';
 import { LIMITS } from '../config/limits';
 import { ELEMENTS_ORDER } from '../data/elements';
 import { PLAYER_BASE } from '../data/shop';
@@ -26,7 +27,14 @@ import {
 } from '../systems/fiveElementEngine';
 import { computePlayerStats, countOwnedItems, createPillCounts, createStatUpgrades, tryTriggerLifesteal, type PlayerStats, type RuleModifiers, type StatUpgrades } from '../systems/stats';
 import { createUpgradeFlowState, type UpgradeFlowState } from '../systems/upgrade';
-import { createWaveState, isWaveFinished, stepWaveSpawns, type WaveState } from '../systems/wave';
+import {
+  computeSurgeRingPositions,
+  createWaveState,
+  isWaveFinished,
+  stepWaveSpawnsDetailed,
+  SURGE_RING_RADIUS,
+  type WaveState,
+} from '../systems/wave';
 import { createXpState, type XpState } from '../systems/xp';
 import {
   buyOffer, buyOfferIntoSlot, changeElementCost, createShopState, formatElementChangeToast,
@@ -220,6 +228,7 @@ export function clearRunEntities(deps: {
   deps.attacks.clearAll();
   deps.orbManager.clear();
   deps.ui?.offscreenWarnings.clear();
+  deps.ui?.hud.hideBanner();
   deps.ui?.setHurtAlpha(0);
 }
 
@@ -273,8 +282,13 @@ export function stepCombatFrame(p: CombatFrameInput): CombatFrameResult {
   const invulnMs = p.invulnMs > 0 ? Math.max(0, p.invulnMs - p.dtMs) : 0;
   applyNascentAuraTick(p.counters, p.dtMs, p.btMods, p.enemies, p.juice, p.playerX, p.playerY);
   const waveDef = V3_WAVES[p.waveIndex];
-  for (const kind of stepWaveSpawns(p.waveState, waveDef, p.dtMs, p.enemies.count, LIMITS.maxEnemies, p.rng)) {
-    p.enemies.spawn(kind, waveDef.hpMultiplier, p.rng, 1);
+  const waveTick = stepWaveSpawnsDetailed(p.waveState, waveDef, p.dtMs, p.enemies.count, LIMITS.maxEnemies, p.rng);
+  for (const kind of waveTick.spawns) p.enemies.spawn(kind, waveDef.hpMultiplier, p.rng, 1);
+  if (waveTick.surgeTriggered) {
+    const ring = computeSurgeRingPositions(p.playerX, p.playerY, waveTick.surgeSpawns.length, SURGE_RING_RADIUS, ARENA, 28, p.rng() * Math.PI * 2);
+    for (let i = 0; i < waveTick.surgeSpawns.length; i++) p.enemies.spawnAt(waveTick.surgeSpawns[i], waveDef.hpMultiplier, ring[i].x, ring[i].y, 1);
+    p.ui.hud.showBanner('⚠ 妖潮涌动 · 突袭合围', 1800);
+    p.audio.playKill(true);
   }
   let annihilationsAdded = 0;
   const edges = analyzePentagonEdges(toFormationConfigs(p.slots, p.slotElements));
@@ -302,10 +316,11 @@ export function stepCombatFrame(p: CombatFrameInput): CombatFrameResult {
     stats: p.stats, rules: p.rules, btMods: p.btMods, playerX: p.playerX, playerY: p.playerY, cursorAngle: p.cursorAngle,
     enemies: p.enemies, attacks: p.attacks, playerView: p.playerView, audio: p.audio, attackCb,
   });
-  const tick = p.enemies.update(p.dtMs, p.dt, p.playerX, p.playerY, PLAYER_BASE.radius, p.stats.spirit, p.stats.enemySpeedMul, waveDef.damageMultiplier, {
+  const tick = p.enemies.update(p.dtMs, p.dt, p.playerX, p.playerY, PLAYER_BASE.radius, p.stats.spirit, p.stats.enemySpeedMul, waveDef.speedMultiplier, waveDef.damageMultiplier, {
     onKill: p.onKill,
     onWallHit: (e) => handleWallCrash(e),
     onBossPhase2: (bx, by) => { p.juice.onBossPhase2(bx, by); p.audio.play('annihilate'); },
+    onBomberExplode: (bx, by, r) => p.juice.onBomberExplode(bx, by, r),
   });
   const gainedOrbs = p.orbManager.update(p.dt, p.playerX, p.playerY, p.stats.pickupRadius);
   if (gainedOrbs > 0) p.audio.playOrb();

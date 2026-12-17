@@ -244,6 +244,16 @@ export class JuiceSystem {
     this.spawnPopup(x, y - 34, '劫相狂暴 · 二阶段!', '#ff1e3c', 1.5);
   }
 
+  onBomberExplode(x: number, y: number, radius: number): void {
+    if (this.shakeCooldownMs <= 0) {
+      this.shakeCooldownMs = 220;
+      addTrauma(this.trauma, 0.28);
+    }
+    this.spawnCircle(x, y, 0xff1e3c, 0.7, Math.max(2.2, radius / 20), 220);
+    this.spawnCircle(x, y, 0xf97316, 0.45, Math.max(1.8, radius / 26), 260);
+    this.spawnSparks(x, y, 0, Math.PI * 2, 14, 0xff1e3c, 180, 380, 280);
+  }
+
   clear(): void {
     this.hitstopMs = 0;
     this.shakeCooldownMs = 0;

@@ -19,13 +19,16 @@ describe('v3.1 Step 7：修为经验升级与波末淬脉升级次数', () => {
     expect(xpForLevel(5)).toBe(180);
   });
 
-  it('10 种敌怪修为奖励严格匹配 10 / 22 / 60 / 150', () => {
+  it('13 种敌怪修为奖励严格匹配 10 / 22 / 60 / 150', () => {
     expect(getEnemyXp(ENEMY_DEFS.grunt)).toBe(10);
     expect(getEnemyXp(ENEMY_DEFS.rusher)).toBe(10);
     expect(getEnemyXp(ENEMY_DEFS.split_mini)).toBe(10);
     expect(getEnemyXp(ENEMY_DEFS.shooter)).toBe(22);
     expect(getEnemyXp(ENEMY_DEFS.tank)).toBe(22);
     expect(getEnemyXp(ENEMY_DEFS.splitter)).toBe(22);
+    expect(getEnemyXp(ENEMY_DEFS.tri_shooter)).toBe(22);
+    expect(getEnemyXp(ENEMY_DEFS.bomber)).toBe(22);
+    expect(getEnemyXp(ENEMY_DEFS.warden)).toBe(22);
     expect(getEnemyXp(ENEMY_DEFS.charger_elite)).toBe(60);
     expect(getEnemyXp(ENEMY_DEFS.teleporter_elite)).toBe(60);
     expect(getEnemyXp(ENEMY_DEFS.boss_placeholder)).toBe(150);

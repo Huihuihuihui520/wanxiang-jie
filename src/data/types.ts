@@ -130,6 +130,9 @@ export type EnemyKind =
   | 'splitter'
   | 'split_mini'
   | 'teleporter_elite'
+  | 'tri_shooter'
+  | 'bomber'
+  | 'warden'
   | 'boss_placeholder'
   | 'boss_ascension';
 
@@ -219,6 +222,14 @@ export interface EnemyDef {
   readonly splitCount?: number;
   readonly teleportRange?: number;
   readonly teleportCooldownMs?: number;
+  readonly fanCount?: number;
+  readonly fanSpreadDeg?: number;
+  readonly explodeTriggerRange?: number;
+  readonly explodeRadius?: number;
+  readonly explodeDamage?: number;
+  readonly auraRadius?: number;
+  readonly auraSpeedBonus?: number;
+  readonly auraDamageReduction?: number;
 }
 
 /** 单波加权敌怪池条目 */
@@ -235,6 +246,7 @@ export interface WaveDef {
   readonly isBossWave?: boolean;
   readonly hpMultiplier: number;
   readonly damageMultiplier: number;
+  readonly speedMultiplier: number;
   readonly orbMultiplier: number;
   readonly spawnIntervalMs: number;
   readonly maxConcurrent: number;

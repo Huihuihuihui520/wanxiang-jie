@@ -170,7 +170,7 @@ export class GameScene extends Phaser.Scene {
     return buildDebugState({
       seed: this.seed, randomStarterElement: this.randomStarterElement, phase: this.phase, wave: this.waveIndex + 1,
       remainingWaveMs: remainingWaveMs(this.waveState), waveDurationMs: this.waveState.durationMs,
-      isBossWave: Boolean(V3_WAVES[this.waveIndex]?.isBossWave), starterChoices: this.starterChoices.map((c) => c.id),
+      isBossWave: Boolean(V3_WAVES[this.waveIndex]?.isBossWave), surgeTriggered: this.waveState.surgeTriggered, starterChoices: this.starterChoices.map((c) => c.id),
       upgradeChoices: this.upgradeFlow.upgradeState.choices, breakthroughs: this.breakthroughs, breakthroughChoices: this.breakthroughChoices.map((b) => b.id),
       x: this.playerX, y: this.playerY, hp: this.hp, maxHp: this.maxHp, shield: this.shield,
       xpState: this.xpState, pendingWaveUpgrades: this.upgradeFlow.pendingWaveUpgrades, shopQuenchCount: this.upgradeFlow.shopQuenchCount, orbs: this.orbs,

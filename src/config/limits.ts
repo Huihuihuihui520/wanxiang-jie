@@ -31,6 +31,8 @@ export const LIMITS = {
   maxOrbs: 200,
   /** 敌方「危」字红光预警上限 */
   maxTelegraphs: 24,
+  /** 赤炎自爆煞 700ms 红圈引爆池上限 */
+  maxBomberHazards: 16,
   /** 周天法宝槽位数量 */
   maxCycleSlots: 5,
   /** 灵压叠加层数上限 */

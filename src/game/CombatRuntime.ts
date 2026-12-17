@@ -35,7 +35,7 @@ import {
   type RuleModifiers,
 } from '../systems/stats';
 import { findNearest } from '../systems/targeting';
-import { remainingWaveMs, type WaveState } from '../systems/wave';
+import { isWaveSurgeActive, remainingWaveMs, type WaveState } from '../systems/wave';
 import { xpForLevel, type XpState } from '../systems/xp';
 import type { UiScene } from '../scenes/UiScene';
 import type { AttackManager } from './AttackManager';
@@ -190,6 +190,7 @@ export function syncPlayerAndHud(params: {
     xpRequired: xpForLevel(params.xpState.level), waveLevelUps: params.xpState.waveLevelUps,
     orbs: params.orbs, xinfaCount: countOwnedItems(params.ownedXinfa), maxPressure: params.maxPressure,
     slots: params.slots, slotRuntimes: params.engine.slots, edges, boss: params.boss,
+    isSurge: isWaveSurgeActive(params.waveState, waveDef), dtMs: params.dt * 1000,
   });
 }
 

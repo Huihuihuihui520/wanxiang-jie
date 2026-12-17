@@ -29,6 +29,8 @@ export interface HudSnapshot {
   readonly slotRuntimes: readonly SlotRuntimeState[];
   readonly edges: readonly PentagonEdgeInfo[];
   readonly boss?: BossHudInfo | null;
+  readonly isSurge?: boolean;
+  readonly dtMs?: number;
 }
 
 interface MiniSlotView {
@@ -56,6 +58,9 @@ export class Hud {
   private readonly bossBarGroup: Phaser.GameObjects.Container;
   private readonly bossHpFill: Phaser.GameObjects.Rectangle;
   private readonly bossHpText: Phaser.GameObjects.Text;
+  private readonly bannerBg: Phaser.GameObjects.Rectangle;
+  private readonly bannerText: Phaser.GameObjects.Text;
+  private bannerRemainingMs = 0;
 
   constructor(scene: Phaser.Scene, onToggleMute: () => void) {
     scene.add.rectangle(GAME_WIDTH / 2, 56, GAME_WIDTH, 112, 0x0b0d14, 0.94).setScrollFactor(0).setDepth(DEPTH.hud);
@@ -159,6 +164,28 @@ export class Hud {
       fontSize: '11.5px', color: '#ffffff', fontStyle: 'bold',
     }).setOrigin(0.5);
     this.bossBarGroup.add([bossBg, this.bossHpFill, midTick, this.bossHpText]);
+
+    this.bannerBg = scene.add
+      .rectangle(GAME_WIDTH / 2, 162, 268, 30, 0x450a0a, 0.92)
+      .setStrokeStyle(1.5, 0xff1e3c, 0.95)
+      .setScrollFactor(0)
+      .setDepth(DEPTH.hud + 3)
+      .setVisible(false);
+    this.bannerText = uiText(scene, GAME_WIDTH / 2, 162, '', {
+      fontSize: '13.5px', color: '#fecdd3', fontStyle: 'bold',
+    }).setOrigin(0.5).setScrollFactor(0).setDepth(DEPTH.hud + 4).setVisible(false);
+  }
+
+  showBanner(label: string, durationMs = 1800): void {
+    this.bannerRemainingMs = durationMs;
+    this.bannerText.setText(label).setAlpha(1).setVisible(true);
+    this.bannerBg.setAlpha(1).setVisible(true);
+  }
+
+  hideBanner(): void {
+    this.bannerRemainingMs = 0;
+    this.bannerBg.setVisible(false);
+    this.bannerText.setVisible(false);
   }
 
   setMuted(muted: boolean): void {
@@ -169,8 +196,15 @@ export class Hud {
     this.waveText.setText(`第 ${snap.wave}/${snap.totalWaves} 波 · ${snap.realmName}`);
     const sec = Math.max(0, Math.ceil(snap.remainingWaveMs / 1000));
     this.timerText
-      .setText(snap.isBossWave ? `劫限 ${sec}s · 斩首` : `剩余 ${sec}s`)
-      .setColor(sec <= 5 ? '#f87171' : snap.isBossWave ? '#fbbf24' : '#38bdf8');
+      .setText(snap.isBossWave ? `劫限 ${sec}s · 斩首` : snap.isSurge ? `妖潮 ${sec}s` : `剩余 ${sec}s`)
+      .setColor(sec <= 5 || snap.isSurge ? '#ff4d6d' : snap.isBossWave ? '#fbbf24' : '#38bdf8');
+    if (this.bannerRemainingMs > 0) {
+      this.bannerRemainingMs = Math.max(0, this.bannerRemainingMs - (snap.dtMs ?? 0));
+      const alpha = this.bannerRemainingMs < 350 ? this.bannerRemainingMs / 350 : 1;
+      this.bannerBg.setAlpha(alpha);
+      this.bannerText.setAlpha(alpha);
+      if (this.bannerRemainingMs <= 0) this.hideBanner();
+    }
     this.orbsText.setText(`灵珠 ${snap.orbs} · 心法 ${snap.xinfaCount}`);
 
     const ratio = snap.maxHp > 0 ? Math.max(0, Math.min(1, snap.hp / snap.maxHp)) : 0;

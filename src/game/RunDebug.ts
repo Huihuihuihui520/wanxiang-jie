@@ -17,6 +17,7 @@ export interface DebugState {
   remainingWaveMs: number;
   waveDurationMs: number;
   isBossWave: boolean;
+  surgeTriggered: boolean;
   starterChoices: string[];
   upgradeChoices: StatUpgradeChoice[];
   breakthroughs: BreakthroughId[];
@@ -63,6 +64,7 @@ export interface DebugSnapshotInput {
   remainingWaveMs: number;
   waveDurationMs: number;
   isBossWave: boolean;
+  surgeTriggered: boolean;
   starterChoices: string[];
   upgradeChoices: readonly StatUpgradeChoice[];
   breakthroughs: readonly BreakthroughId[];
@@ -106,6 +108,7 @@ export function buildDebugState(input: DebugSnapshotInput): DebugState {
     remainingWaveMs: input.remainingWaveMs,
     waveDurationMs: input.waveDurationMs,
     isBossWave: input.isBossWave,
+    surgeTriggered: input.surgeTriggered,
     starterChoices: [...input.starterChoices],
     upgradeChoices: input.upgradeChoices.map((c) => ({ ...c })),
     breakthroughs: [...input.breakthroughs],

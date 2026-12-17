@@ -39,7 +39,16 @@ export function getEnemyXp(def: Pick<EnemyDef, 'kind' | 'isElite' | 'isBoss' | '
   if (def.xpDrop !== undefined) return def.xpDrop;
   if (def.isBoss) return ENEMY_XP_REWARD.boss;
   if (def.isElite) return ENEMY_XP_REWARD.elite;
-  if (def.kind === 'shooter' || def.kind === 'tank' || def.kind === 'splitter') return ENEMY_XP_REWARD.medium;
+  if (
+    def.kind === 'shooter' ||
+    def.kind === 'tank' ||
+    def.kind === 'splitter' ||
+    def.kind === 'tri_shooter' ||
+    def.kind === 'bomber' ||
+    def.kind === 'warden'
+  ) {
+    return ENEMY_XP_REWARD.medium;
+  }
   return ENEMY_XP_REWARD.small;
 }
 

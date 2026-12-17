@@ -14,6 +14,11 @@ export function calcWaveAtkMultiplier(wave: number): number {
   return 1 + Math.max(0, wave - 1) * 0.14;
 }
 
+/** 敌怪移速波次成长倍率：1 + (wave - 1) * 0.025 */
+export function enemyWaveSpeedMul(wave: number): number {
+  return 1 + Math.max(0, wave - 1) * 0.025;
+}
+
 export const ENEMY_DEFS: Record<EnemyKind, EnemyDef> = {
   grunt: {
     kind: 'grunt', name: '妖卒', hp: 22, speed: 86, radius: 14,
@@ -51,6 +56,22 @@ export const ENEMY_DEFS: Record<EnemyKind, EnemyDef> = {
     contactDamage: 16, orbDrop: 4, xpDrop: 60, color: 0x6366f1, isElite: true, knockbackResist: 0.4,
     initialAiTimerMs: 1800, telegraphMs: 700, teleportRange: 170, teleportCooldownMs: 3600,
     shootCooldownMs: 2400, bulletSpeed: 220, bulletRadius: 7, bulletDamage: 12,
+  },
+  tri_shooter: {
+    kind: 'tri_shooter', name: '三矢妖巫', hp: 62, speed: 76, radius: 15,
+    contactDamage: 10, orbDrop: 2, xpDrop: 22, color: 0x7e22ce, isElite: false,
+    initialAiTimerMs: 1400, shootCooldownMs: 2500, bulletSpeed: 215, bulletRadius: 7, bulletDamage: 11,
+    fanCount: 3, fanSpreadDeg: 36,
+  },
+  bomber: {
+    kind: 'bomber', name: '赤炎自爆煞', hp: 55, speed: 148, radius: 14,
+    contactDamage: 12, orbDrop: 2, xpDrop: 22, color: 0xea580c, isElite: false,
+    telegraphMs: 700, explodeTriggerRange: 78, explodeRadius: 88, explodeDamage: 22,
+  },
+  warden: {
+    kind: 'warden', name: '玄盾石傀', hp: 190, speed: 58, radius: 22,
+    contactDamage: 14, orbDrop: 3, xpDrop: 22, color: 0x0284c7, isElite: false, knockbackResist: 0.2,
+    auraRadius: 180, auraSpeedBonus: 0.2, auraDamageReduction: 0.25,
   },
   /** Step 2 临时占位 Boss（复用狂牛精英行为，抗击退 90% => knockbackResist = 0.1） */
   boss_placeholder: {
@@ -101,15 +122,37 @@ function poolForWave(w: number): readonly WaveEnemyWeight[] {
   if (w === 1) return [{ kind: 'grunt', weight: 100 }];
   if (w === 2) return [{ kind: 'grunt', weight: 70 }, { kind: 'rusher', weight: 30 }];
   if (w <= 4) return [{ kind: 'grunt', weight: 55 }, { kind: 'rusher', weight: 28 }, { kind: 'shooter', weight: 17 }];
-  if (w <= 9) {
+  if (w === 5) {
     return [{ kind: 'grunt', weight: 42 }, { kind: 'rusher', weight: 24 }, { kind: 'shooter', weight: 18 }, { kind: 'tank', weight: 16 }];
   }
+  if (w <= 7) {
+    return [
+      { kind: 'grunt', weight: 34 },
+      { kind: 'rusher', weight: 22 },
+      { kind: 'shooter', weight: 14 },
+      { kind: 'tank', weight: 14 },
+      { kind: 'tri_shooter', weight: 16 },
+    ];
+  }
+  if (w <= 9) {
+    return [
+      { kind: 'grunt', weight: 28 },
+      { kind: 'rusher', weight: 18 },
+      { kind: 'shooter', weight: 12 },
+      { kind: 'tank', weight: 13 },
+      { kind: 'tri_shooter', weight: 14 },
+      { kind: 'bomber', weight: 15 },
+    ];
+  }
   return [
-    { kind: 'grunt', weight: 32 },
-    { kind: 'rusher', weight: 22 },
-    { kind: 'shooter', weight: 18 },
-    { kind: 'tank', weight: 14 },
-    { kind: 'splitter', weight: 14 },
+    { kind: 'grunt', weight: 20 },
+    { kind: 'rusher', weight: 15 },
+    { kind: 'shooter', weight: 11 },
+    { kind: 'tank', weight: 11 },
+    { kind: 'splitter', weight: 11 },
+    { kind: 'tri_shooter', weight: 11 },
+    { kind: 'bomber', weight: 11 },
+    { kind: 'warden', weight: 10 },
   ];
 }
 
@@ -166,6 +209,7 @@ export const V3_WAVES: readonly WaveDef[] = WAVE_DURATIONS_SEC.map((durationSec,
       isBossWave: true,
       hpMultiplier: 1,
       damageMultiplier: 1,
+      speedMultiplier: 1,
       orbMultiplier: 1,
       spawnIntervalMs: pace.spawnIntervalMs,
       maxConcurrent: pace.maxConcurrent,
@@ -181,6 +225,7 @@ export const V3_WAVES: readonly WaveDef[] = WAVE_DURATIONS_SEC.map((durationSec,
     durationSec,
     hpMultiplier: calcWaveHpMultiplier(wave),
     damageMultiplier: calcWaveAtkMultiplier(wave),
+    speedMultiplier: enemyWaveSpeedMul(wave),
     orbMultiplier: Number((0.65 + idx * 0.03).toFixed(2)),
     spawnIntervalMs: pace.spawnIntervalMs,
     maxConcurrent: pace.maxConcurrent,
