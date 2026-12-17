@@ -49,7 +49,7 @@
   - 坊市下区新增常驻「灵珠淬脉」（`30 + 20 * count` 灵珠购买 1 次纯正面 8 维升级 4 选 1），并新增 `I21–I23` 生存防御向丹药。
   - 验收：单元测试覆盖修为公式/通胀/限次免刷/智能降权/新丹药，E2E 验证「灵珠淬脉」与多轮升级流程，CI 全绿。
 
-- [ ] **Step 8：怪物威胁曲线 + 波末妖潮合围 + 3 种新机制怪**
+- [x] **Step 8：怪物威胁曲线 + 波末妖潮合围 + 3 种新机制怪**
   - 敌怪移速波次成长 `1 + (wave - 1) * 0.025`，及第 1–19 波最后 15 秒「妖潮合围」（刷怪加速 25% + 环形突袭 6 怪）。
   - 新增 `tri_shooter`（三矢妖巫，W6 起）、`bomber`（赤炎自爆煞，W8 起，700ms 红圈预警自爆）、`warden`（玄盾石傀，W10 起，180px 友军加速减伤光环）。
   - 验收：纯逻辑单测覆盖移速曲线、妖潮触发、自爆预警 `>= 700ms` 与石傀减伤光环（含不自加成），CI 全绿。
@@ -93,3 +93,7 @@
 ### Step 7（分支 `refactor/v3-portrait-mvp`，CI 全绿：[Run #50056093039](https://github.com/Huihuihuihui520/wanxiang-jie/actions/runs/50056093039)）
 - 新增：`src/systems/xp.ts`、`tests/unit/xp.test.ts`、`e2e/step7.spec.ts`
 - 修改：`src/data/types.ts`、`src/data/itemsData.ts`、`src/data/shop.ts`、`src/data/wavesData.ts`、`src/systems/upgrade.ts`、`src/systems/shop.ts`、`src/game/Hud.ts`、`src/game/UpgradeOverlay.ts`、`src/game/ShopCardFormatter.ts`、`src/game/CodexModal.ts`、`src/game/ShopOverlay.ts`、`src/game/CombatRuntime.ts`、`src/game/CombatHelper.ts`、`src/game/RunDebug.ts`、`src/scenes/GameScene.ts`、`tests/unit/statsAndItems.test.ts`、`tests/unit/shop.test.ts`、`tests/unit/upgrade.test.ts`、`e2e/step6.spec.ts`
+
+### Step 8（分支 `refactor/v3-portrait-mvp`，CI 全绿：[Run #50058299465](https://github.com/Huihuihuihui520/wanxiang-jie/actions/runs/50058299465)）
+- 新增：`src/systems/enemyMechanics.ts`、`src/game/EnemyMechanicsView.ts`、`tests/unit/enemyMechanics.test.ts`
+- 修改：`src/config/limits.ts`、`src/data/types.ts`、`src/data/wavesData.ts`、`src/systems/wave.ts`、`src/systems/xp.ts`、`src/game/EnemyAux.ts`、`src/game/EnemyManager.ts`、`src/game/JuiceSystem.ts`、`src/game/Hud.ts`、`src/game/CombatRuntime.ts`、`src/game/CombatHelper.ts`、`src/game/RunDebug.ts`、`src/scenes/GameScene.ts`、`tests/unit/waves.test.ts`、`tests/unit/xp.test.ts`
