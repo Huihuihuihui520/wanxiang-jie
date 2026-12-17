@@ -36,7 +36,7 @@
 
 ## v3.1 迭代阶段总览（体验修复 + 经济成长闭环 + 怪物与渡劫 Boss）
 
-- [ ] **Step 6：硬伤 Bug 修复 + 竖屏原生图鉴**
+- [x] **Step 6：硬伤 Bug 修复 + 竖屏原生图鉴**
   - 用 `GameScene.restartRun()` 原地重开替代跨场景 `scene.restart()`，彻底修好结算「再来一局」点击无响应。
   - 开局默认改用动态真随机种子（保留 `?seed=` 锁定供测试），修复「随机」五行永远为金与固定开局发牌问题。
   - 将 `CodexModal.ts` 重写为 `540×960` 竖屏原生清晰大字布局（招式/丹药单列 4 条分页 + 五行上下结构罗盘）。
@@ -85,3 +85,7 @@
 ### Step 5（分支 `refactor/v3-portrait-mvp`，CI 全绿：[Run #49802168264](https://github.com/Huihuihuihui520/wanxiang-jie/actions/runs/49802168264)）
 - 新增：`src/data/breakthroughData.ts`、`src/systems/breakthrough.ts`、`src/systems/bossLogic.ts`、`tests/unit/breakthrough.test.ts`、`tests/unit/bossLogic.test.ts`
 - 修改：`src/data/types.ts`、`src/data/wavesData.ts`、`src/systems/fiveElementEngine.ts`、`src/systems/wave.ts`、`src/systems/shop.ts`、`src/game/EnemyAux.ts`、`src/game/BossController.ts`、`src/game/EnemyManager.ts`、`src/game/SkillExecutor.ts`、`src/game/ProjectileSystem.ts`、`src/game/AttackManager.ts`、`src/game/JuiceSystem.ts`、`src/game/CombatRuntime.ts`、`src/game/CombatHelper.ts`、`src/game/BreakthroughOverlay.ts`、`src/game/Hud.ts`、`src/game/ResultOverlay.ts`、`src/game/ShopStatsDrawer.ts`、`src/game/ShopOverlay.ts`、`src/game/FloatingJoystick.ts`、`src/game/PlayerInput.ts`、`src/game/RunDebug.ts`、`src/scenes/UiScene.ts`、`src/scenes/GameScene.ts`、`tests/unit/waves.test.ts`、`tests/unit/projectilePool.test.ts`、`tests/unit/shop.test.ts`、`e2e/smoke.spec.ts`
+
+### Step 6（分支 `refactor/v3-portrait-mvp`，CI 全绿：[Run #50053951866](https://github.com/Huihuihuihui520/wanxiang-jie/actions/runs/50053951866)）
+- 新增：`e2e/step6.spec.ts`
+- 修改：`src/systems/rng.ts`、`src/game/RunDebug.ts`、`src/game/PentagonNodesView.ts`、`src/game/PlayerView.ts`、`src/game/PlayerInput.ts`、`src/game/StartOverlay.ts`、`src/game/ResultOverlay.ts`、`src/game/WuXingDiagram.ts`、`src/game/CombatHelper.ts`、`src/scenes/GameScene.ts`、`src/game/UiTheme.ts`、`src/game/CodexModal.ts`、`tests/unit/rng.test.ts`、`e2e/helpers.ts`、`e2e/smoke.spec.ts`
