@@ -58,9 +58,11 @@ test('连续点击再来一局 3 次原地重开，状态、对象池、Boss 与
 
     if (round === 0) {
       await page.evaluate(() => {
-        const s = window.__GAME__!.scene.getScene('GameScene') as GameScene;
-        s.debugJumpToWave(20);
-        s.debugDamageBoss(8000);
+        (window.__GAME__!.scene.getScene('GameScene') as GameScene).debugJumpToWave(20);
+      });
+      await expect.poll(async () => (await readState(page)).boss?.phase ?? 0).toBe(1);
+      await page.evaluate(() => {
+        (window.__GAME__!.scene.getScene('GameScene') as GameScene).debugDamageBoss(8000);
       });
       await expect.poll(async () => (await readState(page)).boss?.phase ?? 0).toBe(2);
       await page.evaluate(() => (window.__GAME__!.scene.getScene('GameScene') as GameScene).debugKillPlayer());
