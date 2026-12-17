@@ -1,4 +1,4 @@
-// 竖屏顶部极简战斗 HUD（540×98）：波次、限时倒计时、静音、气血/护盾、灵珠/灵压与 5 阵眼并发状态条
+// 竖屏顶部极简战斗 HUD（540×112）：波次、限时倒计时、静音、气血/护盾、修为条、灵珠/灵压与 5 阵眼并发状态条
 
 import Phaser from 'phaser';
 import { DEPTH } from '../config/depth';
@@ -18,6 +18,10 @@ export interface HudSnapshot {
   readonly hp: number;
   readonly maxHp: number;
   readonly shield: number;
+  readonly level: number;
+  readonly xp: number;
+  readonly xpRequired: number;
+  readonly waveLevelUps: number;
   readonly orbs: number;
   readonly xinfaCount: number;
   readonly maxPressure: number;
@@ -43,6 +47,8 @@ export class Hud {
   private readonly hpFill: Phaser.GameObjects.Rectangle;
   private readonly shieldFill: Phaser.GameObjects.Rectangle;
   private readonly hpText: Phaser.GameObjects.Text;
+  private readonly xpFill: Phaser.GameObjects.Rectangle;
+  private readonly xpText: Phaser.GameObjects.Text;
   private readonly pressureText: Phaser.GameObjects.Text;
   private readonly muteBg: Phaser.GameObjects.Rectangle;
   private readonly muteText: Phaser.GameObjects.Text;
@@ -52,8 +58,8 @@ export class Hud {
   private readonly bossHpText: Phaser.GameObjects.Text;
 
   constructor(scene: Phaser.Scene, onToggleMute: () => void) {
-    scene.add.rectangle(GAME_WIDTH / 2, 49, GAME_WIDTH, 98, 0x0b0d14, 0.94).setScrollFactor(0).setDepth(DEPTH.hud);
-    scene.add.rectangle(GAME_WIDTH / 2, 98, GAME_WIDTH, 2, 0x1e293b, 1).setScrollFactor(0).setDepth(DEPTH.hud);
+    scene.add.rectangle(GAME_WIDTH / 2, 56, GAME_WIDTH, 112, 0x0b0d14, 0.94).setScrollFactor(0).setDepth(DEPTH.hud);
+    scene.add.rectangle(GAME_WIDTH / 2, 112, GAME_WIDTH, 2, 0x1e293b, 1).setScrollFactor(0).setDepth(DEPTH.hud);
 
     this.waveText = uiText(scene, 12, 18, '', { fontSize: '15px', color: '#f8fafc', fontStyle: 'bold' })
       .setOrigin(0, 0.5)
@@ -80,22 +86,38 @@ export class Hud {
     this.muteBg.on('pointerdown', onToggleMute);
 
     scene.add
-      .rectangle(12, 46, HP_BAR_W + 2, 16, 0x1e293b, 1)
+      .rectangle(12, 43, HP_BAR_W + 2, 15, 0x1e293b, 1)
       .setOrigin(0, 0.5)
       .setStrokeStyle(1.5, 0x475569, 1)
       .setScrollFactor(0)
       .setDepth(DEPTH.hud);
     this.hpFill = scene.add
-      .rectangle(13, 46, HP_BAR_W, 14, 0x22c55e, 1)
+      .rectangle(13, 43, HP_BAR_W, 13, 0x22c55e, 1)
       .setOrigin(0, 0.5)
       .setScrollFactor(0)
       .setDepth(DEPTH.hud);
     this.shieldFill = scene.add
-      .rectangle(13, 46, 0, 5, 0x38bdf8, 0.95)
+      .rectangle(13, 43, 0, 5, 0x38bdf8, 0.95)
       .setOrigin(0, 0.5)
       .setScrollFactor(0)
       .setDepth(DEPTH.hud + 1);
-    this.hpText = uiText(scene, 13 + HP_BAR_W / 2, 46, '', { fontSize: '12px', color: '#ffffff', fontStyle: 'bold' })
+    this.hpText = uiText(scene, 13 + HP_BAR_W / 2, 43, '', { fontSize: '11.5px', color: '#ffffff', fontStyle: 'bold' })
+      .setOrigin(0.5)
+      .setScrollFactor(0)
+      .setDepth(DEPTH.hud + 2);
+
+    scene.add
+      .rectangle(12, 63, HP_BAR_W + 2, 13, 0x1e293b, 1)
+      .setOrigin(0, 0.5)
+      .setStrokeStyle(1.2, 0x475569, 1)
+      .setScrollFactor(0)
+      .setDepth(DEPTH.hud);
+    this.xpFill = scene.add
+      .rectangle(13, 63, 0, 11, 0x8b5cf6, 1)
+      .setOrigin(0, 0.5)
+      .setScrollFactor(0)
+      .setDepth(DEPTH.hud);
+    this.xpText = uiText(scene, 13 + HP_BAR_W / 2, 63, '', { fontSize: '10.5px', color: '#f5f3ff', fontStyle: 'bold' })
       .setOrigin(0.5)
       .setScrollFactor(0)
       .setDepth(DEPTH.hud + 2);
@@ -105,7 +127,7 @@ export class Hud {
       .setScrollFactor(0)
       .setDepth(DEPTH.hud);
 
-    this.pressureText = uiText(scene, 528, 57, '', { fontSize: '12px', color: '#e2e8f0', fontStyle: 'bold' })
+    this.pressureText = uiText(scene, 528, 59, '', { fontSize: '12px', color: '#e2e8f0', fontStyle: 'bold' })
       .setOrigin(1, 0.5)
       .setScrollFactor(0)
       .setDepth(DEPTH.hud);
@@ -113,11 +135,11 @@ export class Hud {
     for (let i = 0; i < 5; i++) {
       const x = SLOT_X[i];
       const bg = scene.add
-        .rectangle(x, 80, 98, 24, 0x161f30, 1)
+        .rectangle(x, 92, 98, 24, 0x161f30, 1)
         .setStrokeStyle(1.5, 0x334155, 1)
         .setScrollFactor(0)
         .setDepth(DEPTH.hud);
-      const label = uiText(scene, x, 80, `${i + 1}.空`, { fontSize: '11px', color: '#94a3b8', fontStyle: 'bold', align: 'center' })
+      const label = uiText(scene, x, 92, `${i + 1}.空`, { fontSize: '11px', color: '#94a3b8', fontStyle: 'bold', align: 'center' })
         .setOrigin(0.5)
         .setScrollFactor(0)
         .setDepth(DEPTH.hud);
@@ -126,14 +148,14 @@ export class Hud {
 
     this.bossBarGroup = scene.add.container(0, 0).setScrollFactor(0).setDepth(DEPTH.hud + 2).setVisible(false);
     const bossBg = scene.add
-      .rectangle(GAME_WIDTH / 2 - BOSS_BAR_W / 2, 114, BOSS_BAR_W, 18, 0x0b0d14, 0.92)
+      .rectangle(GAME_WIDTH / 2 - BOSS_BAR_W / 2, 128, BOSS_BAR_W, 18, 0x0b0d14, 0.92)
       .setOrigin(0, 0.5)
       .setStrokeStyle(1.5, 0xf43f5e, 0.95);
     this.bossHpFill = scene.add
-      .rectangle(GAME_WIDTH / 2 - BOSS_BAR_W / 2 + 1, 114, BOSS_BAR_W - 2, 14, 0xe11d48, 1)
+      .rectangle(GAME_WIDTH / 2 - BOSS_BAR_W / 2 + 1, 128, BOSS_BAR_W - 2, 14, 0xe11d48, 1)
       .setOrigin(0, 0.5);
-    const midTick = scene.add.rectangle(GAME_WIDTH / 2, 114, 2, 18, 0xfef08a, 0.85);
-    this.bossHpText = uiText(scene, GAME_WIDTH / 2, 114, '', {
+    const midTick = scene.add.rectangle(GAME_WIDTH / 2, 128, 2, 18, 0xfef08a, 0.85);
+    this.bossHpText = uiText(scene, GAME_WIDTH / 2, 128, '', {
       fontSize: '11.5px', color: '#ffffff', fontStyle: 'bold',
     }).setOrigin(0.5);
     this.bossBarGroup.add([bossBg, this.bossHpFill, midTick, this.bossHpText]);
@@ -158,6 +180,11 @@ export class Hud {
     this.shieldFill.width = snap.shield > 0 ? Math.max(6, HP_BAR_W * shieldRatio) : 0;
     const shieldLabel = snap.shield > 0 ? ` (+${Math.ceil(snap.shield)}盾)` : '';
     this.hpText.setText(`气血 ${Math.max(0, Math.ceil(snap.hp))}/${Math.ceil(snap.maxHp)}${shieldLabel}`);
+
+    const xpRatio = snap.xpRequired > 0 ? Math.max(0, Math.min(1, snap.xp / snap.xpRequired)) : 0;
+    this.xpFill.width = Math.max(0, HP_BAR_W * xpRatio);
+    const bonusTag = snap.waveLevelUps > 0 ? ` (+${Math.min(2, snap.waveLevelUps)}淬)` : '';
+    this.xpText.setText(`Lv.${snap.level} 修为 ${snap.xp}/${snap.xpRequired}${bonusTag}`);
 
     let genCount = 0;
     let cntCount = 0;

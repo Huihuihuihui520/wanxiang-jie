@@ -23,6 +23,7 @@ export interface ShopState {
   offers: ShopOffer[];
   refreshCount: number;
   freeRefreshLeft: number;
+  clearBonusUsedThisWave: boolean;
 }
 
 export interface RunShopContext {
@@ -35,6 +36,7 @@ export interface RunShopContext {
   maxHp: number;
   pills: Record<PillKind, number>;
   shop: ShopState;
+  quenchCount?: number;
 }
 
 export interface BuyResult {
@@ -62,6 +64,11 @@ const FAIL_BUY: BuyResult = {
 };
 
 export function artifactPrice(_defId: string, tier: ArtifactTier): number { return SKILL_TIER_PRICES[tier]; }
+
+/** 道具随波次通胀售价：Math.round(basePrice * (1 + (wave - 1) * 0.08)) */
+export function itemPriceForWave(basePrice: number, waveNumber: number): number {
+  return Math.round(basePrice * (1 + Math.max(0, waveNumber - 1) * SHOP_PARAMS.itemPriceInflationPerWave));
+}
 
 export function artifactSellValue(defId: string, tier: ArtifactTier): number {
   return Math.max(1, Math.floor(artifactPrice(defId, tier) * SHOP_PARAMS.sellRefundRatio));
@@ -110,12 +117,18 @@ function rollTierByWave(rng: Rng, waveNumber: number): ArtifactTier {
   return 1;
 }
 
-function pickItemOffer(rng: Rng, waveNumber: number, ownedItems: Readonly<Record<string, number>>, excludeIds: Set<string>): ItemDef {
+function pickItemOffer(
+  rng: Rng,
+  waveNumber: number,
+  ownedItems: Readonly<Record<string, number>>,
+  shelfCounts: Map<string, number>,
+): ItemDef {
   const maxRarity = waveNumber >= 4 ? 3 : 2;
-  const notDupUnique = (x: ItemDef): boolean => !(x.maxStacks === 1 && excludeIds.has(x.id));
-  const eligible = ITEMS.filter((x) => isItemEligible(x, ownedItems) && notDupUnique(x));
+  const underCap = (x: ItemDef): boolean =>
+    x.maxStacks === null || (ownedItems[x.id] ?? 0) + (shelfCounts.get(x.id) ?? 0) < x.maxStacks;
+  const eligible = ITEMS.filter((x) => isItemEligible(x, ownedItems) && underCap(x));
   const bounded = eligible.filter((x) => x.rarity <= maxRarity);
-  const pool = bounded.length > 0 ? bounded : eligible.length > 0 ? eligible : ITEMS.filter((x) => notDupUnique(x));
+  const pool = bounded.length > 0 ? bounded : eligible.length > 0 ? eligible : ITEMS.filter((x) => x.maxStacks === null);
   const finalPool = pool.length > 0 ? pool : ITEMS;
   const targetRarity = waveNumber >= 7
     ? (rng() < 0.3 ? 3 : rng() < 0.72 ? 2 : 1)
@@ -123,19 +136,36 @@ function pickItemOffer(rng: Rng, waveNumber: number, ownedItems: Readonly<Record
   const tierMatched = finalPool.filter((x) => x.rarity === targetRarity);
   const chosenPool = tierMatched.length > 0 ? tierMatched : finalPool;
   const picked = chosenPool[Math.floor(rng() * chosenPool.length)];
-  if (picked.maxStacks === 1) excludeIds.add(picked.id);
+  shelfCounts.set(picked.id, (shelfCounts.get(picked.id) ?? 0) + 1);
   return picked;
 }
 
+/** 计算货架招式生成概率（5 槽满且含 >=1 个 4 阶降为 20%，全 4 阶降为 0%） */
+export function calcSkillOfferProbability(waveNumber: number, slots: readonly (SlotArtifact | null)[]): number {
+  const allFilled = slots.length > 0 && slots.every((s) => s !== null);
+  const tier4Count = slots.filter((s) => s !== null && s.tier >= 4).length;
+  if (allFilled && tier4Count === slots.length) return 0;
+  if (allFilled && tier4Count >= 1) return 0.2;
+  return waveNumber <= 5 ? 0.5 : 0.45;
+}
+
 function rollSkillOffer(rng: Rng, waveNumber: number, slots: readonly (SlotArtifact | null)[]): ShopOffer {
-  const equipped = slots.filter((s): s is SlotArtifact => s !== null && s.tier < 4);
+  const maxedIds = new Set(slots.filter((s): s is SlotArtifact => s !== null && s.tier >= 4).map((s) => s.defId));
+  const availableSkills = SKILLS.filter((s) => !maxedIds.has(s.id));
+  const skillPool = availableSkills.length > 0 ? availableSkills : SKILLS;
+  const equipped = slots.filter((s): s is SlotArtifact => s !== null && s.tier < 4 && !maxedIds.has(s.defId));
   const useBias = equipped.length > 0 && rng() < 0.2;
-  const pickedId = useBias ? equipped[Math.floor(rng() * equipped.length)].defId : SKILLS[Math.floor(rng() * SKILLS.length)].id;
+  const pickedId = useBias ? equipped[Math.floor(rng() * equipped.length)].defId : skillPool[Math.floor(rng() * skillPool.length)].id;
   const tier = rollTierByWave(rng, waveNumber);
   return { kind: 'gongfa', defId: pickedId, tier, price: artifactPrice(pickedId, tier), locked: false, sold: false };
 }
 
-function planOfferKinds(existing: readonly ShopOffer[], rng: Rng, waveNumber: number): ShopOfferKind[] {
+function planOfferKinds(
+  existing: readonly ShopOffer[],
+  rng: Rng,
+  waveNumber: number,
+  slots: readonly (SlotArtifact | null)[],
+): ShopOfferKind[] {
   const kinds: (ShopOfferKind | null)[] = new Array(SHOP_PARAMS.offerCount).fill(null);
   let lockedSkills = 0;
   let lockedItems = 0;
@@ -148,6 +178,16 @@ function planOfferKinds(existing: readonly ShopOffer[], rng: Rng, waveNumber: nu
       else lockedItems += 1;
     } else unlocked.push(i);
   }
+  const allFilled = slots.length > 0 && slots.every((s) => s !== null);
+  const tier4Count = slots.filter((s) => s !== null && s.tier >= 4).length;
+  if (allFilled && tier4Count === slots.length) {
+    for (const idx of unlocked) kinds[idx] = 'xinfa';
+    return kinds as ShopOfferKind[];
+  }
+  if (allFilled && tier4Count >= 1) {
+    for (const idx of unlocked) kinds[idx] = rng() < 0.2 ? 'gongfa' : 'xinfa';
+    return kinds as ShopOfferKind[];
+  }
   if (waveNumber <= 2) {
     let needSkills = Math.max(0, 2 - lockedSkills);
     let needItems = Math.max(0, 2 - lockedItems);
@@ -157,7 +197,7 @@ function planOfferKinds(existing: readonly ShopOffer[], rng: Rng, waveNumber: nu
       else kinds[idx] = 'gongfa';
     }
   } else {
-    const skillProb = waveNumber <= 5 ? 0.5 : 0.45;
+    const skillProb = calcSkillOfferProbability(waveNumber, slots);
     for (const idx of unlocked) kinds[idx] = rng() < skillProb ? 'gongfa' : 'xinfa';
     if (waveNumber <= 5 && unlocked.length > 0 && !kinds.includes('gongfa')) kinds[unlocked[0]] = 'gongfa';
   }
@@ -171,20 +211,24 @@ export function rollShopOffers(
   slots: readonly (SlotArtifact | null)[] = [],
   ownedXinfa: Readonly<Record<string, number>> = {},
 ): ShopOffer[] {
-  const kinds = planOfferKinds(existing, rng, waveNumber);
-  const excludeUnique = new Set<string>();
-  for (const prev of existing) if (prev?.locked && !prev.sold && prev.kind === 'xinfa') excludeUnique.add(prev.defId);
+  const kinds = planOfferKinds(existing, rng, waveNumber, slots);
+  const shelfCounts = new Map<string, number>();
+  for (const prev of existing) {
+    if (prev?.locked && !prev.sold && prev.kind === 'xinfa') {
+      shelfCounts.set(prev.defId, (shelfCounts.get(prev.defId) ?? 0) + 1);
+    }
+  }
   return kinds.map((kind, i) => {
     const prev = existing[i];
     if (prev && prev.locked && !prev.sold) return { ...prev };
     if (kind === 'gongfa') return rollSkillOffer(rng, waveNumber, slots);
-    const item = pickItemOffer(rng, waveNumber, ownedXinfa, excludeUnique);
-    return { kind: 'xinfa', defId: item.id, tier: item.rarity, price: item.price, locked: false, sold: false };
+    const item = pickItemOffer(rng, waveNumber, ownedXinfa, shelfCounts);
+    return { kind: 'xinfa', defId: item.id, tier: item.rarity, price: itemPriceForWave(item.price, waveNumber), locked: false, sold: false };
   });
 }
 
 export function createShopState(rng: Rng, waveNumber = 1, slots: readonly (SlotArtifact | null)[] = [], freeRefreshLeft = 0): ShopState {
-  return { offers: rollShopOffers([], rng, waveNumber, slots, {}), refreshCount: 0, freeRefreshLeft };
+  return { offers: rollShopOffers([], rng, waveNumber, slots, {}), refreshCount: 0, freeRefreshLeft, clearBonusUsedThisWave: false };
 }
 
 export function openWaveShop(
@@ -197,11 +241,14 @@ export function openWaveShop(
 ): void {
   shop.refreshCount = 0;
   shop.freeRefreshLeft = freeRefreshLeft;
+  shop.clearBonusUsedThisWave = false;
   shop.offers = rollShopOffers(shop.offers, rng, waveNumber, slots, ownedXinfa);
 }
 
 function checkShelfClearedBonus(shop: ShopState): boolean {
+  if (shop.clearBonusUsedThisWave) return false;
   if (shop.offers.length > 0 && shop.offers.every((o) => o.sold)) {
+    shop.clearBonusUsedThisWave = true;
     shop.freeRefreshLeft += 1;
     return true;
   }

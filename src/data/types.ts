@@ -39,10 +39,11 @@ export type ItemRarity = 1 | 2 | 3;
 /** v3.0 商店道具类别：正负属性道具 / 规则心法 */
 export type ItemKind = 'stat' | 'rule';
 
-/** v3.0 24 个冻结商店道具 ID（I01–I20 + R01–R04） */
+/** v3.1 27 个冻结商店道具 ID（I01–I23 + R01–R04） */
 export type ItemId =
   | 'I01' | 'I02' | 'I03' | 'I04' | 'I05' | 'I06' | 'I07' | 'I08' | 'I09' | 'I10'
   | 'I11' | 'I12' | 'I13' | 'I14' | 'I15' | 'I16' | 'I17' | 'I18' | 'I19' | 'I20'
+  | 'I21' | 'I22' | 'I23'
   | 'R01' | 'R02' | 'R03' | 'R04';
 
 /** 8 维淬脉主属性键 */
@@ -198,6 +199,7 @@ export interface EnemyDef {
   readonly radius: number;
   readonly contactDamage: number;
   readonly orbDrop: number;
+  readonly xpDrop?: number;
   readonly color: number;
   readonly isElite: boolean;
   readonly isBoss?: boolean;

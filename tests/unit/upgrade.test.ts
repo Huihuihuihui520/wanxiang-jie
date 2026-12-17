@@ -4,14 +4,20 @@ import type { StatKey } from '../../src/data/types';
 import { createRng } from '../../src/systems/rng';
 import { calcStatUpgradeValue, computePlayerStats } from '../../src/systems/stats';
 import {
+  advanceAfterUpgradePick,
+  beginWaveUpgradeFlow,
+  createUpgradeFlowState,
   createUpgradeState,
   formatStatAfterUpgrade,
   formatStatDelta,
   formatStatValue,
   rerollUpgradeChoices,
   rollUpgradeChoices,
+  shopQuenchCost,
+  tryBeginShopQuench,
   upgradeRefreshCost,
 } from '../../src/systems/upgrade';
+import { addXp, createXpState } from '../../src/systems/xp';
 
 describe('v3.0 Step 4：波末 8 维淬脉升级 4 选 1 与灵珠刷新', () => {
   it('每次抽取 4 个互不重复主属性，且数值严格匹配基础涨幅 × 稀有度倍率', () => {
@@ -64,5 +70,55 @@ describe('v3.0 Step 4：波末 8 维淬脉升级 4 选 1 与灵珠刷新', () =>
     expect(formatStatAfterUpgrade('maxHp', 15, stats)).toBe('115');
     expect(formatStatAfterUpgrade('moveSpeedPct', 0.06, stats)).toBe(`${Math.round(225 * 1.06)} px/s`);
     expect(formatStatAfterUpgrade('critRatePct', 0.05, stats)).toBe('10%');
+  });
+
+  it('Step 7：多轮波末淬脉与坊市「灵珠淬脉」（30 + 20 * count 递增且选完回坊市）', () => {
+    expect(shopQuenchCost(0)).toBe(30);
+    expect(shopQuenchCost(1)).toBe(50);
+    expect(shopQuenchCost(2)).toBe(70);
+    expect(shopQuenchCost(3)).toBe(90);
+
+    const rng = createRng(707);
+    const xp = createXpState();
+    addXp(xp, 125); // 升 2 级 -> 波末共 3 次淬脉
+    const flow = createUpgradeFlowState();
+
+    const m1 = beginWaveUpgradeFlow(flow, xp, 4, rng);
+    expect(m1).toEqual({ source: 'wave', stepIndex: 1, stepTotal: 3 });
+    expect(xp.waveLevelUps).toBe(0);
+
+    const s1 = advanceAfterUpgradePick(flow, 4, rng, true);
+    expect(s1.nextPhase).toBe('upgrade');
+    expect(s1.returnedToShop).toBe(false);
+    expect(s1.meta).toEqual({ source: 'wave', stepIndex: 2, stepTotal: 3 });
+
+    const s2 = advanceAfterUpgradePick(flow, 4, rng, true);
+    expect(s2.nextPhase).toBe('upgrade');
+    expect(s2.meta).toEqual({ source: 'wave', stepIndex: 3, stepTotal: 3 });
+
+    const s3 = advanceAfterUpgradePick(flow, 4, rng, true);
+    expect(s3.nextPhase).toBe('breakthrough');
+    expect(s3.returnedToShop).toBe(false);
+
+    // 坊市灵珠淬脉
+    const fail = tryBeginShopQuench(flow, 29, 4, rng);
+    expect(fail).toEqual({ ok: false, nextOrbs: 29, cost: 30 });
+    expect(flow.shopQuenchCount).toBe(0);
+
+    const q1 = tryBeginShopQuench(flow, 100, 4, rng);
+    expect(q1.ok).toBe(true);
+    expect(q1.cost).toBe(30);
+    expect(q1.nextOrbs).toBe(70);
+    expect(q1.meta).toEqual({ source: 'shop', stepIndex: 1, stepTotal: 1 });
+    expect(flow.shopQuenchCount).toBe(1);
+
+    const back = advanceAfterUpgradePick(flow, 4, rng, true);
+    expect(back).toEqual({ nextPhase: 'shop', returnedToShop: true });
+
+    const q2 = tryBeginShopQuench(flow, 70, 4, rng);
+    expect(q2.ok).toBe(true);
+    expect(q2.cost).toBe(50);
+    expect(q2.nextOrbs).toBe(20);
+    expect(flow.shopQuenchCount).toBe(2);
   });
 });

@@ -86,7 +86,7 @@ export function formatOfferCard(
       consColor: hasCons ? '#f87171' : '#94a3b8',
       priceText: `${offer.price} 珠`,
       priceColor: affordable ? '#fbbf24' : '#f87171',
-      tagText: item.maxStacks === null ? '可叠层' : '唯一心法',
+      tagText: item.maxStacks === null ? '可叠层' : item.maxStacks === 1 ? '唯一心法' : `限叠${item.maxStacks}层`,
       tagColor: '#c4b5fd',
     };
   }

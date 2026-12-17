@@ -278,7 +278,7 @@ export class CodexModal {
       const rMeta = ITEM_RARITY_META[item.rarity];
       const box = this.scene.add.rectangle(270, cy, 488, 166, 0x1b162d, 1).setStrokeStyle(2, rMeta.hex, 1);
       const kindTxt = item.kind === 'rule' ? '规则心法' : '丹药';
-      const stackTxt = item.maxStacks === null ? '可叠' : '唯一';
+      const stackTxt = item.maxStacks === null ? '可叠' : item.maxStacks === 1 ? '唯一' : `限${item.maxStacks}层`;
       const head = uiText(this.scene, 42, cy - 58, `[${item.id}] ${item.name}`, {
         fontSize: '19px', color: rMeta.css, fontStyle: 'bold',
       }).setOrigin(0, 0.5);

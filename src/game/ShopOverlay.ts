@@ -7,6 +7,7 @@ import { SKILL_BY_ID } from '../data/skillsData';
 import type { Element } from '../data/types';
 import { refreshCost, type RunShopContext } from '../systems/shop';
 import type { PlayerStats } from '../systems/stats';
+import { shopQuenchCost } from '../systems/upgrade';
 import { formatCompactStatsBar, formatOfferCard } from './ShopCardFormatter';
 import { ShopPentagonView } from './ShopPentagonView';
 import { ShopStatsDrawer } from './ShopStatsDrawer';
@@ -17,6 +18,7 @@ export interface ShopCallbacks {
   readonly onBuyOfferToSlot: (offerIndex: number, slotIndex: number) => void;
   readonly onToggleLock: (index: number) => void;
   readonly onRefresh: () => void;
+  readonly onBuyQuench: () => void;
   readonly onInteractSlots: (from: number, to: number) => void;
   readonly onSetSlotElement: (slotIndex: number, element: Element) => void;
   readonly onSellSlot: (index: number) => void;
@@ -30,8 +32,9 @@ export const SHOP_OFFER_POS = [
   { x: 138, y: 660 },
   { x: 402, y: 660 },
 ] as const;
-export const SHOP_REFRESH_POS = { x: 138, y: 846 } as const;
-export const SHOP_STATS_BTN_POS = { x: 402, y: 846 } as const;
+export const SHOP_REFRESH_POS = { x: 96, y: 846 } as const;
+export const SHOP_QUENCH_BTN_POS = { x: 270, y: 846 } as const;
+export const SHOP_STATS_BTN_POS = { x: 444, y: 846 } as const;
 export const SHOP_NEXT_BTN_POS = { x: 270, y: 916 } as const;
 
 interface OfferCardView {
@@ -55,6 +58,8 @@ export class ShopOverlay {
   private readonly compactStatsText: Phaser.GameObjects.Text;
   private readonly refreshBg: Phaser.GameObjects.Rectangle;
   private readonly refreshText: Phaser.GameObjects.Text;
+  private readonly quenchBg: Phaser.GameObjects.Rectangle;
+  private readonly quenchText: Phaser.GameObjects.Text;
   private readonly nextBtnText: Phaser.GameObjects.Text;
   private readonly dragGhost: Phaser.GameObjects.Text;
   private readonly offerCards: OfferCardView[] = [];
@@ -123,20 +128,29 @@ export class ShopOverlay {
     }).setOrigin(0.5);
 
     this.refreshBg = scene.add
-      .rectangle(SHOP_REFRESH_POS.x, SHOP_REFRESH_POS.y, 248, 54, 0x1e3a5f, 1)
+      .rectangle(SHOP_REFRESH_POS.x, SHOP_REFRESH_POS.y, 164, 54, 0x1e3a5f, 1)
       .setStrokeStyle(2, 0x3b82f6, 1)
       .setInteractive({ useHandCursor: true });
     this.refreshText = uiText(scene, SHOP_REFRESH_POS.x, SHOP_REFRESH_POS.y, '', {
-      fontSize: '15px', color: '#f8fafc', fontStyle: 'bold',
+      fontSize: '14px', color: '#f8fafc', fontStyle: 'bold',
     }).setOrigin(0.5);
     this.refreshBg.on('pointerdown', () => this.cb.onRefresh());
 
+    this.quenchBg = scene.add
+      .rectangle(SHOP_QUENCH_BTN_POS.x, SHOP_QUENCH_BTN_POS.y, 164, 54, 0x4c1d95, 1)
+      .setStrokeStyle(2, 0xa78bfa, 1)
+      .setInteractive({ useHandCursor: true });
+    this.quenchText = uiText(scene, SHOP_QUENCH_BTN_POS.x, SHOP_QUENCH_BTN_POS.y, '', {
+      fontSize: '14px', color: '#f5f3ff', fontStyle: 'bold',
+    }).setOrigin(0.5);
+    this.quenchBg.on('pointerdown', () => this.cb.onBuyQuench());
+
     const statsBg = scene.add
-      .rectangle(SHOP_STATS_BTN_POS.x, SHOP_STATS_BTN_POS.y, 248, 54, 0x1e293b, 1)
+      .rectangle(SHOP_STATS_BTN_POS.x, SHOP_STATS_BTN_POS.y, 164, 54, 0x1e293b, 1)
       .setStrokeStyle(2, 0x475569, 1)
       .setInteractive({ useHandCursor: true });
-    const statsLabel = uiText(scene, SHOP_STATS_BTN_POS.x, SHOP_STATS_BTN_POS.y, '8 维属性详情 ▲', {
-      fontSize: '15px', color: '#e2e8f0', fontStyle: 'bold',
+    const statsLabel = uiText(scene, SHOP_STATS_BTN_POS.x, SHOP_STATS_BTN_POS.y, '8 维属性 ▲', {
+      fontSize: '14px', color: '#e2e8f0', fontStyle: 'bold',
     }).setOrigin(0.5);
     statsBg.on('pointerdown', () => {
       if (this.latestCtx && this.latestStats) {
@@ -155,7 +169,7 @@ export class ShopOverlay {
 
     this.container.add([
       botSep, this.compactStatsText, this.refreshBg, this.refreshText,
-      statsBg, statsLabel, nextBg, this.nextBtnText,
+      this.quenchBg, this.quenchText, statsBg, statsLabel, nextBg, this.nextBtnText,
     ]);
 
     this.dragGhost = uiText(scene, 0, 0, '', {
@@ -166,10 +180,10 @@ export class ShopOverlay {
     this.statsDrawer = new ShopStatsDrawer(scene);
   }
 
-  show(ctx: RunShopContext, completedWave: number, stats: PlayerStats): void {
+  show(ctx: RunShopContext, completedWave: number, stats: PlayerStats, toast = ''): void {
     this.pentagon.clearSelection();
     this.statsDrawer.hide();
-    this.toastText.setText('');
+    this.toastText.setText(toast);
     this.container.setVisible(true);
     this.refresh(ctx, completedWave, stats);
   }
@@ -202,8 +216,9 @@ export class ShopOverlay {
 
     const guarantee = completedWave <= 2
       ? '固定 2 招式 + 2 道具'
-      : completedWave <= 5 ? '保底至少 1 招式' : '自由混搭 · 扫空4格送免刷';
-    this.shelfHeaderText.setText(`坊市货架（${guarantee}）· 招式可拖入上方阵眼`);
+      : completedWave <= 5 ? '保底至少 1 招式' : '自由混搭';
+    const bonusHint = ctx.shop.clearBonusUsedThisWave ? '扫空免刷已领' : '扫空4格送免刷(每波1次)';
+    this.shelfHeaderText.setText(`坊市货架（${guarantee} · ${bonusHint}）`);
 
     for (let i = 0; i < 4; i++) {
       const view = this.offerCards[i];
@@ -239,8 +254,17 @@ export class ShopOverlay {
       .setFillStyle(rCost === 0 ? 0x065f46 : affordable ? 0x1e3a5f : 0x1e293b, 1)
       .setStrokeStyle(2, rCost === 0 ? 0x10b981 : affordable ? 0x3b82f6 : 0x475569, 1);
     this.refreshText
-      .setText(rCost === 0 ? `免费刷新 (${ctx.shop.freeRefreshLeft})` : `刷新货架 (${rCost} 珠)`)
+      .setText(rCost === 0 ? `免费刷新 (${ctx.shop.freeRefreshLeft})` : `刷新 (${rCost}珠)`)
       .setColor(affordable ? '#f8fafc' : '#f87171');
+
+    const qCost = shopQuenchCost(ctx.quenchCount ?? 0);
+    const qAffordable = ctx.orbs >= qCost;
+    this.quenchBg
+      .setFillStyle(qAffordable ? 0x4c1d95 : 0x1e293b, 1)
+      .setStrokeStyle(2, qAffordable ? 0xa78bfa : 0x475569, 1);
+    this.quenchText
+      .setText(`灵珠淬脉 (${qCost}珠)`)
+      .setColor(qAffordable ? '#f5f3ff' : '#f87171');
     this.nextBtnText.setText(`进入第 ${completedWave + 1} 波 ▶`);
   }
 

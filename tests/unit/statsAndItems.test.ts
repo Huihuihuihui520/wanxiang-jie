@@ -134,15 +134,17 @@ describe('v3.0 Step 3：8 维淬脉属性、线性 EHP 护体、噬灵节流器�
     expect(afterWindow.nextHp).toBe(61);
   });
 
-  it('24 个商店道具冻结表完整（20 个可无限叠层正负道具 + 4 本唯一规则心法）且多层叠加准确', () => {
-    expect(ITEMS).toHaveLength(24);
-    expect(STAT_ITEMS).toHaveLength(20);
+  it('27 个商店道具冻结表完整（23 个数值道具含 I16 上限 3 层与 I21–I23 防御丹药 + 4 本唯一心法）', () => {
+    expect(ITEMS).toHaveLength(27);
+    expect(STAT_ITEMS).toHaveLength(23);
     expect(RULE_ITEMS).toHaveLength(4);
+    expect(ITEM_BY_ID.I16.maxStacks).toBe(3);
+    expect(ITEM_BY_ID.I21.consText).toEqual([]);
     for (const item of STAT_ITEMS) {
       expect(item.kind).toBe('stat');
-      expect(item.maxStacks).toBeNull();
+      expect(item.maxStacks).toBe(item.id === 'I16' ? 3 : null);
       expect(item.prosText.length).toBeGreaterThan(0);
-      expect(item.consText.length).toBeGreaterThan(0);
+      if (item.id !== 'I21') expect(item.consText.length).toBeGreaterThan(0);
     }
     for (const rule of RULE_ITEMS) {
       expect(rule.kind).toBe('rule');
@@ -158,6 +160,14 @@ describe('v3.0 Step 3：8 维淬脉属性、线性 EHP 护体、噬灵节流器�
     expect(stacked.orbDropMul).toBeCloseTo(1 + 0.4 + 0.3);
     expect(stacked.pickupRadius).toBe(Math.round(72 * 1.4));
     expect(stacked.enemySpeedMul).toBeCloseTo(1.1);
+
+    // I21–I23 生存防御丹药数值校验
+    const defBuild = computePlayerStats({ I21: 1, I22: 1, I23: 1 });
+    expect(defBuild.maxHp).toBe(100 + 22 + 30 + 45);
+    expect(defBuild.armor).toBe(2 + 4 + 6);
+    expect(defBuild.atkSpeedPct).toBeCloseTo(-0.03);
+    expect(defBuild.lifestealRate).toBeCloseTo(0.04);
+    expect(defBuild.moveSpeed).toBe(Number((225 * 0.95).toFixed(2)));
   });
 
   it('R01–R04 规则心法数值准确且严守 isDerived=true 防无限循环底线', () => {

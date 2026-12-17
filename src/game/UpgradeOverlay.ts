@@ -11,6 +11,7 @@ import {
   formatStatDelta,
   formatStatValue,
   upgradeRefreshCost,
+  type UpgradeDisplayMeta,
   type UpgradeState,
 } from '../systems/upgrade';
 import { uiText } from './UiTheme';
@@ -35,6 +36,7 @@ interface UpgradeCardView {
 export class UpgradeOverlay {
   private readonly container: Phaser.GameObjects.Container;
   private readonly titleText: Phaser.GameObjects.Text;
+  private readonly subText: Phaser.GameObjects.Text;
   private readonly orbsText: Phaser.GameObjects.Text;
   private readonly toastText: Phaser.GameObjects.Text;
   private readonly cards: UpgradeCardView[] = [];
@@ -62,14 +64,14 @@ export class UpgradeOverlay {
     this.orbsText = uiText(scene, 508, 46, '', {
       fontSize: '20px', color: '#fbbf24', fontStyle: 'bold',
     }).setOrigin(1, 0.5);
-    const subText = uiText(scene, GAME_WIDTH / 2, 82, '择 1 项 8 维淬脉属性强化，随后前往坊市整备', {
+    this.subText = uiText(scene, GAME_WIDTH / 2, 82, '择 1 项 8 维淬脉属性强化，随后前往坊市整备', {
       fontSize: '13px', color: '#94a3b8',
     }).setOrigin(0.5);
     this.toastText = uiText(scene, GAME_WIDTH / 2, 108, '', {
       fontSize: '13px', color: '#fde68a', fontStyle: 'bold',
     }).setOrigin(0.5);
 
-    this.container.add([backdrop, panel, this.titleText, this.orbsText, subText, this.toastText]);
+    this.container.add([backdrop, panel, this.titleText, this.orbsText, this.subText, this.toastText]);
 
     for (let i = 0; i < 4; i++) {
       const x = GAME_WIDTH / 2;
@@ -120,10 +122,16 @@ export class UpgradeOverlay {
     this.container.add([this.refreshBg, this.refreshText, footer]);
   }
 
-  show(completedWave: number, state: UpgradeState, orbs: number, stats: PlayerStats): void {
+  show(
+    completedWave: number,
+    state: UpgradeState,
+    orbs: number,
+    stats: PlayerStats,
+    meta: UpgradeDisplayMeta = { source: 'wave', stepIndex: 1, stepTotal: 1 },
+  ): void {
     this.toastText.setText('');
     this.container.setVisible(true);
-    this.refresh(completedWave, state, orbs, stats);
+    this.refresh(completedWave, state, orbs, stats, undefined, meta);
   }
 
   refresh(
@@ -132,9 +140,21 @@ export class UpgradeOverlay {
     orbs: number,
     stats: PlayerStats,
     toast?: string,
+    meta: UpgradeDisplayMeta = { source: 'wave', stepIndex: 1, stepTotal: 1 },
   ): void {
     if (toast !== undefined) this.toastText.setText(toast);
-    this.titleText.setText(`第 ${completedWave} 波清空 · 淬脉升级`);
+    if (meta.source === 'shop') {
+      this.titleText.setText('坊市 · 灵珠淬脉');
+      this.subText.setText('消耗灵珠额外淬脉 1 次（选完自动返回坊市）');
+    } else {
+      const stepLabel = meta.stepTotal > 1 ? ` (${meta.stepIndex}/${meta.stepTotal})` : '';
+      this.titleText.setText(`第 ${completedWave} 波清空 · 淬脉升级${stepLabel}`);
+      this.subText.setText(
+        meta.stepTotal > 1
+          ? `修为晋升加赐淬脉：第 ${meta.stepIndex}/${meta.stepTotal} 次，选满后前往坊市`
+          : '择 1 项 8 维淬脉属性强化，随后前往坊市整备',
+      );
+    }
     this.orbsText.setText(`灵珠 ${orbs}`);
 
     for (let i = 0; i < this.cards.length; i++) {

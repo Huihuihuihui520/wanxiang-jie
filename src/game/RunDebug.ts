@@ -6,6 +6,7 @@ import type { FiveElementEngineState, PentagonEdgeInfo } from '../systems/fiveEl
 import type { ShopOffer } from '../systems/shop';
 import type { PlayerStats } from '../systems/stats';
 import type { StatUpgradeChoice } from '../systems/upgrade';
+import { xpForLevel, type XpState } from '../systems/xp';
 
 export interface DebugState {
   scene: 'GameScene';
@@ -25,6 +26,12 @@ export interface DebugState {
   hp: number;
   maxHp: number;
   shield: number;
+  level: number;
+  xp: number;
+  xpRequired: number;
+  waveLevelUps: number;
+  pendingWaveUpgrades: number;
+  shopQuenchCount: number;
   orbs: number;
   slots: (SlotArtifact | null)[];
   slotElements: Element[];
@@ -43,6 +50,7 @@ export interface DebugState {
   shopOffers: ShopOffer[];
   shopRefreshCount: number;
   shopFreeRefreshLeft: number;
+  shopClearBonusUsedThisWave: boolean;
   muted: boolean;
   arena: typeof ARENA;
 }
@@ -64,6 +72,9 @@ export interface DebugSnapshotInput {
   hp: number;
   maxHp: number;
   shield: number;
+  xpState: XpState;
+  pendingWaveUpgrades: number;
+  shopQuenchCount: number;
   orbs: number;
   slots: (SlotArtifact | null)[];
   slotElements: readonly Element[];
@@ -81,6 +92,7 @@ export interface DebugSnapshotInput {
   shopOffers: ShopOffer[];
   shopRefreshCount: number;
   shopFreeRefreshLeft: number;
+  shopClearBonusUsedThisWave: boolean;
   muted: boolean;
 }
 
@@ -103,6 +115,12 @@ export function buildDebugState(input: DebugSnapshotInput): DebugState {
     hp: input.hp,
     maxHp: input.maxHp,
     shield: input.shield,
+    level: input.xpState.level,
+    xp: input.xpState.xp,
+    xpRequired: xpForLevel(input.xpState.level),
+    waveLevelUps: input.xpState.waveLevelUps,
+    pendingWaveUpgrades: input.pendingWaveUpgrades,
+    shopQuenchCount: input.shopQuenchCount,
     orbs: input.orbs,
     slots: input.slots.map((s) => (s ? { ...s } : null)),
     slotElements: [...input.slotElements],
@@ -121,6 +139,7 @@ export function buildDebugState(input: DebugSnapshotInput): DebugState {
     shopOffers: input.shopOffers.map((o) => ({ ...o })),
     shopRefreshCount: input.shopRefreshCount,
     shopFreeRefreshLeft: input.shopFreeRefreshLeft,
+    shopClearBonusUsedThisWave: input.shopClearBonusUsedThisWave,
     muted: input.muted,
     arena: ARENA,
   };

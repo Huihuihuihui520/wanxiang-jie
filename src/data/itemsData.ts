@@ -1,4 +1,4 @@
-// v3.0 24 个冻结商店道具表（I01–I20 正负属性道具 + R01–R04 极简规则心法，唯一真相来源：docs/v3-spec.md）
+// v3.1 27 个冻结商店道具表（I01–I23 正负/防御道具 + R01–R04 极简规则心法，唯一真相来源：docs/v3-spec.md）
 
 import type { ItemDef, ItemRarity, StatDelta } from './types';
 
@@ -24,6 +24,7 @@ function makeStatItem(
   stats: StatDelta,
   prosText: readonly string[],
   consText: readonly string[],
+  maxStacks: number | null = null,
 ): ItemDef {
   return {
     id,
@@ -31,15 +32,15 @@ function makeStatItem(
     kind: 'stat',
     rarity,
     price,
-    maxStacks: null,
+    maxStacks,
     stats,
     prosText,
     consText,
-    desc: `${prosText.join('、')} ｜ ${consText.join('、')}`,
+    desc: consText.length > 0 ? `${prosText.join('、')} ｜ ${consText.join('、')}` : `${prosText.join('、')} ｜ 无负面`,
   };
 }
 
-/** A. 20 个纯数值正负交易道具（全部可无限叠层） */
+/** A. 23 个纯数值正负/防御交易道具（I16 上限 3 层，其余可无限叠层） */
 export const STAT_ITEMS: readonly ItemDef[] = [
   makeStatItem('I01', '虎骨淬体丹', 1, 14, { strength: 8, maxHp: 10, spirit: -5 }, ['+8 力道', '+10 气血'], ['-5 灵力']),
   makeStatItem('I02', '聚灵散', 1, 14, { spirit: 8, atkSpeedPct: 0.06, strength: -5 }, ['+8 灵力', '+6% 攻速'], ['-5 力道']),
@@ -56,11 +57,14 @@ export const STAT_ITEMS: readonly ItemDef[] = [
   makeStatItem('I13', '血魔汲灵功', 2, 28, { lifestealPct: 0.08, maxHp: 15, moveSpeedPct: -0.1 }, ['+8% 噬灵', '+15 气血'], ['-10% 身法']),
   makeStatItem('I14', '金刚不坏身', 2, 28, { maxHp: 35, armor: 5, atkSpeedPct: -0.1 }, ['+35 气血', '+5 护体'], ['-10% 攻速']),
   makeStatItem('I15', '凌波微步诀', 2, 24, { moveSpeedPct: 0.15, atkSpeedPct: 0.12, maxHp: -15 }, ['+15% 身法', '+12% 攻速'], ['-15 气血']),
-  makeStatItem('I16', '聚宝残卷', 2, 22, { orbDropPct: 0.2, maxHp: 10, strength: -4, spirit: -4 }, ['灵珠掉落 +20%', '+10 气血'], ['-4 力道', '-4 灵力']),
+  makeStatItem('I16', '聚宝残卷', 2, 22, { orbDropPct: 0.2, maxHp: 10, strength: -4, spirit: -4 }, ['灵珠掉落 +20%', '+10 气血'], ['-4 力道', '-4 灵力'], 3),
   makeStatItem('I17', '天魔燃血诀', 3, 40, { atkSpeedPct: 0.22, critRatePct: 0.12, armor: -3, maxHp: -15 }, ['+22% 攻速', '+12% 会心'], ['-3 护体', '-15 气血']),
   makeStatItem('I18', '焚元魔功', 3, 42, { spirit: 26, critRatePct: 0.12, armor: -4 }, ['+26 灵力', '+12% 会心'], ['-4 护体']),
   makeStatItem('I19', '霸王卸甲诀', 3, 42, { strength: 26, maxHp: 25, moveSpeedPct: -0.12, spirit: -10 }, ['+26 力道', '+25 气血'], ['-12% 身法', '-10 灵力']),
   makeStatItem('I20', '枯荣换命丹', 3, 40, { lifestealPct: 0.1, atkSpeedPct: 0.15, critRatePct: 0.12, maxHp: -25 }, ['+10% 噬灵', '+15% 攻速', '+12% 会心'], ['-25 气血']),
+  makeStatItem('I21', '固本培元丹', 1, 16, { maxHp: 22, armor: 2 }, ['+22 气血', '+2 护体'], []),
+  makeStatItem('I22', '护心玉露', 2, 26, { maxHp: 30, armor: 4, atkSpeedPct: -0.03 }, ['+30 气血', '+4 护体'], ['-3% 攻速']),
+  makeStatItem('I23', '龟息归元丹', 3, 40, { maxHp: 45, armor: 6, lifestealPct: 0.04, moveSpeedPct: -0.05 }, ['+45 气血', '+6 护体', '+4% 噬灵'], ['-5% 身法']),
 ];
 
 /** B. 4 本极简规则心法（全部唯一，不可叠层） */

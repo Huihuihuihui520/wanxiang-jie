@@ -5,6 +5,23 @@ import { ALL_STAT_KEYS, PLAYER_BASE, SHOP_PARAMS } from '../data/shop';
 import type { ItemRarity, StatKey } from '../data/types';
 import type { Rng } from './rng';
 import { calcStatUpgradeValue, type PlayerStats } from './stats';
+import { consumeWaveUpgradeCount, type XpState } from './xp';
+
+export type UpgradeSource = 'wave' | 'shop';
+
+export interface UpgradeDisplayMeta {
+  readonly source: UpgradeSource;
+  readonly stepIndex: number;
+  readonly stepTotal: number;
+}
+
+export interface UpgradeFlowState {
+  source: UpgradeSource;
+  pendingWaveUpgrades: number;
+  waveUpgradeTotal: number;
+  shopQuenchCount: number;
+  upgradeState: UpgradeState;
+}
 
 export interface StatUpgradeChoice {
   readonly key: StatKey;
@@ -28,6 +45,74 @@ const PCT_STAT_KEYS: ReadonlySet<StatKey> = new Set([
 export function upgradeRefreshCost(refreshCount: number, waveNumber: number): number {
   const waveBase = Math.floor(Math.max(1, waveNumber) * 0.5);
   return SHOP_PARAMS.baseRefreshCost + waveBase + Math.max(0, refreshCount) * SHOP_PARAMS.refreshCostStep;
+}
+
+/** 坊市「灵珠淬脉」定价：30 + 20 * count */
+export function shopQuenchCost(quenchCount: number): number {
+  return SHOP_PARAMS.quenchBaseCost + Math.max(0, Math.floor(quenchCount)) * SHOP_PARAMS.quenchCostStep;
+}
+
+export function createUpgradeFlowState(): UpgradeFlowState {
+  return {
+    source: 'wave',
+    pendingWaveUpgrades: 0,
+    waveUpgradeTotal: 0,
+    shopQuenchCount: 0,
+    upgradeState: { choices: [], refreshCount: 0 },
+  };
+}
+
+export function getUpgradeDisplayMeta(flow: UpgradeFlowState): UpgradeDisplayMeta {
+  if (flow.source === 'shop') return { source: 'shop', stepIndex: 1, stepTotal: 1 };
+  const stepTotal = Math.max(1, flow.waveUpgradeTotal);
+  const stepIndex = Math.max(1, Math.min(stepTotal, stepTotal - flow.pendingWaveUpgrades + 1));
+  return { source: 'wave', stepIndex, stepTotal };
+}
+
+export function beginWaveUpgradeFlow(
+  flow: UpgradeFlowState,
+  xpState: XpState,
+  clearedWave: number,
+  rng: Rng,
+): UpgradeDisplayMeta {
+  const count = consumeWaveUpgradeCount(xpState);
+  flow.source = 'wave';
+  flow.waveUpgradeTotal = count;
+  flow.pendingWaveUpgrades = count;
+  flow.upgradeState = createUpgradeState(rng, clearedWave);
+  return getUpgradeDisplayMeta(flow);
+}
+
+export function tryBeginShopQuench(
+  flow: UpgradeFlowState,
+  orbs: number,
+  waveNumber: number,
+  rng: Rng,
+): { ok: boolean; nextOrbs: number; cost: number; meta?: UpgradeDisplayMeta } {
+  const cost = shopQuenchCost(flow.shopQuenchCount);
+  if (orbs < cost) return { ok: false, nextOrbs: orbs, cost };
+  flow.shopQuenchCount += 1;
+  flow.source = 'shop';
+  flow.upgradeState = createUpgradeState(rng, waveNumber);
+  return { ok: true, nextOrbs: orbs - cost, cost, meta: getUpgradeDisplayMeta(flow) };
+}
+
+export function advanceAfterUpgradePick(
+  flow: UpgradeFlowState,
+  clearedWave: number,
+  rng: Rng,
+  hasBreakthrough: boolean,
+): { nextPhase: 'upgrade' | 'shop' | 'breakthrough'; returnedToShop: boolean; meta?: UpgradeDisplayMeta } {
+  if (flow.source === 'shop') {
+    flow.source = 'wave';
+    return { nextPhase: 'shop', returnedToShop: true };
+  }
+  flow.pendingWaveUpgrades = Math.max(0, flow.pendingWaveUpgrades - 1);
+  if (flow.pendingWaveUpgrades > 0) {
+    flow.upgradeState = createUpgradeState(rng, clearedWave);
+    return { nextPhase: 'upgrade', returnedToShop: false, meta: getUpgradeDisplayMeta(flow) };
+  }
+  return { nextPhase: hasBreakthrough ? 'breakthrough' : 'shop', returnedToShop: false };
 }
 
 /** 按波次抽取升级品阶（1凡 / 2灵 / 3仙） */

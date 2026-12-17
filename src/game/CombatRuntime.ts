@@ -36,6 +36,7 @@ import {
 } from '../systems/stats';
 import { findNearest } from '../systems/targeting';
 import { remainingWaveMs, type WaveState } from '../systems/wave';
+import { xpForLevel, type XpState } from '../systems/xp';
 import type { UiScene } from '../scenes/UiScene';
 import type { AttackManager } from './AttackManager';
 import type { AttackCallbacks } from './AttackTypes';
@@ -167,6 +168,7 @@ export function syncPlayerAndHud(params: {
   waveState: WaveState;
   hp: number;
   maxHp: number;
+  xpState: XpState;
   orbs: number;
   ownedXinfa: Readonly<Record<string, number>>;
   maxPressure: number;
@@ -183,8 +185,10 @@ export function syncPlayerAndHud(params: {
   params.ui?.hud.update({
     wave: params.waveIndex + 1, totalWaves: V3_WAVES.length, realmName: waveDef.realmName,
     remainingWaveMs: remainingWaveMs(params.waveState), isBossWave: Boolean(waveDef.isBossWave),
-    hp: params.hp, maxHp: params.maxHp, shield: params.shield, orbs: params.orbs,
-    xinfaCount: countOwnedItems(params.ownedXinfa), maxPressure: params.maxPressure,
+    hp: params.hp, maxHp: params.maxHp, shield: params.shield,
+    level: params.xpState.level, xp: params.xpState.xp,
+    xpRequired: xpForLevel(params.xpState.level), waveLevelUps: params.xpState.waveLevelUps,
+    orbs: params.orbs, xinfaCount: countOwnedItems(params.ownedXinfa), maxPressure: params.maxPressure,
     slots: params.slots, slotRuntimes: params.engine.slots, edges, boss: params.boss,
   });
 }

@@ -89,6 +89,9 @@ export const SHOP_PARAMS = {
   changeElementCost: 6,
   sellRefundRatio: 0.6,
   startingOrbs: 18,
+  quenchBaseCost: 30,
+  quenchCostStep: 20,
+  itemPriceInflationPerWave: 0.08,
 } as const;
 
 /** 功法 1~4 阶（凡/灵/仙/神）商店定价 */

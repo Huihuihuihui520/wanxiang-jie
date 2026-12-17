@@ -25,24 +25,13 @@ import {
   type PentagonEdgeInfo,
 } from '../systems/fiveElementEngine';
 import { computePlayerStats, countOwnedItems, createPillCounts, createStatUpgrades, tryTriggerLifesteal, type PlayerStats, type RuleModifiers, type StatUpgrades } from '../systems/stats';
-import type { UpgradeState } from '../systems/upgrade';
+import { createUpgradeFlowState, type UpgradeFlowState } from '../systems/upgrade';
 import { createWaveState, isWaveFinished, stepWaveSpawns, type WaveState } from '../systems/wave';
+import { createXpState, type XpState } from '../systems/xp';
 import {
-  buyOffer,
-  buyOfferIntoSlot,
-  changeElementCost,
-  createShopState,
-  formatElementChangeToast,
-  formatSlotBuyToast,
-  formatSlotInteractToast,
-  interactSlots,
-  refreshShop,
-  rollStarterChoices,
-  sellSlot,
-  setSlotElement,
-  toggleLockOffer,
-  type RunShopContext,
-  type ShopState,
+  buyOffer, buyOfferIntoSlot, changeElementCost, createShopState, formatElementChangeToast,
+  formatSlotBuyToast, formatSlotInteractToast, interactSlots, refreshShop, rollStarterChoices,
+  sellSlot, setSlotElement, toggleLockOffer, type RunShopContext, type ShopState,
 } from '../systems/shop';
 import type { AttackManager } from './AttackManager';
 import type { AttackCallbacks } from './AttackTypes';
@@ -73,6 +62,7 @@ export interface ShopCallbackDeps {
   readonly audio: AudioFx;
   readonly onApply: (ctx: RunShopContext, toast?: string, pulseSlotIdx?: number) => void;
   readonly onRefreshOnly: (ctx: RunShopContext, toast?: string, pulseSlotIdx?: number) => void;
+  readonly onBuyQuench: () => void;
   readonly onNextWave: () => void;
   readonly onOpenCodex?: (tab: 'gongfa' | 'xinfa' | 'wuxing') => void;
 }
@@ -128,6 +118,7 @@ export function createShopCallbacks(deps: ShopCallbackDeps): ShopCallbacks {
       playTone(ok ? 'refresh' : 'fail');
       deps.onApply(ctx, ok ? '已刷新坊市货架' : '灵珠不足，无法刷新');
     },
+    onBuyQuench: deps.onBuyQuench,
     onNextWave: deps.onNextWave,
     onOpenCodex: deps.onOpenCodex,
   };
@@ -358,7 +349,8 @@ export interface InitialRunBundle {
   maxHp: number;
   engine: FiveElementEngineState;
   waveState: WaveState;
-  upgradeState: UpgradeState;
+  xpState: XpState;
+  upgradeFlow: UpgradeFlowState;
   shop: ShopState;
 }
 
@@ -377,7 +369,8 @@ export function createRunInitState(explicitSeed?: number, previousSeed?: number)
     randomStarterElement: ELEMENTS_ORDER[Math.floor(rng() * ELEMENTS_ORDER.length)],
     engine: createFiveElementState(toFormationConfigs(slots, slotElements)),
     waveState: createWaveState(V3_WAVES[0]),
-    upgradeState: { choices: [], refreshCount: 0 },
+    xpState: createXpState(),
+    upgradeFlow: createUpgradeFlowState(),
     shop: createShopState(rng, 1, slots),
   };
 }

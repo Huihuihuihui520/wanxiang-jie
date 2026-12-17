@@ -4,13 +4,16 @@ import { ITEM_BY_ID } from '../../src/data/itemsData';
 import { createDefaultSlotElements, createStartingSlots, STARTER_SKILL_IDS } from '../../src/data/skillsData';
 import { createRng } from '../../src/systems/rng';
 import {
+  artifactPrice,
   buyOffer,
   buyOfferIntoSlot,
+  calcSkillOfferProbability,
   changeElementCost,
   createShopState,
   formatSlotBuyToast,
   interactSlots,
   isItemEligible,
+  itemPriceForWave,
   openWaveShop,
   refreshCost,
   refreshShop,
@@ -152,8 +155,10 @@ describe('v3.0 Step 4 坊市发牌、扫码免刷、6 灵珠改五行与拖拽�
     expect(ctx.slotElements[0]).toBe('fire');
   });
 
-  it('I01–I20 可无限叠层，R01–R04 唯一不可叠层；W4/W9/W14 破境各产出 3 个不重复大境界词条', () => {
+  it('I01–I15/I17–I23 可无限叠层，I16 限 3 层，R01–R04 唯一不可叠层；W4/W9/W14 破境各产出 3 个不重复大境界词条', () => {
     expect(isItemEligible(ITEM_BY_ID.I01, { I01: 9 })).toBe(true);
+    expect(isItemEligible(ITEM_BY_ID.I16, { I16: 2 })).toBe(true);
+    expect(isItemEligible(ITEM_BY_ID.I16, { I16: 3 })).toBe(false);
     expect(isItemEligible(ITEM_BY_ID.R01, { R01: 1 })).toBe(false);
     expect(isItemEligible(ITEM_BY_ID.R02, {})).toBe(true);
 
@@ -161,6 +166,96 @@ describe('v3.0 Step 4 坊市发牌、扫码免刷、6 灵珠改五行与拖拽�
       const picks = getBreakthroughChoicesForWave(wave);
       expect(picks).toHaveLength(3);
       expect(new Set(picks.map((p) => p.id)).size).toBe(3);
+    }
+  });
+
+  it('Step 7：道具售价按 1+(wave-1)*0.08 通胀，招式维持原价；I16 上限 3 层且扫空免刷每波限 1 次', () => {
+    expect(itemPriceForWave(14, 1)).toBe(14);
+    expect(itemPriceForWave(14, 5)).toBe(Math.round(14 * 1.32));
+    expect(itemPriceForWave(44, 10)).toBe(Math.round(44 * 1.72));
+    expect(artifactPrice('W01', 1)).toBe(12);
+    expect(artifactPrice('W01', 4)).toBe(76);
+
+    const w5Offers = rollShopOffers([], createRng(99), 5, [null, null, null, null, null], {});
+    for (const off of w5Offers) {
+      if (off.kind === 'xinfa') expect(off.price).toBe(itemPriceForWave(ITEM_BY_ID[off.defId].price, 5));
+      else expect(off.price).toBe(artifactPrice(off.defId, off.tier));
+    }
+
+    const ctx = makeCtx(1);
+    ctx.orbs = 500;
+    ctx.ownedXinfa.I16 = 2;
+    ctx.shop.offers = [
+      { kind: 'xinfa', defId: 'I16', tier: 2, price: 22, locked: false, sold: false },
+      { kind: 'xinfa', defId: 'I16', tier: 2, price: 22, locked: false, sold: false },
+      { kind: 'xinfa', defId: 'I21', tier: 1, price: 16, locked: false, sold: false },
+      { kind: 'xinfa', defId: 'I22', tier: 2, price: 26, locked: false, sold: false },
+    ];
+    expect(buyOffer(ctx, 0).ok).toBe(true);
+    expect(ctx.ownedXinfa.I16).toBe(3);
+    expect(buyOffer(ctx, 1).ok).toBe(false);
+
+    // 第一次扫空 4 格送 1 次免费刷新
+    ctx.shop.offers = [
+      { kind: 'xinfa', defId: 'I21', tier: 1, price: 16, locked: false, sold: false },
+      { kind: 'xinfa', defId: 'I21', tier: 1, price: 16, locked: false, sold: false },
+      { kind: 'xinfa', defId: 'I21', tier: 1, price: 16, locked: false, sold: false },
+      { kind: 'xinfa', defId: 'I21', tier: 1, price: 16, locked: false, sold: false },
+    ];
+    for (let i = 0; i < 3; i++) expect(buyOffer(ctx, i).grantedFreeRefresh).toBe(false);
+    expect(buyOffer(ctx, 3).grantedFreeRefresh).toBe(true);
+    expect(ctx.shop.freeRefreshLeft).toBe(1);
+    expect(ctx.shop.clearBonusUsedThisWave).toBe(true);
+
+    // 同波第二次扫空不再送免费刷新
+    expect(refreshShop(ctx, createRng(12), 1)).toBe(true);
+    expect(ctx.shop.freeRefreshLeft).toBe(0);
+    ctx.shop.offers = [
+      { kind: 'xinfa', defId: 'I21', tier: 1, price: 16, locked: false, sold: false },
+      { kind: 'xinfa', defId: 'I21', tier: 1, price: 16, locked: false, sold: false },
+      { kind: 'xinfa', defId: 'I21', tier: 1, price: 16, locked: false, sold: false },
+      { kind: 'xinfa', defId: 'I21', tier: 1, price: 16, locked: false, sold: false },
+    ];
+    for (let i = 0; i < 4; i++) expect(buyOffer(ctx, i).grantedFreeRefresh).toBe(false);
+    expect(ctx.shop.freeRefreshLeft).toBe(0);
+
+    // 进下一波后重置扫空免刷标记
+    openWaveShop(ctx.shop, createRng(13), 2, ctx.slots, ctx.ownedXinfa, 0);
+    expect(ctx.shop.clearBonusUsedThisWave).toBe(false);
+  });
+
+  it('Step 7：5 槽满含 >=1 个 4 阶招式时招式概率降为 20% 且跳过已满 4 阶同名；全 4 阶时降为 0%', () => {
+    const partialTier4 = [
+      { defId: 'W01', tier: 4 as const, element: 'metal' as const },
+      { defId: 'W02', tier: 1 as const, element: 'water' as const },
+      { defId: 'W03', tier: 2 as const, element: 'wood' as const },
+      { defId: 'W04', tier: 1 as const, element: 'fire' as const },
+      { defId: 'W05', tier: 3 as const, element: 'earth' as const },
+    ];
+    expect(calcSkillOfferProbability(5, partialTier4)).toBeCloseTo(0.2);
+
+    const rng = createRng(404);
+    let skillOffers = 0;
+    let totalOffers = 0;
+    for (let i = 0; i < 200; i++) {
+      const offers = rollShopOffers([], rng, 5, partialTier4, {});
+      for (const o of offers) {
+        totalOffers += 1;
+        if (o.kind === 'gongfa') {
+          skillOffers += 1;
+          expect(o.defId).not.toBe('W01');
+        }
+      }
+    }
+    const ratio = skillOffers / totalOffers;
+    expect(ratio).toBeGreaterThan(0.12);
+    expect(ratio).toBeLessThan(0.28);
+
+    const allTier4 = partialTier4.map((s) => ({ ...s, tier: 4 as const }));
+    expect(calcSkillOfferProbability(1, allTier4)).toBe(0);
+    for (const wave of [1, 3, 8]) {
+      const offers = rollShopOffers([], createRng(wave * 17), wave, allTier4, {});
+      expect(offers.every((o) => o.kind === 'xinfa')).toBe(true);
     }
   });
 });

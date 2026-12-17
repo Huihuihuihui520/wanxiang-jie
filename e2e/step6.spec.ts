@@ -196,7 +196,7 @@ test('竖屏原生图鉴（540×960）无缩放嵌入且招式/丹药分页与�
   await expect.poll(async () => (await readCodexInfo(page)).activeTab).toBe('xinfa');
   const xinfa0 = await readCodexInfo(page);
   expect(xinfa0.currentPage).toBe(0);
-  expect(xinfa0.totalPages).toBe(6);
+  expect(xinfa0.totalPages).toBe(7);
   await clickLogic(page, CODEX_NEXT_BTN_POS.x, CODEX_NEXT_BTN_POS.y);
   await expect.poll(async () => (await readCodexInfo(page)).currentPage).toBe(1);
   await page.screenshot({ path: 'test-results/codex-items.png' });
