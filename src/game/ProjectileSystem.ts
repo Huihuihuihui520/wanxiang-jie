@@ -1,331 +1,246 @@
-// 御剑飞刺与反弹灵弹系统：自动索敌精英/肉盾往返穿刺 3 次、4 阶十字剑气、反弹敌弹
+// v2.0 统一投射物池（上限 180，FIFO 优先回收衍生弹幕）：支持折射/泥潭/水清缓/金清弹/P15近身/P16远击
 
 import Phaser from 'phaser';
-import { ARENA } from '../config/arena';
 import { DEPTH } from '../config/depth';
 import { LIMITS } from '../config/limits';
-import type { ArtifactDef } from '../data/types';
-import { isOutsideArena } from '../systems/arena';
-import { spreadAngles } from '../systems/targeting';
-import type { EnemyInstance, EnemyManager } from './EnemyManager';
-import type { ReflectedBulletSeed } from './EnemyAux';
-import { DUMMY_CAST_TOKEN, type CastToken, type HitEnemyFn } from './AttackTypes';
+import { PASSIVE_MECHANIC_PARAMS } from '../data/passiveParams';
+import { SKILL_MECHANIC_PARAMS } from '../data/skillParams';
+import { registerBatchEntity } from '../systems/cycle';
+import { distanceSq } from '../systems/vec';
+import type { XinfaModifiers } from '../systems/xinfa';
+import { DUMMY_CAST_TOKEN } from './AttackTypes';
+import {
+  refractProjThroughMirror,
+  steerProjToward,
+  stepBoomerangReturnProj,
+  stepProjFlight,
+  stepSwordProj,
+  triggerProjExpire,
+  type ProjectileSpawn,
+  type ProjectileUpdateCtx,
+  type ProjSlot,
+} from './ProjectileBehaviors';
 
-type ProjKind = 'flying_sword' | 'reflected_bullet';
-
-interface FlightSword {
-  active: boolean;
-  kind: ProjKind;
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  speed: number;
-  radius: number;
-  damage: number;
-  knockback: number;
-  passesLeft: number;
-  overshootMs: number;
-  returning: boolean;
-  lifeMs: number;
-  trailTimerMs: number;
-  targetId: number;
-  crossSlashOnReturn: boolean;
-  clearRadiusMul: number;
-  token: CastToken;
-  readonly hitIds: Set<number>;
-  readonly visual: Phaser.GameObjects.Arc;
-}
-
-interface TrailDot {
-  active: boolean;
-  lifeMs: number;
-  maxLifeMs: number;
-  readonly visual: Phaser.GameObjects.Arc;
-}
-
-const MAX_TRAILS = 110;
+export type { ProjBehavior, ProjectileSpawn, ProjectileUpdateCtx } from './ProjectileBehaviors';
 
 export class ProjectileSystem {
-  private readonly items: FlightSword[] = [];
-  private readonly trails: TrailDot[] = [];
-  private trailCursor = 0;
+  private readonly pool: ProjSlot[] = [];
+  private readonly activeList: ProjSlot[] = [];
 
   constructor(scene: Phaser.Scene) {
     for (let i = 0; i < LIMITS.maxProjectiles; i++) {
-      const visual = scene.add
-        .circle(0, 0, 8, 0xf5d061, 1)
-        .setStrokeStyle(1.5, 0xffffff, 0.9)
-        .setDepth(DEPTH.playerVfx)
-        .setVisible(false);
-      this.items.push({
-        active: false,
-        kind: 'flying_sword',
-        x: 0,
-        y: 0,
-        vx: 0,
-        vy: 0,
-        speed: 540,
-        radius: 12,
-        damage: 18,
-        knockback: 180,
-        passesLeft: 3,
-        overshootMs: 0,
-        returning: false,
-        lifeMs: 0,
-        trailTimerMs: 0,
-        targetId: -1,
-        crossSlashOnReturn: false,
-        clearRadiusMul: 1,
-        token: DUMMY_CAST_TOKEN,
-        hitIds: new Set<number>(),
-        visual,
+      const visual = scene.add.rectangle(0, 0, 14, 6, 0xf6c84c, 1).setDepth(DEPTH.playerVfx).setVisible(false);
+      this.pool.push({
+        active: false, x: 0, y: 0, originX: 0, originY: 0, vx: 0, vy: 0,
+        radius: 6, damage: 10, knockback: 80, lifeMs: 1000, pierceLeft: 0,
+        behavior: 'straight', token: DUMMY_CAST_TOKEN, homingTurnRad: 0,
+        bouncesLeft: 0, wrapLeft: 0, bounceDmgGain: 0, bounceSpeedGain: 0,
+        enemyBouncesLeft: 0, swordPhase: 'out', swordDist: 0, swordMaxDist: 160,
+        swordTimerMs: 0, swordOrbitAngle: 0, swordOrbitMs: 0, swordDropScar: false,
+        scarTimerMs: 0, healPerCatch: 0, catchedAnyHit: false, fullHpReboundsLeft: 0,
+        splitOnHit: 0, burstOnExpire: 0, splashOnExpireRadius: 0, splashOnExpireRatio: 0,
+        isLineProj: false, mirrorRefracted: false, mireBoosted: false,
+        chillStepDist: 0, hitsDone: 0, absorbed: false, hitIds: new Set(), visual,
       });
     }
+  }
 
-    for (let i = 0; i < MAX_TRAILS; i++) {
-      const visual = scene.add
-        .circle(0, 0, 4, 0xffffff, 0.6)
-        .setDepth(DEPTH.playerVfx - 1)
-        .setVisible(false);
-      this.trails.push({ active: false, lifeMs: 0, maxLifeMs: 130, visual });
+  spawn(cfg: ProjectileSpawn, mods: XinfaModifiers, batchCounters?: Map<number, number>): void {
+    let slot = this.pool.find((s) => !s.active);
+    if (!slot) {
+      const derivedIdx = this.activeList.findIndex((s) => s.token.isDerived);
+      const evictIdx = derivedIdx >= 0 ? derivedIdx : 0;
+      slot = this.activeList.splice(evictIdx, 1)[0];
+      if (!slot) return;
+      if (slot.token.batchId !== null && batchCounters) {
+        const left = (batchCounters.get(slot.token.batchId) ?? 1) - 1;
+        if (left <= 0) batchCounters.delete(slot.token.batchId);
+        else batchCounters.set(slot.token.batchId, left);
+      }
+    } else {
+      this.activeList.push(slot);
+    }
+
+    const lineBonusDmg = cfg.isLineProj ? mods.lineDmgMul : 1;
+    const lineBonusSpd = cfg.isLineProj ? mods.lineSpeedMul : 1;
+    const wrapFlag = cfg.wrapLeft ?? (mods.wallWrapOnce && cfg.behavior === 'straight' ? PASSIVE_MECHANIC_PARAMS.P10.maxWrapsPerProj : 0);
+    const bounceGrant = (cfg.bouncesLeft ?? 0) > 0
+      ? (cfg.bouncesLeft ?? 0) + mods.wallBounceBonus
+      : (cfg.behavior === 'straight' ? mods.wallBounceNonBouncing : 0);
+
+    slot.active = true;
+    slot.x = cfg.x; slot.y = cfg.y; slot.originX = cfg.x; slot.originY = cfg.y;
+    slot.vx = cfg.vx * lineBonusSpd; slot.vy = cfg.vy * lineBonusSpd;
+    slot.radius = cfg.radius;
+    slot.damage = Math.max(1, Math.round(cfg.damage * lineBonusDmg));
+    slot.knockback = cfg.knockback; slot.lifeMs = cfg.lifeMs;
+    slot.pierceLeft = cfg.pierceLeft + mods.extraPierce;
+    slot.behavior = cfg.behavior; slot.token = cfg.token;
+    slot.homingTurnRad = cfg.homingTurnRad ?? 0;
+    slot.bouncesLeft = Math.min(LIMITS.maxWallTriggersPerProjectile, bounceGrant);
+    slot.wrapLeft = wrapFlag; slot.bounceDmgGain = cfg.bounceDmgGain ?? 0; slot.bounceSpeedGain = cfg.bounceSpeedGain ?? 0;
+    slot.enemyBouncesLeft = cfg.enemyBouncesLeft ?? 0;
+    slot.swordPhase = 'out'; slot.swordDist = 0; slot.swordMaxDist = cfg.swordMaxDist ?? 160;
+    slot.swordTimerMs = 0; slot.swordOrbitAngle = Math.atan2(slot.vy, slot.vx);
+    slot.swordOrbitMs = cfg.swordOrbitMs ?? 0; slot.swordDropScar = cfg.swordDropScar ?? false; slot.scarTimerMs = 0;
+    slot.healPerCatch = cfg.healPerCatch ?? 0; slot.catchedAnyHit = false;
+    slot.fullHpReboundsLeft = cfg.fullHpReboundsLeft ?? SKILL_MECHANIC_PARAMS.S13.maxFullHpRebound;
+    slot.splitOnHit = cfg.splitOnHit ?? 0; slot.burstOnExpire = cfg.burstOnExpire ?? 0;
+    slot.splashOnExpireRadius = cfg.splashOnExpireRadius ?? 0; slot.splashOnExpireRatio = cfg.splashOnExpireRatio ?? 0;
+    slot.isLineProj = cfg.isLineProj ?? false; slot.mirrorRefracted = cfg.mirrorRefracted ?? false;
+    slot.mireBoosted = false; slot.chillStepDist = 0; slot.hitsDone = 0; slot.absorbed = false;
+    slot.hitIds.clear();
+
+    const w = cfg.behavior === 'sword' ? Math.max(22, cfg.radius * 2) : Math.max(10, cfg.radius * 2);
+    const h = cfg.behavior === 'sword' ? 8 : Math.max(6, cfg.radius * 1.1);
+    slot.visual.setSize(w, h).setFillStyle(cfg.token.colorHex, 1).setStrokeStyle(1, 0xffffff, 0.85)
+      .setPosition(slot.x, slot.y).setRotation(Math.atan2(slot.vy, slot.vx)).setVisible(true);
+
+    if (cfg.token.batchId !== null && batchCounters) {
+      batchCounters.set(cfg.token.batchId, (batchCounters.get(cfg.token.batchId) ?? 0) + 1);
     }
   }
 
-  spawnFlyingSword(
-    def: ArtifactDef,
-    px: number,
-    py: number,
-    damage: number,
-    areaMul: number,
-    token: CastToken,
-    enemies: EnemyManager,
-    clearRadiusMul: number,
-  ): void {
-    const target = enemies.findPriorityTarget(px, py, def.range * 1.2, 'elite_or_tank');
-    const baseAngle = target ? Math.atan2(target.y - py, target.x - px) : 0;
-    const count = token.tier >= 3 ? 2 : 1;
-    const angles = spreadAngles(baseAngle, count, 0.35);
-    const speed = def.projectileSpeed ?? 540;
-    const radius = def.arcOrRadius * Math.min(1.6, areaMul);
+  update(ctx: ProjectileUpdateCtx): void {
+    const p14Moving = ctx.mods.windCurveOn && ctx.playerMovingMs >= PASSIVE_MECHANIC_PARAMS.P14.moveThresholdMs;
+    const secondMirrorActive = ctx.deploy.mirrors.filter((m) => m.active).length >= 2;
+    const spawnDerived = (cfg: ProjectileSpawn): void => this.spawn(cfg, ctx.mods, ctx.batchCounters);
 
-    for (const ang of angles) {
-      const slot = this.items.find((p) => !p.active);
-      if (!slot) break;
-      slot.active = true;
-      slot.kind = 'flying_sword';
-      slot.x = px;
-      slot.y = py;
-      slot.vx = Math.cos(ang) * speed;
-      slot.vy = Math.sin(ang) * speed;
-      slot.speed = speed;
-      slot.radius = radius;
-      slot.damage = damage;
-      slot.knockback = def.knockback;
-      slot.passesLeft = 3;
-      slot.overshootMs = 0;
-      slot.returning = false;
-      slot.lifeMs = 3400;
-      slot.trailTimerMs = 0;
-      slot.targetId = target ? target.id : -1;
-      slot.crossSlashOnReturn = token.tier >= 4;
-      slot.clearRadiusMul = clearRadiusMul;
-      slot.token = token;
-      slot.hitIds.clear();
-      slot.visual.setPosition(px, py).setRadius(radius).setScale(2.1, 0.52).setRotation(ang).setFillStyle(token.colorHex, 1).setVisible(true);
-    }
-  }
-
-  spawnReflectedBullets(
-    seeds: readonly ReflectedBulletSeed[],
-    damage: number,
-    token: CastToken,
-  ): void {
-    for (const s of seeds) {
-      const slot = this.items.find((p) => !p.active);
-      if (!slot) break;
-      const spd = Math.hypot(s.vx, s.vy) || 340;
-      const ang = Math.atan2(s.vy, s.vx);
-      slot.active = true;
-      slot.kind = 'reflected_bullet';
-      slot.x = s.x;
-      slot.y = s.y;
-      slot.vx = s.vx;
-      slot.vy = s.vy;
-      slot.speed = spd;
-      slot.radius = 9;
-      slot.damage = damage;
-      slot.knockback = 180;
-      slot.passesLeft = 1;
-      slot.overshootMs = 0;
-      slot.returning = false;
-      slot.lifeMs = 1800;
-      slot.trailTimerMs = 0;
-      slot.targetId = -1;
-      slot.crossSlashOnReturn = false;
-      slot.clearRadiusMul = 1;
-      slot.token = token;
-      slot.hitIds.clear();
-      slot.visual.setPosition(s.x, s.y).setRadius(9).setScale(1, 1).setRotation(ang).setFillStyle(token.colorHex, 1).setVisible(true);
-    }
-  }
-
-  update(
-    dtMs: number,
-    dt: number,
-    px: number,
-    py: number,
-    enemies: EnemyManager,
-    hitEnemy: HitEnemyFn,
-    onCrossSlash: (px: number, py: number, damage: number, token: CastToken) => void,
-  ): void {
-    this.updateTrails(dtMs);
-
-    for (const p of this.items) {
-      if (!p.active) continue;
-      p.lifeMs -= dtMs;
+    for (let i = this.activeList.length - 1; i >= 0; i--) {
+      const p = this.activeList[i];
+      p.lifeMs -= ctx.dtMs;
       if (p.lifeMs <= 0) {
-        this.deactivate(p);
+        triggerProjExpire(p, ctx, spawnDerived);
+        this.deactivateAt(i, ctx);
         continue;
       }
 
-      if (p.kind === 'flying_sword') {
-        this.steerSword(p, dtMs, dt, px, py, enemies);
+      if (p.behavior === 'sword') stepSwordProj(p, ctx, p14Moving);
+      else if (p.behavior === 'boomerang' && p.swordPhase === 'return') stepBoomerangReturnProj(p, ctx, p14Moving, spawnDerived);
+      else stepProjFlight(p, ctx, p14Moving, spawnDerived);
+      if (!p.active) { this.deactivateAt(i, ctx); continue; }
+
+      if (!p.mireBoosted && ctx.ground.checkMireBoost(p.x, p.y)) {
+        p.mireBoosted = true; p.vx *= 1.25; p.vy *= 1.25; p.radius *= 1.25; p.visual.setScale(1.25);
       }
 
-      const dx = p.vx * dt;
-      const dy = p.vy * dt;
-      p.x += dx;
-      p.y += dy;
-
-      p.trailTimerMs += dtMs;
-      if (p.trailTimerMs >= 26) {
-        p.trailTimerMs = 0;
-        this.spawnTrail(p.x, p.y, Math.min(10, p.radius * 0.6), p.token.colorHex);
+      if ((p.token.element === 'metal' || p.token.dualTraitElement === 'metal') && p.token.clearBudget.left > 0) {
+        if (ctx.enemies.consumeFirstBulletInRadius(p.x, p.y, p.radius + 8)) {
+          p.token.clearBudget.left -= 1;
+          ctx.callbacks.onBulletCleared(p.x, p.y, 1);
+        }
+      }
+      if (p.token.element === 'water' || p.token.dualTraitElement === 'water') {
+        p.chillStepDist += Math.hypot(p.vx, p.vy) * ctx.dt;
+        if (p.chillStepDist >= 24) { p.chillStepDist = 0; ctx.enemies.slowBulletsInRadius(p.x, p.y, 32, 0.45, 700); }
       }
 
-      if (p.kind === 'flying_sword' && p.token.element === 'water') {
-        enemies.slowBulletsInRadius(p.x, p.y, p.radius * 1.6, 0.55, 800);
+      if (p.behavior === 'straight' && !p.mirrorRefracted) {
+        const mirror = ctx.deploy.checkMirrorCrossing(p.x, p.y, p.radius);
+        if (mirror) {
+          refractProjThroughMirror(p, secondMirrorActive ? SKILL_MECHANIC_PARAMS.S08.secondMirrorDmgBonus : 0, spawnDerived);
+          p.absorbed = true; this.deactivateAt(i, ctx); continue;
+        }
       }
-
-      if (p.kind === 'reflected_bullet' && isOutsideArena(p.x, p.y, ARENA)) {
-        this.deactivate(p);
-        continue;
-      }
-
-      if (p.kind === 'flying_sword' && p.returning && Math.hypot(px - p.x, py - p.y) <= 28) {
-        const crossDmg = Math.round(p.damage * 1.35);
-        const crossToken = p.token;
-        const doCross = p.crossSlashOnReturn;
-        this.deactivate(p);
-        if (doCross) onCrossSlash(px, py, crossDmg, crossToken);
-        continue;
+      if (p.behavior === 'straight' && ctx.deploy.checkVortexHit(p.x, p.y, p.radius, ctx.enemies, (e, dmg, fx, fy, kb) => ctx.hitEnemy(e, dmg, fx, fy, kb, p.token, false), ctx.spawnRing, (bx, by, ang, spd, bdmg, pierce, _el, _col, homing) => {
+        spawnDerived({
+          x: bx, y: by, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, radius: 7, damage: bdmg, knockback: 90,
+          lifeMs: 900, pierceLeft: pierce, behavior: 'straight', homingTurnRad: homing ? 3.2 : 0,
+          token: { ...p.token, isDerived: true, batchId: null }, mirrorRefracted: true,
+        });
+      })) {
+        p.absorbed = true; this.deactivateAt(i, ctx); continue;
       }
 
       p.visual.setPosition(p.x, p.y).setRotation(Math.atan2(p.vy, p.vx));
-      this.resolveHits(p, dx, dy, enemies, hitEnemy);
+      if (!this.checkEnemyHits(p, ctx, spawnDerived)) this.deactivateAt(i, ctx);
+    }
+  }
+
+  private checkEnemyHits(p: ProjSlot, ctx: ProjectileUpdateCtx, spawnDerived: (cfg: ProjectileSpawn) => void): boolean {
+    for (const e of ctx.enemies.queryCircle(p.x, p.y, p.radius)) {
+      if (p.hitIds.has(e.id)) continue;
+      p.hitIds.add(e.id);
+      p.hitsDone += 1;
+      p.catchedAnyHit = true;
+
+      let dmg = p.damage; let kb = p.knockback;
+      if (ctx.mods.closeRangeDmgMul > 1 && distanceSq(ctx.px, ctx.py, e.x, e.y) <= PASSIVE_MECHANIC_PARAMS.P15.closeRangePx ** 2) {
+        dmg = Math.round(dmg * ctx.mods.closeRangeDmgMul); kb *= ctx.mods.closeRangeKbMul;
+      }
+      if (ctx.mods.longRangeStacks > 0) {
+        const steps = Math.floor(Math.hypot(e.x - p.originX, e.y - p.originY) / PASSIVE_MECHANIC_PARAMS.P16.distanceStepPx);
+        const gain = Math.min(PASSIVE_MECHANIC_PARAMS.P16.maxDmgGainPerStack, steps * PASSIVE_MECHANIC_PARAMS.P16.dmgGainPerStepPerStack) * ctx.mods.longRangeStacks;
+        dmg = Math.round(dmg * (1 + gain));
+      }
+      if (p.hitsDone > 1 && !ctx.mods.pierceNoDecay) {
+        dmg = Math.max(1, Math.round(dmg * Math.max(0.4, 1 - PASSIVE_MECHANIC_PARAMS.P32.pierceDecayPerHit * (p.hitsDone - 1))));
+      }
+      const killed = ctx.hitEnemy(e, dmg, p.x, p.y, kb, p.token, true);
+      if (killed && p.token.defId === 'S04' && p.token.tier >= 4 && !p.token.isDerived) {
+        const spd = Math.hypot(p.vx, p.vy) || 640;
+        for (let k = 0; k < SKILL_MECHANIC_PARAMS.S04.tier4KillBonusShots; k++) {
+          const a = Math.atan2(p.vy, p.vx) + (k === 0 ? -0.32 : 0.32);
+          spawnDerived({
+            x: p.x, y: p.y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd, radius: 6,
+            damage: Math.round(p.damage * 0.8), knockback: 50, lifeMs: 800, pierceLeft: 0,
+            behavior: 'straight', homingTurnRad: SKILL_MECHANIC_PARAMS.S04.homingTurnRateRadPerSec,
+            token: { ...p.token, isDerived: true, batchId: null },
+          });
+        }
+      }
+      if (p.behavior === 'shieldThrow') {
+        ctx.callbacks.onAddShield({ amount: SKILL_MECHANIC_PARAMS.S12.tier4HitShieldReturn });
+        if (p.enemyBouncesLeft > 0) {
+          p.enemyBouncesLeft -= 1;
+          const next = ctx.enemies.active.find((cand) => cand.active && !p.hitIds.has(cand.id) && distanceSq(p.x, p.y, cand.x, cand.y) <= 280 * 280);
+          if (next) { steerProjToward(p, next.x, next.y, 100); continue; }
+        }
+        return false;
+      }
+      if (p.splitOnHit > 0 && !p.token.isDerived) {
+        const count = p.splitOnHit; p.splitOnHit = 0;
+        for (let k = 0; k < count; k++) {
+          const a = Math.atan2(p.vy, p.vx) + (k === 0 ? -0.45 : 0.45);
+          spawnDerived({
+            x: p.x, y: p.y, vx: Math.cos(a) * 560, vy: Math.sin(a) * 560, radius: 5,
+            damage: Math.round(dmg * SKILL_MECHANIC_PARAMS.S02.tier4SplitDmgRatio),
+            knockback: 40, lifeMs: 320, pierceLeft: 0, behavior: 'straight',
+            token: { ...p.token, isDerived: true, batchId: null },
+          });
+        }
+      }
+      if (p.behavior === 'sword') continue;
+      if (p.behavior === 'boomerang') { if (p.swordPhase === 'out') { p.swordPhase = 'return'; p.hitIds.clear(); } continue; }
+      if (p.pierceLeft > 0) { p.pierceLeft -= 1; continue; }
+      triggerProjExpire(p, ctx, spawnDerived);
+      return false;
+    }
+    return true;
+  }
+
+  private deactivateAt(index: number, ctx: ProjectileUpdateCtx): void {
+    const p = this.activeList[index];
+    this.activeList.splice(index, 1);
+    p.active = false;
+    p.visual.setScale(1).setVisible(false);
+    if (!p.token.isDerived && !p.catchedAnyHit && !p.absorbed) ctx.callbacks.onWhiff();
+    if (p.token.batchId !== null) {
+      const left = (ctx.batchCounters.get(p.token.batchId) ?? 1) - 1;
+      if (left <= 0) ctx.batchCounters.delete(p.token.batchId);
+      else ctx.batchCounters.set(p.token.batchId, left);
+      ctx.callbacks.onReleaseBatchEntity(p.token.batchId);
     }
   }
 
   clearAll(): void {
-    for (const p of this.items) this.deactivate(p);
-    for (const tr of this.trails) {
-      tr.active = false;
-      tr.visual.setVisible(false);
-    }
+    for (const p of this.activeList) { p.active = false; p.visual.setScale(1).setVisible(false); }
+    this.activeList.length = 0;
   }
+}
 
-  private steerSword(p: FlightSword, dtMs: number, dt: number, px: number, py: number, enemies: EnemyManager): void {
-    if (p.returning) {
-      const ang = Math.atan2(py - p.y, px - p.x);
-      p.vx = Math.cos(ang) * p.speed * 1.25;
-      p.vy = Math.sin(ang) * p.speed * 1.25;
-      return;
-    }
-
-    if (p.overshootMs > 0) {
-      p.overshootMs -= dtMs;
-      if (p.overshootMs <= 0) {
-        p.hitIds.clear();
-        p.passesLeft -= 1;
-        if (p.passesLeft <= 0) {
-          p.returning = true;
-          p.hitIds.clear();
-        }
-      }
-      return;
-    }
-
-    let target: EnemyInstance | null = enemies.active.find((e) => e.active && e.id === p.targetId) ?? null;
-    if (!target) {
-      target = enemies.findPriorityTarget(p.x, p.y, 460, 'elite_or_tank');
-      if (target) p.targetId = target.id;
-    }
-    if (!target) {
-      if (isOutsideArena(p.x, p.y, ARENA)) p.returning = true;
-      return;
-    }
-
-    const desired = Math.atan2(target.y - p.y, target.x - p.x);
-    const current = Math.atan2(p.vy, p.vx);
-    const diff = Math.atan2(Math.sin(desired - current), Math.cos(desired - current));
-    const maxTurn = 7.5 * dt;
-    const next = current + Math.max(-maxTurn, Math.min(maxTurn, diff));
-    p.vx = Math.cos(next) * p.speed;
-    p.vy = Math.sin(next) * p.speed;
-  }
-
-  private resolveHits(
-    p: FlightSword,
-    dx: number,
-    dy: number,
-    enemies: EnemyManager,
-    hitEnemy: HitEnemyFn,
-  ): void {
-    const hits = enemies.queryCircle(p.x, p.y, p.radius);
-    if (hits.length === 0) return;
-
-    if (p.kind === 'reflected_bullet') {
-      const target = hits[0];
-      this.deactivate(p);
-      hitEnemy(target, p.damage, p.x - dx, p.y - dy, p.knockback, p.token);
-      return;
-    }
-
-    let hitAny = false;
-    for (const enemy of hits) {
-      if (!enemy.active || p.hitIds.has(enemy.id)) continue;
-      p.hitIds.add(enemy.id);
-      hitEnemy(enemy, p.damage, p.x - dx, p.y - dy, p.knockback, p.token);
-      hitAny = true;
-    }
-    if (hitAny && !p.returning && p.overshootMs <= 0) {
-      p.overshootMs = 150;
-    }
-  }
-
-  private updateTrails(dtMs: number): void {
-    for (const tr of this.trails) {
-      if (!tr.active) continue;
-      tr.lifeMs -= dtMs;
-      if (tr.lifeMs <= 0) { tr.active = false; tr.visual.setVisible(false); continue; }
-      const r = tr.lifeMs / tr.maxLifeMs;
-      tr.visual.setScale(r).setAlpha(0.55 * r);
-    }
-  }
-
-  private spawnTrail(x: number, y: number, radius: number, color: number): void {
-    const slot = this.trails[this.trailCursor];
-    this.trailCursor = (this.trailCursor + 1) % MAX_TRAILS;
-    slot.active = true;
-    slot.lifeMs = 130;
-    slot.maxLifeMs = 130;
-    slot.visual.setPosition(x, y).setRadius(radius).setFillStyle(color, 0.6).setScale(1).setAlpha(0.6).setVisible(true);
-  }
-
-  private deactivate(p: FlightSword): void {
-    p.active = false;
-    p.hitIds.clear();
-    p.visual.setVisible(false);
-  }
+export function trackBatchSpawn(batchCounters: Map<number, number>, batchId: number | null, stateRef?: Parameters<typeof registerBatchEntity>[0]): void {
+  if (batchId === null) return;
+  batchCounters.set(batchId, (batchCounters.get(batchId) ?? 0) + 1);
+  if (stateRef) registerBatchEntity(stateRef, batchId);
 }

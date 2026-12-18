@@ -1,30 +1,32 @@
-// 性能上限集中定义（见 docs/design.md 第 7 节）
+// 性能与防死循环硬上限集中定义（v2.0 规范，所有持久/派生对象均受池化上限约束）
 
 export const LIMITS = {
   /** 同屏敌人上限 */
   maxEnemies: 200,
-  /** 投射物对象池上限 */
-  maxProjectiles: 300,
-  /** 单发弹道触壁穿墙或反弹上限 */
-  maxWallTriggersPerProjectile: 2,
-  /** 地面残剑等召唤物上限 */
-  maxRemnantSwords: 12,
-  /** 地面持续区域上限 */
-  maxZones: 40,
-  /** 护身环绕飞剑上限 */
-  maxOrbitBlades: 18,
-  /** 延迟落剑预警上限 */
-  maxDelayedMeteors: 28,
-  /** 剑林挡弹点位上限 */
-  maxSwordForests: 16,
-  /** 持续雷罚/火海区域上限 */
-  maxFireZones: 20,
-  /** 同屏连锁电弧上限 */
-  maxChainArcs: 16,
-  /** 场内凝结回血灵露上限 */
-  maxSpiritDews: 24,
-  /** 主角基础护盾上限 */
-  maxPlayerShieldBase: 80,
+  /** 己方投射物对象池上限（超限 FIFO 优先回收 isDerived=true） */
+  maxProjectiles: 180,
+  /** 敌方弹幕上限 */
+  maxEnemyBullets: 120,
+  /** 单发弹道全局撞壁反弹硬上限（含 P11 借壁回旋） */
+  maxWallTriggersPerProjectile: 7,
+  /** 投射物最大存活时间（ms） */
+  maxProjectileLifetimeMs: 5000,
+  /** 金词条单拍全局清弹上限 */
+  maxGoldClearPerCast: 6,
+  /** 玄镜轮（S08）同屏上限 */
+  maxMirrors: 2,
+  /** 太阴涡（S10）同屏上限 */
+  maxVortices: 2,
+  /** 星轨仪（S15）同屏上限 */
+  maxTurrets: 2,
+  /** 引雷针（S07）同屏插针上限 */
+  maxRods: 3,
+  /** 地面留场区域上限（蒸爆/滞灵渊/焦坑/残痕） */
+  maxGroundZones: 4,
+  /** 场上青露/回春露拾取上限 */
+  maxSpiritDews: 8,
+  /** 场上血灵露拾取上限 */
+  maxBloodDews: 6,
   /** 场内掉落灵珠上限 */
   maxOrbs: 200,
   /** 敌方「危」字红光预警上限 */
@@ -33,6 +35,16 @@ export const LIMITS = {
   maxCycleSlots: 5,
   /** 灵压叠加层数上限 */
   maxSpiritPressure: 5,
+  /** 非空槽最小轮转间隔（ms） */
+  minSlotIntervalMs: 180,
+  /** 空槽最小轮转间隔（ms） */
+  minEmptySlotIntervalMs: 120,
+  /** 护盾上限占最大气血比例 */
+  shieldMaxHpRatio: 0.5,
+  /** 护盾被敌击碎后锁盾时长（ms） */
+  shieldBreakLockMs: 1500,
+  /** 单波直接治疗软上限占最大气血比例 */
+  waveHealSoftCapRatio: 0.6,
   /** 碰撞空间网格单元边长（像素） */
   spatialGridCellSize: 64,
   /** 像素技能特效精灵对象池上限 */

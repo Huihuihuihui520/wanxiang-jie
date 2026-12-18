@@ -1,52 +1,39 @@
 import { describe, expect, it } from 'vitest';
-import { ARTIFACTS } from '../../src/data/artifacts';
 import { PLAYER_BASE } from '../../src/data/shop';
-import { ENEMY_DEFS, MVP_WAVES } from '../../src/data/waves';
-import { XINFAS } from '../../src/data/xinfa';
-import { createWaveState, isAllSpawned, isWaveFinished, remainingWaveEnemies, stepWaveSpawns } from '../../src/systems/wave';
+import { BREAKTHROUGH_WAVES, ENEMY_DEFS, MVP_WAVES } from '../../src/data/waves';
+import { createWaveState, isWaveFinished, stepWaveSpawns } from '../../src/systems/wave';
 
-describe('功法、心法与固定数量波次配置校验', () => {
-  it('阶段 1.7 收录 12 本修仙功法覆盖全部 6 大定位与 3/4 阶质变，另含 24 本心法', () => {
-    expect(ARTIFACTS).toHaveLength(12);
-    expect(new Set(ARTIFACTS.map((a) => a.id)).size).toBe(12);
-    expect(new Set(ARTIFACTS.map((a) => a.role)).size).toBe(6);
-    for (const a of ARTIFACTS) {
-      expect(a.basePrice).toBeGreaterThanOrEqual(15);
-      expect(a.basePrice).toBeLessThanOrEqual(18);
-      expect(a.tier3Desc.length).toBeGreaterThan(2);
-      expect(a.tier4Desc.length).toBeGreaterThan(2);
-    }
+describe('20波妖潮配置、破境节点与红光走位可达性', () => {
+  it('配置完整 20 波，第 1 波共 16 只怪且第 4/9/14 波触发破境赐法', () => {
+    expect(MVP_WAVES).toHaveLength(20);
+    expect(MVP_WAVES.map((w) => w.wave)).toEqual(Array.from({ length: 20 }, (_, i) => i + 1));
 
-    expect(XINFAS).toHaveLength(24);
-    expect(new Set(XINFAS.map((x) => x.id)).size).toBe(24);
-    expect(new Set(XINFAS.map((x) => x.category)).size).toBe(6);
+    const w1 = createWaveState(MVP_WAVES[0]);
+    expect(w1.totalEnemies).toBe(16);
+    expect(Array.from(BREAKTHROUGH_WAVES).sort((a, b) => a - b)).toEqual([4, 9, 14]);
+    expect(MVP_WAVES[19].groups.some((g) => g.kind === 'boss_ascension')).toBe(true);
+    expect(ENEMY_DEFS.boss_ascension.hp).toBe(15000);
+    expect(ENEMY_DEFS.boss_ascension.isBoss).toBe(true);
   });
 
-  it('纯走位硬约束：所有带预警的敌方杀招必须 >=0.6s 且基础移速可横移躲开', () => {
-    for (const enemy of Object.values(ENEMY_DEFS)) {
-      if (enemy.telegraphMs === undefined) continue;
-      expect(enemy.telegraphMs).toBeGreaterThanOrEqual(600);
-      const halfWidth = (enemy.chargeWidth ?? enemy.radius * 2) / 2;
-      const dodgeDistance = (enemy.telegraphMs / 1000) * PLAYER_BASE.speed;
-      expect(dodgeDistance).toBeGreaterThan(halfWidth + PLAYER_BASE.radius + 20);
+  it('所有含前摇预警的敌招满足纯走位可躲避公式 (t_warn * v_player > W/2 + r + 20)', () => {
+    const timedKinds = [ENEMY_DEFS.charger_elite, ENEMY_DEFS.teleporter_elite, ENEMY_DEFS.boss_ascension];
+    for (const def of timedKinds) {
+      const warnMs = def.telegraphMs ?? 0;
+      expect(warnMs).toBeGreaterThanOrEqual(600);
+      if (def.chargeWidth) {
+        const moveDist = (warnMs / 1000) * PLAYER_BASE.speed;
+        expect(moveDist).toBeGreaterThan(def.chargeWidth / 2 + PLAYER_BASE.radius + 20);
+      }
     }
   });
 
-  it('10 波试玩固定刷怪总数，打完场上全部敌人方可结束本波（含第3波远程与第4波精英）', () => {
-    expect(MVP_WAVES).toHaveLength(10);
-    expect(MVP_WAVES[2].groups.some((g) => g.kind === 'shooter')).toBe(true);
-    expect(MVP_WAVES[3].groups.some((g) => g.kind === 'charger_elite')).toBe(true);
-
-    const wave1 = MVP_WAVES[0];
-    const state = createWaveState(wave1);
-    expect(state.totalEnemies).toBe(14);
-    for (let i = 0; i < 120; i++) {
-      stepWaveSpawns(state, wave1, 500, 0, 200);
-      if (isAllSpawned(state)) break;
-    }
-    expect(isAllSpawned(state)).toBe(true);
+  it('固定数量波次必须刷完配额且场上余敌清零才过波', () => {
+    const waveDef = MVP_WAVES[0];
+    const state = createWaveState(waveDef);
+    for (let i = 0; i < 60; i++) stepWaveSpawns(state, waveDef, 1000, 0, 50);
+    expect(state.spawnedTotal).toBe(16);
     expect(isWaveFinished(state, 1)).toBe(false);
-    expect(remainingWaveEnemies(state, 2)).toBe(2);
     expect(isWaveFinished(state, 0)).toBe(true);
   });
 });

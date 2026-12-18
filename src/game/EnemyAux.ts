@@ -1,4 +1,4 @@
-// 敌方辅助表现池：SNKRX 闪烁出生标记、敌方弹幕（含消弹/减速/反弹）与「危」字红光预警
+// 敌方辅助表现池：出生标记、120 发敌方弹幕（含吞弹/扇形找角/减速）与纯红 #FF1E3C「危」字预警
 
 import Phaser from 'phaser';
 import { ARENA } from '../config/arena';
@@ -8,7 +8,7 @@ import type { EnemyKind } from '../data/types';
 import { inSector } from '../systems/geometry';
 import { distanceSq } from '../systems/vec';
 
-interface EnemyBullet {
+export interface EnemyBullet {
   active: boolean;
   x: number;
   y: number;
@@ -30,7 +30,9 @@ export interface ReflectedBulletSeed {
 
 export interface TelegraphHandle {
   inUse: boolean;
+  readonly isCircle: boolean;
   readonly rect: Phaser.GameObjects.Rectangle;
+  readonly circle: Phaser.GameObjects.Arc;
   readonly text: Phaser.GameObjects.Text;
 }
 
@@ -54,7 +56,6 @@ interface SpawnMarkerSlot {
   readonly barB: Phaser.GameObjects.Rectangle;
 }
 
-const MAX_ENEMY_BULLETS = 90;
 const MAX_SPAWN_MARKERS = 30;
 const SPAWN_MARKER_MS = 450;
 
@@ -64,69 +65,30 @@ export class EnemyAux {
   private readonly markers: SpawnMarkerSlot[] = [];
 
   constructor(scene: Phaser.Scene) {
-    for (let i = 0; i < MAX_ENEMY_BULLETS; i++) {
+    for (let i = 0; i < LIMITS.maxEnemyBullets; i++) {
       const visual = scene.add
         .circle(0, 0, 7, 0xd946ef, 0.95)
         .setStrokeStyle(2, 0xfef08a, 1)
         .setDepth(DEPTH.enemyBullets)
         .setVisible(false);
-      this.bullets.push({
-        active: false,
-        x: 0,
-        y: 0,
-        vx: 0,
-        vy: 0,
-        radius: 7,
-        damage: 10,
-        slowMs: 0,
-        slowFactor: 1,
-        visual,
-      });
+      this.bullets.push({ active: false, x: 0, y: 0, vx: 0, vy: 0, radius: 7, damage: 10, slowMs: 0, slowFactor: 1, visual });
     }
 
     for (let i = 0; i < LIMITS.maxTelegraphs; i++) {
-      const rect = scene.add
-        .rectangle(0, 0, 200, 44, 0xef4444, 0.24)
-        .setStrokeStyle(2, 0xf87171, 0.95)
-        .setDepth(DEPTH.telegraphs)
-        .setVisible(false);
+      const rect = scene.add.rectangle(0, 0, 200, 44, 0xff1e3c, 0.24).setStrokeStyle(2, 0xff1e3c, 0.95).setDepth(DEPTH.telegraphs).setVisible(false);
+      const circle = scene.add.circle(0, 0, 32, 0xff1e3c, 0.22).setStrokeStyle(2.5, 0xff1e3c, 0.95).setDepth(DEPTH.telegraphs).setVisible(false);
       const text = scene.add
-        .text(0, 0, '危', {
-          fontSize: '22px',
-          color: '#fecaca',
-          backgroundColor: '#7f1d1d',
-          fontStyle: 'bold',
-          padding: { x: 4, y: 1 },
-        })
+        .text(0, 0, '危', { fontSize: '20px', color: '#ffffff', backgroundColor: '#b91c1c', fontStyle: 'bold', padding: { x: 4, y: 1 } })
         .setOrigin(0.5)
         .setDepth(DEPTH.telegraphs + 1)
         .setVisible(false);
-      this.telegraphs.push({ inUse: false, rect, text });
+      this.telegraphs.push({ inUse: false, isCircle: false, rect, circle, text });
     }
 
     for (let i = 0; i < MAX_SPAWN_MARKERS; i++) {
-      const barA = scene.add
-        .rectangle(0, 0, 22, 4, 0xef4444, 0.95)
-        .setRotation(Math.PI / 4)
-        .setDepth(DEPTH.domainGround + 2)
-        .setVisible(false);
-      const barB = scene.add
-        .rectangle(0, 0, 22, 4, 0xef4444, 0.95)
-        .setRotation(-Math.PI / 4)
-        .setDepth(DEPTH.domainGround + 2)
-        .setVisible(false);
-      this.markers.push({
-        active: false,
-        kind: 'grunt',
-        hpMultiplier: 1,
-        x: 0,
-        y: 0,
-        timerMs: 0,
-        blinkMs: 0,
-        visibleToggle: true,
-        barA,
-        barB,
-      });
+      const barA = scene.add.rectangle(0, 0, 22, 4, 0xff1e3c, 0.95).setRotation(Math.PI / 4).setDepth(DEPTH.domainGround + 2).setVisible(false);
+      const barB = scene.add.rectangle(0, 0, 22, 4, 0xff1e3c, 0.95).setRotation(-Math.PI / 4).setDepth(DEPTH.domainGround + 2).setVisible(false);
+      this.markers.push({ active: false, kind: 'grunt', hpMultiplier: 1, x: 0, y: 0, timerMs: 0, blinkMs: 0, visibleToggle: true, barA, barB });
     }
   }
 
@@ -139,14 +101,8 @@ export class EnemyAux {
   queueSpawn(kind: EnemyKind, hpMultiplier: number, x: number, y: number): boolean {
     const slot = this.markers.find((m) => !m.active);
     if (!slot) return false;
-    slot.active = true;
-    slot.kind = kind;
-    slot.hpMultiplier = hpMultiplier;
-    slot.x = x;
-    slot.y = y;
-    slot.timerMs = SPAWN_MARKER_MS;
-    slot.blinkMs = 0;
-    slot.visibleToggle = true;
+    slot.active = true; slot.kind = kind; slot.hpMultiplier = hpMultiplier; slot.x = x; slot.y = y;
+    slot.timerMs = SPAWN_MARKER_MS; slot.blinkMs = 0; slot.visibleToggle = true;
     slot.barA.setPosition(x, y).setScale(1.2).setVisible(true);
     slot.barB.setPosition(x, y).setScale(1.2).setVisible(true);
     return true;
@@ -156,21 +112,15 @@ export class EnemyAux {
     const ready: ReadySpawn[] = [];
     for (const m of this.markers) {
       if (!m.active) continue;
-      m.timerMs -= dtMs;
-      m.blinkMs += dtMs;
+      m.timerMs -= dtMs; m.blinkMs += dtMs;
       if (m.blinkMs >= 90) {
-        m.blinkMs = 0;
-        m.visibleToggle = !m.visibleToggle;
-        m.barA.setVisible(m.visibleToggle);
-        m.barB.setVisible(m.visibleToggle);
+        m.blinkMs = 0; m.visibleToggle = !m.visibleToggle;
+        m.barA.setVisible(m.visibleToggle); m.barB.setVisible(m.visibleToggle);
       }
       const scale = 0.8 + (m.timerMs / SPAWN_MARKER_MS) * 0.45;
-      m.barA.setScale(scale);
-      m.barB.setScale(scale);
+      m.barA.setScale(scale); m.barB.setScale(scale);
       if (m.timerMs <= 0) {
-        m.active = false;
-        m.barA.setVisible(false);
-        m.barB.setVisible(false);
+        m.active = false; m.barA.setVisible(false); m.barB.setVisible(false);
         ready.push({ kind: m.kind, hpMultiplier: m.hpMultiplier, x: m.x, y: m.y });
       }
     }
@@ -180,53 +130,66 @@ export class EnemyAux {
   spawnBullet(x: number, y: number, dirX: number, dirY: number, speed: number, radius: number, damage: number): void {
     const slot = this.bullets.find((b) => !b.active);
     if (!slot) return;
-    slot.active = true;
-    slot.x = x;
-    slot.y = y;
-    slot.vx = dirX * speed;
-    slot.vy = dirY * speed;
-    slot.radius = radius;
-    slot.damage = damage;
-    slot.slowMs = 0;
-    slot.slowFactor = 1;
+    slot.active = true; slot.x = x; slot.y = y; slot.vx = dirX * speed; slot.vy = dirY * speed;
+    slot.radius = radius; slot.damage = damage; slot.slowMs = 0; slot.slowFactor = 1;
     slot.visual.setPosition(x, y).setRadius(radius).setFillStyle(0xd946ef, 0.95).setVisible(true);
   }
 
   clearBulletsInRadius(cx: number, cy: number, radius: number): number {
     let count = 0;
-    const r = radius;
     for (const b of this.bullets) {
       if (!b.active) continue;
-      const hitR = r + b.radius;
+      const hitR = radius + b.radius;
       if (distanceSq(cx, cy, b.x, b.y) <= hitR * hitR) {
-        b.active = false;
-        b.visual.setVisible(false);
-        count++;
+        b.active = false; b.visual.setVisible(false); count++;
       }
     }
     return count;
   }
 
-  clearBulletsInSector(
-    px: number,
-    py: number,
-    angle: number,
-    arcRad: number,
-    range: number,
-    reflectedOut?: ReflectedBulletSeed[],
-  ): number {
+  clearBulletsInSector(px: number, py: number, angle: number, arcRad: number, range: number, reflectedOut?: ReflectedBulletSeed[]): number {
     let count = 0;
     for (const b of this.bullets) {
-      if (!b.active) continue;
-      if (!inSector(px, py, angle, arcRad, range, b.x, b.y, b.radius)) continue;
-      if (reflectedOut) {
-        reflectedOut.push({ x: b.x, y: b.y, vx: -b.vx * 1.85, vy: -b.vy * 1.85 });
-      }
-      b.active = false;
-      b.visual.setVisible(false);
-      count++;
+      if (!b.active || !inSector(px, py, angle, arcRad, range, b.x, b.y, b.radius)) continue;
+      if (reflectedOut) reflectedOut.push({ x: b.x, y: b.y, vx: -b.vx * 1.85, vy: -b.vy * 1.85 });
+      b.active = false; b.visual.setVisible(false); count++;
     }
     return count;
+  }
+
+  /** S11: 查找扇区内敌弹最密集朝向 */
+  findDensestBulletAngle(px: number, py: number, range: number, arcRad: number): number | null {
+    const r2 = range * range;
+    const active: { ang: number }[] = [];
+    for (const b of this.bullets) {
+      if (!b.active || distanceSq(px, py, b.x, b.y) > r2) continue;
+      active.push({ ang: Math.atan2(b.y - py, b.x - px) });
+    }
+    if (active.length === 0) return null;
+    let bestAng = active[0].ang;
+    let bestCount = -1;
+    const half = arcRad / 2;
+    for (const cand of active) {
+      let c = 0;
+      for (const other of active) {
+        const diff = Math.abs(Math.atan2(Math.sin(other.ang - cand.ang), Math.cos(other.ang - cand.ang)));
+        if (diff <= half) c++;
+      }
+      if (c > bestCount) { bestCount = c; bestAng = cand.ang; }
+    }
+    return bestAng;
+  }
+
+  consumeFirstBulletInRadius(cx: number, cy: number, radius: number): boolean {
+    for (const b of this.bullets) {
+      if (!b.active) continue;
+      const hitR = radius + b.radius;
+      if (distanceSq(cx, cy, b.x, b.y) <= hitR * hitR) {
+        b.active = false; b.visual.setVisible(false);
+        return true;
+      }
+    }
+    return false;
   }
 
   slowBulletsInRadius(cx: number, cy: number, radius: number, factor: number, ms: number): void {
@@ -246,10 +209,7 @@ export class EnemyAux {
     for (const b of this.bullets) {
       if (!b.active) continue;
       const d2 = distanceSq(px, py, b.x, b.y);
-      if (d2 <= bestD2) {
-        bestD2 = d2;
-        best = { x: b.x, y: b.y };
-      }
+      if (d2 <= bestD2) { bestD2 = d2; best = { x: b.x, y: b.y }; }
     }
     return best;
   }
@@ -267,43 +227,38 @@ export class EnemyAux {
       } else {
         b.visual.setFillStyle(0xd946ef, 0.95);
       }
-
       b.x += b.vx * speedMul * dt;
       b.y += b.vy * speedMul * dt;
       if (b.x < ARENA.left || b.x > ARENA.right || b.y < ARENA.top || b.y > ARENA.bottom) {
-        b.active = false;
-        b.visual.setVisible(false);
-        continue;
+        b.active = false; b.visual.setVisible(false); continue;
       }
       b.visual.setPosition(b.x, b.y);
       const hitR = b.radius + playerRadius;
       if (distanceSq(b.x, b.y, px, py) <= hitR * hitR) {
         bulletDamage += b.damage;
-        b.active = false;
-        b.visual.setVisible(false);
+        b.active = false; b.visual.setVisible(false);
       }
     }
     return bulletDamage;
   }
 
-  acquireTelegraph(
-    x: number,
-    y: number,
-    dirX: number,
-    dirY: number,
-    length: number,
-    width: number,
-    ownerRadius: number,
-  ): TelegraphHandle | null {
+  acquireTelegraph(x: number, y: number, dirX: number, dirY: number, length: number, width: number, ownerRadius: number): TelegraphHandle | null {
     const t = this.telegraphs.find((item) => !item.inUse);
     if (!t) return null;
     t.inUse = true;
-    t.rect
-      .setPosition(x + dirX * (length / 2), y + dirY * (length / 2))
-      .setSize(length, width)
-      .setRotation(Math.atan2(dirY, dirX))
-      .setVisible(true);
+    t.rect.setPosition(x + dirX * (length / 2), y + dirY * (length / 2)).setSize(length, width).setRotation(Math.atan2(dirY, dirX)).setVisible(true);
+    t.circle.setVisible(false);
     t.text.setPosition(x, y - ownerRadius - 22).setVisible(true);
+    return t;
+  }
+
+  acquireCircleTelegraph(x: number, y: number, radius: number): TelegraphHandle | null {
+    const t = this.telegraphs.find((item) => !item.inUse);
+    if (!t) return null;
+    t.inUse = true;
+    t.rect.setVisible(false);
+    t.circle.setPosition(x, y).setRadius(radius).setVisible(true);
+    t.text.setPosition(x, y - radius - 16).setVisible(true);
     return t;
   }
 
@@ -311,21 +266,13 @@ export class EnemyAux {
     if (!handle) return;
     handle.inUse = false;
     handle.rect.setVisible(false);
+    handle.circle.setVisible(false);
     handle.text.setVisible(false);
   }
 
   clearAll(): void {
-    for (const b of this.bullets) {
-      b.active = false;
-      b.slowMs = 0;
-      b.slowFactor = 1;
-      b.visual.setVisible(false);
-    }
+    for (const b of this.bullets) { b.active = false; b.slowMs = 0; b.slowFactor = 1; b.visual.setVisible(false); }
     for (const t of this.telegraphs) this.releaseTelegraph(t);
-    for (const m of this.markers) {
-      m.active = false;
-      m.barA.setVisible(false);
-      m.barB.setVisible(false);
-    }
+    for (const m of this.markers) { m.active = false; m.barA.setVisible(false); m.barB.setVisible(false); }
   }
 }

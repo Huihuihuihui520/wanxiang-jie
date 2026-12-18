@@ -18,6 +18,6 @@ export function clampToArena(x: number, y: number, radius: number, bounds: Arena
 }
 
 /** 判断坐标是否越出竞技场四壁（用于弹道触壁/穿墙检测） */
-export function isOutsideArena(x: number, y: number, bounds: ArenaBounds): boolean {
-  return x < bounds.left || x > bounds.right || y < bounds.top || y > bounds.bottom;
+export function isOutsideArena(x: number, y: number, bounds: ArenaBounds, inset = 0): boolean {
+  return x < bounds.left - inset || x > bounds.right + inset || y < bounds.top - inset || y > bounds.bottom + inset;
 }

@@ -1,62 +1,69 @@
 import { describe, expect, it } from 'vitest';
-import { resolveHeal, resolveIncomingDamage } from '../../src/systems/combat';
-import {
-  applyBurn,
-  applyFreeze,
-  applyRoot,
-  applySlow,
-  applyVuln,
-  createEnemyStatus,
-  stepEnemyStatus,
-} from '../../src/systems/enemyStatus';
-import { calcWaveInterest, computeXinfaModifiers } from '../../src/systems/xinfa';
+import { calcShieldCannonBonus, resolveAnnihilationPair, resolveIncomingDamage, resolveWaveHeal } from '../../src/systems/combat';
+import { applyArmorBreak, applyBurn, applySeed, applyWallStun, createEnemyStatus, stepEnemyStatus, tickEarthPoise } from '../../src/systems/enemyStatus';
+import { computePlayerStats, createPillCounts } from '../../src/systems/stats';
+import { computeXinfaModifiers } from '../../src/systems/xinfa';
 
-describe('心法加成、护盾回血与敌人异常状态', () => {
-  it('正确计算六类心法组合加成、条件禁术与波末生息封顶', () => {
-    const mods = computeXinfaModifiers(
-      {
-        xf_sharp_metal: 2,
-        xf_clear_mind: 6,
-        xf_blood_burn: 1,
-        xf_lone_peak: 1,
-        xf_compound_orb: 1,
-      },
-      3,
-      0.8,
-    );
-    expect(mods.metalClearMul).toBeCloseTo(1.9);
-    expect(mods.dodgeChance).toBe(0.5);
-    expect(mods.maxHpMul).toBe(0.8);
-    expect(mods.globalDamageMul).toBeCloseTo(1.95);
-    expect(calcWaveInterest(200, mods)).toBe(25);
+describe('v2.0 32 本心法机制、五行状态机、B02 灵盾化炮与 60% 治疗软上限', () => {
+  it('虚室生白 P05、截盾化威 P26 与 P17 互斥、P29 移速+80%上限正常', () => {
+    const modsLowEquip = computeXinfaModifiers({ P05: 1 }, 2, 3, 1);
+    expect(modsLowEquip.emptySlotProjBonus).toBe(0);
+
+    const modsEmpty = computeXinfaModifiers({ P05: 1 }, 3, 2, 1);
+    expect(modsEmpty.emptySlotProjBonus).toBe(2);
+    expect(modsEmpty.emptySlotIntervalMs).toBe(200);
+
+    const mutex = computeXinfaModifiers({ P17: 1, P26: 1 }, 3, 2, 1, false, false, false, 40);
+    expect(mutex.shieldZeroed).toBe(true);
+    expect(mutex.shieldCannonOn).toBe(false);
+    expect(mutex.waveConvertedShieldDmgBonus).toBeCloseTo(0.6);
+
+    const pills = createPillCounts();
+    pills.agility = 10;
+    const stats = computePlayerStats(pills, computeXinfaModifiers({ P29: 2 }, 3, 2, 1, false, false, true, 0));
+    expect(stats.moveSpeed).toBeCloseTo(235 * 1.8);
+    expect(stats.shieldCap).toBe(50);
   });
 
-  it('护盾优先抵扣伤害并在破盾时上报；溢出治疗可按需转护盾', () => {
-    const dmg = resolveIncomingDamage(100, 15, 22, 2, 0, 0.9, 0.1);
-    expect(dmg).toEqual({ dodged: false, hp: 95, shield: 0, shieldBroken: true, hpLost: 5 });
-
-    const dodged = resolveIncomingDamage(100, 15, 50, 0, 0, 0.05, 0.1);
-    expect(dodged.dodged).toBe(true);
-    expect(dodged.hp).toBe(100);
-
-    const heal = resolveHeal(96, 100, 10, 80, 12, true);
-    expect(heal).toEqual({ hp: 100, shield: 18, healed: 4, shieldAdded: 8 });
-  });
-
-  it('异常状态按周期结算灼烧、减速、定身、冰冻与易伤', () => {
+  it('五行异常状态机：金裂甲限5层、木3籽爆破、火燃烧、A06 3击破韧与1500ms撞壁免疫', () => {
     const s = createEnemyStatus();
-    applySlow(s, 0.5, 1000);
-    applyBurn(s, 10, 2000);
-    applyVuln(s, 1000);
-    const t1 = stepEnemyStatus(s, 500);
-    expect(t1.burnDamage).toBe(5);
-    expect(t1.moveScale).toBe(0.5);
-    expect(t1.damageTakenMul).toBe(1.3);
+    for (let i = 0; i < 8; i++) applyArmorBreak(s, 1, 4000);
+    expect(s.armorBreakStacks).toBe(5);
 
-    applyRoot(s, 400);
-    applyFreeze(s, 600);
-    const t2 = stepEnemyStatus(s, 100);
-    expect(t2.isImmobilized).toBe(true);
-    expect(t2.moveScale).toBe(0);
+    expect(applySeed(s)).toBe(false);
+    expect(applySeed(s)).toBe(false);
+    expect(applySeed(s)).toBe(true);
+
+    applyBurn(s, 2, 1600);
+    const tick = stepEnemyStatus(s, 1000);
+    expect(tick.burnTickCount).toBe(2);
+
+    expect(tickEarthPoise(s)).toBe(false);
+    expect(tickEarthPoise(s)).toBe(false);
+    expect(tickEarthPoise(s)).toBe(true);
+
+    expect(applyWallStun(s, 500, 1500)).toBe(true);
+    expect(applyWallStun(s, 500, 1500)).toBe(false);
+  });
+
+  it('单波治疗 60% 软上限衰减为 25%，B02 灵盾化炮均摊多发投射物，护盾破碎返回 shieldBroken', () => {
+    const first = resolveWaveHeal(50, 100, 60, 0, 0.6);
+    expect(first.healed).toBe(50);
+    expect(first.overflowCredit).toBe(5);
+
+    const capped = resolveWaveHeal(80, 100, 20, 60, 0.6);
+    expect(capped.healed).toBe(5);
+
+    const cannon = calcShieldCannonBonus(30, 5);
+    expect(cannon.spent).toBe(6);
+    expect(cannon.perProjFlatDmg).toBe(Math.round((6 * 3.5) / 5));
+
+    const broken = resolveIncomingDamage(100, 10, 18);
+    expect(broken.shieldBroken).toBe(true);
+    expect(broken.shield).toBe(0);
+    expect(broken.hp).toBe(92);
+
+    expect(resolveAnnihilationPair('water', 'fire')).toBe('water_fire');
+    expect(resolveAnnihilationPair('earth', 'water')).toBe('earth_water');
   });
 });

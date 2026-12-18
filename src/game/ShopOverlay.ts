@@ -1,18 +1,19 @@
-// 横屏波间坊市界面（1280×720）：5 槽功法调序/重洗、固定3功法+1心法商店、购买提示与属性丹
+// 横屏波间坊市界面（1280×720）：5 槽调序/重铸/拖拽覆盖、购买去向提示、3功法+1心法商店与属性丹
 
 import Phaser from 'phaser';
 import { DEPTH } from '../config/depth';
 import { GAME_HEIGHT, GAME_WIDTH } from '../config/display';
 import { ARTIFACT_BY_ID } from '../data/artifacts';
 import { ELEMENT_META } from '../data/elements';
-import { PILL_DEFS, SHOP_PARAMS } from '../data/shop';
+import { PILL_DEFS } from '../data/shop';
 import type { ElementRelation, PillKind } from '../data/types';
 import { getSlotLinkRelations, isGrandCycle } from '../systems/cycle';
-import { artifactSellValue, pillPrice, refreshCost, type RunShopContext } from '../systems/shop';
+import { artifactSellValue, pillPrice, refreshCost, rerollElementCost, type RunShopContext } from '../systems/shop';
 import { formatOfferCard, formatOwnedXinfaSummary, formatSlotSubtitle } from './ShopCardFormatter';
 
 export interface ShopCallbacks {
   readonly onBuyOffer: (index: number) => void;
+  readonly onReplaceSlot: (offerIndex: number, slotIndex: number) => void;
   readonly onToggleLock: (index: number) => void;
   readonly onRefresh: () => void;
   readonly onSwapSlots: (from: number, to: number) => void;
@@ -59,6 +60,7 @@ export class ShopOverlay {
   private readonly titleText: Phaser.GameObjects.Text;
   private readonly orbsText: Phaser.GameObjects.Text;
   private readonly statusText: Phaser.GameObjects.Text;
+  private readonly toastText: Phaser.GameObjects.Text;
   private readonly slotCards: SlotCardView[] = [];
   private readonly linkTexts: Phaser.GameObjects.Text[] = [];
   private readonly rerollBg: Phaser.GameObjects.Rectangle;
@@ -73,18 +75,20 @@ export class ShopOverlay {
   private readonly dragGhost: Phaser.GameObjects.Text;
   private selectedSlot: number | null = null;
   private completedWave = 1;
+  private rerollDiscount = 0;
   private latestCtx: RunShopContext | null = null;
 
-  constructor(scene: Phaser.Scene, private readonly cb: ShopCallbacks) {
+  constructor(private readonly scene: Phaser.Scene, private readonly cb: ShopCallbacks) {
     this.container = scene.add.container(0, 0).setDepth(DEPTH.overlay).setVisible(false).setName('shop-overlay');
 
     const backdrop = scene.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x05070c, 0.88).setInteractive();
     const panel = scene.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, 1180, 650, 0x111827, 1).setStrokeStyle(2, 0x334155, 1);
-    this.titleText = scene.add.text(78, 54, '', { fontSize: '23px', color: '#f8fafc', fontStyle: 'bold' });
-    this.statusText = scene.add.text(GAME_WIDTH / 2, 66, '', { fontSize: '15px', color: '#94a3b8' }).setOrigin(0.5);
-    this.orbsText = scene.add.text(1202, 54, '', { fontSize: '23px', color: '#fbbf24', fontStyle: 'bold' }).setOrigin(1, 0);
+    this.titleText = scene.add.text(78, 48, '', { fontSize: '23px', color: '#f8fafc', fontStyle: 'bold' });
+    this.statusText = scene.add.text(GAME_WIDTH / 2, 56, '', { fontSize: '15px', color: '#94a3b8' }).setOrigin(0.5);
+    this.toastText = scene.add.text(GAME_WIDTH / 2, 86, '', { fontSize: '15px', color: '#fde68a', fontStyle: 'bold' }).setOrigin(0.5);
+    this.orbsText = scene.add.text(1202, 48, '', { fontSize: '23px', color: '#fbbf24', fontStyle: 'bold' }).setOrigin(1, 0);
 
-    this.container.add([backdrop, panel, this.titleText, this.statusText, this.orbsText]);
+    this.container.add([backdrop, panel, this.titleText, this.statusText, this.toastText, this.orbsText]);
     this.buildSlots(scene);
 
     this.rerollBg = this.makeBtn(scene, 610, 228, 290, 36, 0x1e293b, 0x4338ca, () => {
@@ -122,10 +126,11 @@ export class ShopOverlay {
     this.container.setScrollFactor(0, 0, true);
   }
 
-  show(ctx: RunShopContext, completedWave: number): void {
+  show(ctx: RunShopContext, completedWave: number, rerollDiscount = 0): void {
     this.selectedSlot = null;
+    this.toastText.setText('');
     this.container.setVisible(true);
-    this.refresh(ctx, completedWave);
+    this.refresh(ctx, completedWave, undefined, undefined, rerollDiscount);
   }
 
   hide(): void {
@@ -134,14 +139,17 @@ export class ShopOverlay {
     this.container.setVisible(false);
   }
 
-  refresh(ctx: RunShopContext, completedWave: number): void {
+  refresh(ctx: RunShopContext, completedWave: number, toast?: string, pulseSlotIdx?: number, rerollDiscount?: number): void {
     this.latestCtx = ctx;
     this.completedWave = completedWave;
+    if (rerollDiscount !== undefined) this.rerollDiscount = rerollDiscount;
+    if (toast !== undefined) this.toastText.setText(toast);
+
     this.titleText.setText(`坊市整备 · 第 ${completedWave} 波结束`);
     this.orbsText.setText(`灵珠 ${ctx.orbs}`);
     const grand = isGrandCycle(ctx.slots);
     this.statusText
-      .setText(grand ? '★ 大周天闭环已成：满 5 层灵压常驻且每圈加速！' : '前3格为功法 · 第4格为心法（拖拽或点选两槽调序：金→水→木→火→土→金）')
+      .setText(grand ? '★ 大周天闭环已成：满 5 层灵压常驻且每圈加速！' : '点按购买/升阶，或将商店功法拖到槽位覆盖 · 第4格心法永久生效不占槽')
       .setColor(grand ? '#f5d061' : '#94a3b8');
 
     const links = getSlotLinkRelations(ctx.slots);
@@ -155,10 +163,9 @@ export class ShopOverlay {
         card.sub.setText('等待修习').setColor('#475569');
       } else {
         const def = ARTIFACT_BY_ID[item.defId];
-        const isTaiji = item.defId === 'taiji_turn';
         const meta = ELEMENT_META[item.element];
-        card.bg.setFillStyle(0x1e293b, 1).setStrokeStyle(selected ? 3.5 : 2, selected ? 0xfef08a : isTaiji ? 0xf5d061 : meta.hex, 1);
-        card.title.setText(`${isTaiji ? '太' : meta.label}·${def.name}`).setColor(isTaiji ? '#f8fafc' : meta.css);
+        card.bg.setFillStyle(0x1e293b, 1).setStrokeStyle(selected ? 3.5 : 2, selected ? 0xfef08a : meta.hex, 1);
+        card.title.setText(`${meta.label}·${def.name}`).setColor(meta.css);
         card.sub.setText(formatSlotSubtitle(item)).setColor('#e2e8f0');
       }
       const rel = links[i];
@@ -166,19 +173,22 @@ export class ShopOverlay {
       this.linkTexts[i].setText(rel ? `${prefix}${REL_TEXT[rel].label}` : prefix ? '5→1 —' : '—').setColor(rel ? REL_TEXT[rel].color : '#475569');
     }
 
+    if (pulseSlotIdx !== undefined && pulseSlotIdx >= 0 && pulseSlotIdx < 5) {
+      const target = this.slotCards[pulseSlotIdx].bg;
+      target.setStrokeStyle(4, 0xfbbf24, 1);
+      this.scene.tweens?.add({ targets: target, scaleX: 1.09, scaleY: 1.09, yoyo: true, duration: 150 });
+    }
+
+    const rElCost = rerollElementCost(this.rerollDiscount);
     const selItem = this.selectedSlot !== null ? ctx.slots[this.selectedSlot] : null;
     if (selItem && this.selectedSlot !== null) {
-      const isTaiji = selItem.defId === 'taiji_turn';
-      const rerollBase = isTaiji ? 0x1e293b : 0x312e81;
-      this.rerollBg.setData('baseFill', rerollBase).setFillStyle(rerollBase, 1);
-      this.rerollText
-        .setText(isTaiji ? '太极转万能相生，无需重洗' : `重洗${this.selectedSlot + 1}号五行 (${SHOP_PARAMS.rerollElementCost} 灵珠)`)
-        .setColor(isTaiji ? '#94a3b8' : ctx.orbs >= SHOP_PARAMS.rerollElementCost ? '#fde68a' : '#f87171');
+      this.rerollBg.setData('baseFill', 0x312e81).setFillStyle(0x312e81, 1);
+      this.rerollText.setText(`重洗${this.selectedSlot + 1}号五行 (${rElCost} 灵珠)`).setColor(ctx.orbs >= rElCost ? '#fde68a' : '#f87171');
       this.sellBg.setData('baseFill', 0x7f1d1d).setFillStyle(0x7f1d1d, 1);
       this.sellText.setText(`散去 ${this.selectedSlot + 1} 号槽 (+${artifactSellValue(selItem.defId, selItem.tier)} 灵珠)`).setColor('#fecaca');
     } else {
       this.rerollBg.setData('baseFill', 0x1e293b).setFillStyle(0x1e293b, 1);
-      this.rerollText.setText(`点选功法可重洗五行 (${SHOP_PARAMS.rerollElementCost}珠)`).setColor('#94a3b8');
+      this.rerollText.setText(`点选功法可重洗五行 (${rElCost}珠)`).setColor('#94a3b8');
       this.sellBg.setData('baseFill', 0x1e293b).setFillStyle(0x1e293b, 1);
       this.sellText.setText('拖拽或点选两槽调序，点选功法可散功').setColor('#94a3b8');
     }
@@ -205,8 +215,8 @@ export class ShopOverlay {
     }
 
     this.xinfaSummaryText.setText(formatOwnedXinfaSummary(ctx.ownedXinfa));
-    const rCost = refreshCost(ctx.shop.refreshCount);
-    this.refreshText.setText(`刷新商店\n(${rCost} 灵珠)`).setColor(ctx.orbs >= rCost ? '#e2e8f0' : '#f87171');
+    const rCost = refreshCost(ctx.shop.refreshCount, ctx.shop.freeRefreshLeft);
+    this.refreshText.setText(rCost === 0 ? '免费刷新\n(0 灵珠)' : `刷新商店\n(${rCost} 灵珠)`).setColor(ctx.orbs >= rCost ? '#e2e8f0' : '#f87171');
 
     for (const pill of this.pillCards) {
       const def = PILL_DEFS[pill.kind];
@@ -251,9 +261,33 @@ export class ShopOverlay {
 
   private buildOffers(scene: Phaser.Scene): void {
     for (let i = 0; i < 4; i++) {
-      const x = OFFER_X[i];
-      const y = OFFER_Y;
-      const bg = this.makeBtn(scene, x, y, 262, 150, 0x1e293b, 0x283548, () => this.cb.onBuyOffer(i));
+      const x = OFFER_X[i]; const y = OFFER_Y;
+      let dragged = false;
+      const bg = scene.add.rectangle(x, y, 262, 150, 0x1e293b, 1).setStrokeStyle(1.8, 0x475569, 1).setInteractive({ useHandCursor: true }).setData('baseFill', 0x1e293b);
+      bg.on('pointerover', () => bg.setFillStyle(0x283548, 1).setScale(1.03));
+      bg.on('pointerout', () => bg.setFillStyle((bg.getData('baseFill') as number) ?? 0x1e293b, 1).setScale(1));
+      bg.on('pointerdown', () => { dragged = false; });
+      bg.on('pointerup', () => { if (!dragged) this.cb.onBuyOffer(i); });
+
+      if (i < 3) {
+        scene.input.setDraggable(bg);
+        bg.on('dragstart', () => {
+          const off = this.latestCtx?.shop.offers[i];
+          if (!off || off.sold || off.kind !== 'gongfa') return;
+          dragged = true;
+          this.dragGhost.setText(ARTIFACT_BY_ID[off.defId]?.name ?? '').setPosition(x, y).setVisible(true);
+        });
+        bg.on('drag', (_p: Phaser.Input.Pointer, dragX: number, dragY: number) => {
+          if (this.dragGhost.visible) this.dragGhost.setPosition(dragX, dragY);
+        });
+        bg.on('dragend', (pointer: Phaser.Input.Pointer) => {
+          this.dragGhost.setVisible(false);
+          if (!dragged) return;
+          const target = this.findDropSlot(pointer.x, pointer.y);
+          if (target >= 0) this.cb.onReplaceSlot(i, target);
+        });
+      }
+
       const title = scene.add.text(x - 118, y - 58, '', { fontSize: '15px', fontStyle: 'bold' });
       const desc = scene.add.text(x - 118, y - 24, '', { fontSize: '13px', lineSpacing: 4, wordWrap: { width: 236 } });
       const tag = scene.add.text(x - 118, y + 50, '', { fontSize: '12px', fontStyle: 'bold' }).setOrigin(0, 0.5);
@@ -269,9 +303,7 @@ export class ShopOverlay {
     const kinds: PillKind[] = ['physique', 'agility', 'spirit'];
     const xs = [215, 465, 715];
     for (let i = 0; i < 3; i++) {
-      const kind = kinds[i];
-      const x = xs[i];
-      const y = 526;
+      const kind = kinds[i]; const x = xs[i]; const y = 526;
       const bg = this.makeBtn(scene, x, y, 228, 84, 0x1a2639, 0x263854, () => this.cb.onBuyPill(kind));
       const title = scene.add.text(x, y - 21, '', { fontSize: '17px', color: '#f5d061', fontStyle: 'bold' }).setOrigin(0.5);
       const desc = scene.add.text(x, y + 14, '', { fontSize: '13px', align: 'center', lineSpacing: 4 }).setOrigin(0.5);
